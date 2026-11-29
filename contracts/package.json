@@ -1,0 +1,31 @@
+{
+  "name": "@jebi/contracts",
+  "version": "2.0.0",
+  "description": "JEBI smart contracts: commission router and fee vault, block registry, Dojang-gated names, sample NFT, and the vendored ERC-4337 VerifyingPaymaster",
+  "private": true,
+  "license": "SEE LICENSE IN README.md",
+  "scripts": {
+    "build": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:all": "hardhat run scripts/deploy-all.ts --network giwaSepolia",
+    "configure": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/configure.ts",
+    "verify": "hardhat run scripts/verify.ts --network giwaSepolia",
+    "check-registry": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/check-registry.ts",
+    "status": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/status.ts",
+    "transfer-ownership": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/transfer-ownership.ts",
+    "retire-legacy": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/retire-legacy.ts"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@types/chai": "^4.3.20",
+    "chai": "^4.5.0",
+    "hardhat": "2.29.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1",
+    "dotenv": "^17.4.2"
+  }
+}

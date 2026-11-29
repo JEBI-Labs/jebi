@@ -1,0 +1,37 @@
+/* JEBI shared UI: fonts, base and the call card. Used by site/, mobile/ and deck/. Tokens: tokens.css */
+@font-face{font-family:"Geist";src:url(fonts/geist-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:"Bricolage";src:url(fonts/bricolage-grotesque-latin-standard-normal.woff2) format("woff2");font-weight:200 800;font-stretch:75% 100%}
+@font-face{font-family:"Geist Mono";src:url(fonts/geist-mono-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--jebi-bg);color:var(--jebi-text);font:400 16px/1.5 var(--jebi-font-sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.num{font-family:var(--jebi-font-mono);font-variant-numeric:tabular-nums}
+:root{--ease:cubic-bezier(.22,1,.36,1);--line:rgba(245,242,234,.09)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 20px;border-radius:12px;font:500 16px/1 var(--jebi-font-sans);white-space:nowrap;transition:background-color .15s var(--ease),transform .15s var(--ease)}
+.btn:active{transform:scale(.98)}
+.btn.light{background:var(--jebi-text);color:var(--jebi-bg)}
+.btn.quiet{background:rgba(245,242,234,.08);box-shadow:inset 0 0 0 1px var(--line);backdrop-filter:blur(8px)}
+.btn.sm{height:36px;padding:0 14px;font-size:14px;border-radius:10px}
+
+/* call card: one image, one title, one amount, one action */
+.jc{width:320px;padding:8px;border-radius:24px;background:var(--jebi-surface);box-shadow:inset 0 0 0 1px var(--line);color:var(--jebi-text);display:flex;flex-direction:column}
+.jc .pic{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:4/3;background:#000;flex:none}
+.jc .pic img{display:block;width:100%;height:100%;object-fit:cover}
+.jc .pic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,10,8,.5),rgba(11,10,8,0) 34%)}
+.jc .kind{position:absolute;left:12px;top:12px;z-index:1;display:flex;align-items:center;gap:8px;font:500 13px/1 var(--jebi-font-sans);color:var(--jebi-text)}
+.jc .kind svg{--dt:transparent}
+.jc.lit .kind svg{--dt:var(--jebi-seed)}
+.jc .open{position:absolute;right:8px;top:8px;z-index:1;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(11,10,8,.5);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px var(--line)}
+.jc .body{padding:16px 12px 12px;display:flex;flex-direction:column;flex:1}
+.jc .head{display:flex;align-items:baseline;gap:12px}
+.jc h3{flex:1;font:700 25px/1.08 "Bricolage",var(--jebi-font-sans);font-stretch:94%;letter-spacing:-.01em}
+.jc .amt{font:500 15px/1 var(--jebi-font-mono);color:var(--jebi-text);white-space:nowrap}
+.jc p{margin-top:8px;font-size:15px;line-height:1.4;color:var(--jebi-text-2)}
+.jc .meta{display:flex;align-items:center;gap:8px;margin:12px 0 16px;font-size:13px;color:var(--jebi-text-3)}
+.jc .meta b{font-weight:500;color:var(--jebi-text-2)}
+.jc .run{margin-top:auto;display:flex;align-items:center;justify-content:center;width:100%;height:52px;border:0;border-radius:14px;background:var(--jebi-action);color:var(--jebi-on-action);font:600 16px/1 var(--jebi-font-sans);cursor:pointer;transition:transform .15s var(--ease),filter .15s var(--ease)}
+.jc .run:hover{filter:brightness(1.06)}
+.jc .run:active{transform:scale(.98)}
+.jc .run:focus-visible,.btn:focus-visible{outline:2px solid var(--jebi-text);outline-offset:2px}

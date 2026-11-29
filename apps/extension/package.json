@@ -1,0 +1,33 @@
+{
+  "name": "extension",
+  "description": "HEUNGBU — the JEBI browser extension for X",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@jebi/core": "workspace:*",
+    "@jebi/ui": "workspace:*",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@wxt-dev/module-react": "1.1.5",
+    "jsdom": "^25.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7",
+    "wxt": "^0.20.27"
+  }
+}

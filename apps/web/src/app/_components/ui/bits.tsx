@@ -1,0 +1,120 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { shortAddress } from "../../_lib/site";
+import { Icon } from "./Icon";
+import { useToast } from "./Toast";
+
+export function Tooltip({ label, children, align = "center", mono }: { label: string; children: React.ReactNode; align?: "center" | "start" | "end"; mono?: boolean }) {
+  return (
+    <span className="tip" data-align={align}>
+      {children}
+      <span role="tooltip" className={`tip-bubble${mono ? " num" : ""}`}>{label}</span>
+    </span>
+  );
+}
+
+/** An address, truncated the same way everywhere. Hover or focus shows it whole; click copies it. */
+export function Address({ value, align = "start", href }: { value: string; align?: "center" | "start" | "end"; href?: string }) {
+  const toast = useToast();
+  const short = shortAddress(value);
+  if (href) {
+    return (
+      <Tooltip label={value} align={align} mono>
+        <a className="addr" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${value}, open in the explorer`}>
+          {short} <Icon name="open" size={12} />
+        </a>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip label={value} align={align} mono>
+      <button
+        type="button"
+        className="addr"
+        aria-label={`Copy address ${value}`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            toast({ title: "Address copied", tone: "success" });
+          } catch {
+            toast({ title: "Could not copy", body: value, tone: "error" });
+          }
+        }}
+      >
+        {short} <Icon name="copy" size={12} />
+      </button>
+    </Tooltip>
+  );
+}
+
+/** Counts from the previous value to the new one when a figure changes. */
+export function CountUp({ value, className }: { value: number; className?: string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    const t0 = performance.now();
+    const dur = still ? 1 : Math.min(900, 300 + Math.abs(value - start) * 20);
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 4);
+      const v = Math.round(start + (value - start) * eased);
+      from.current = v;
+      setShown(v);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span className={className}>{shown.toLocaleString("en-US")}</span>;
+}
+
+/** Skeleton in the exact shape of the call card, so nothing jumps when the card arrives. */
+export function CardSkeleton({ fill, label = "Loading card" }: { fill?: boolean; label?: string }) {
+  return (
+    <div className={`card-skel${fill ? " fill" : ""}`} role="status" aria-label={label}>
+      <div className="flex items-center justify-between">
+        <div className="skeleton pill" />
+        <div className="skeleton h-9 w-9" style={{ borderRadius: "50%" }} />
+      </div>
+      <div className="body">
+        <div className="skeleton h-7 w-4/5" />
+        <div className="skeleton h-4 w-full" />
+        <div className="skeleton h-4 w-3/5" />
+        <div className="skeleton run" />
+      </div>
+    </div>
+  );
+}
+
+export function RowsSkeleton({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="row-list">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center justify-between gap-4 py-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="skeleton h-4" style={{ width: `${48 + ((i * 17) % 30)}%` }} />
+            <div className="skeleton h-3 w-1/3" />
+          </div>
+          <div className="skeleton h-4 w-12" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function useIsNarrow(query = "(max-width: 820px)"): boolean | null {
+  const [narrow, setNarrow] = useState<boolean | null>(null);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return narrow;
+}

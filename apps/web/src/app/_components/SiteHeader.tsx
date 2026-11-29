@@ -1,0 +1,57 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { WalletButton } from "./wallet";
+import { Dialog } from "./ui/Dialog";
+import { Icon } from "./ui/Icon";
+
+const NAV = [
+  { href: "/explore", label: "Cards", match: ["/explore", "/b"] },
+  { href: "/compose", label: "Compose", match: ["/compose"] },
+  { href: "/points", label: "Points", match: ["/points"] },
+  { href: "/guide", label: "Docs", match: ["/guide", "/registry"] },
+];
+
+export function SiteHeader() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const isActive = (m: string[]) => m.some((href) => pathname === href || pathname.startsWith(`${href}/`));
+
+  return (
+    <header className="site-header" data-over={pathname === "/"}>
+      <a href="#main" className="sr-only-focusable btn btn-light btn-sm absolute left-4 top-3 z-40">Skip to content</a>
+      <nav className="site-nav" aria-label="Main">
+        <Link href="/" className="logo" aria-label="JEBI home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo/jebi-lockup-dark.svg" alt="JEBI" width={72} height={26} />
+        </Link>
+        {NAV.map((item) => (
+          <Link key={item.href} href={item.href} className="nav-link" aria-current={isActive(item.match) ? "page" : undefined}>
+            {item.label}
+          </Link>
+        ))}
+        <span className="ml-auto" />
+        <WalletButton />
+        <button type="button" className="btn btn-quiet btn-icon nav-toggle" style={{ borderRadius: 10 }} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+          <span className="sr-only">Open menu</span>
+          <Icon name="menu" />
+        </button>
+      </nav>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Menu" labelledBy="menu-title">
+        <ul className="row-list mt-4">
+          {[...NAV, { href: "/registry", label: "Block registry", match: [] as string[] }].map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} onClick={() => setOpen(false)} className="flex h-14 items-center justify-between text-[17px] text-text" aria-current={pathname === item.href ? "page" : undefined}>
+                {item.label}
+                <Icon name="arrow-right" className="text-text-subtle" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="live mt-4"><span className="seed-dot" aria-hidden="true" />Live on GIWA Sepolia</p>
+      </Dialog>
+    </header>
+  );
+}

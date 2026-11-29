@@ -1,0 +1,103 @@
+/* JEBI design tokens — direction "Rail".
+   Dark is the default (the card lives in X's dark timeline; the site and deck follow it).
+   Light is opt-in: <html data-theme="light"> or any subtree with .jebi-light.
+   Inside a Shadow DOM, :host picks up the dark set; add .jebi-light on the host for light.
+   Contrast ratios in comments are WCAG 2 ratios against the surface named. See README.md. */
+
+/* ───── Theme-independent ───── */
+:root, :host {
+  /* Type. Geist + Geist Mono (OFL), files in design/fonts. The web app already loads both via next/font. */
+  --jebi-font-sans: var(--font-geist-sans, "Geist"), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --jebi-font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* size / line-height / tracking / weight */
+  --jebi-text-display: 700 clamp(44px, 5.4vw, 78px)/1.0 var(--jebi-font-sans);   --jebi-track-display: -0.045em;
+  --jebi-text-h1: 700 46px/1.05 var(--jebi-font-sans);                            --jebi-track-h1: -0.04em;
+  --jebi-text-h2: 650 28px/1.15 var(--jebi-font-sans);                            --jebi-track-h2: -0.02em;
+  --jebi-text-h3: 650 21px/1.2 var(--jebi-font-sans);                             --jebi-track-h3: -0.015em;
+  --jebi-text-body: 400 16px/1.55 var(--jebi-font-sans);
+  --jebi-text-small: 400 13.5px/1.45 var(--jebi-font-sans);
+  --jebi-text-label: 400 13px/1 var(--jebi-font-sans);                            /* sentence case, no tracking */
+  --jebi-text-data: 500 13px/1.4 var(--jebi-font-mono);                           /* amounts, addresses, hashes */
+  --jebi-text-figure: 500 clamp(64px, 10vw, 168px)/0.9 var(--jebi-font-mono);     --jebi-track-figure: -0.05em;
+
+  /* Space: 4px base */
+  --jebi-space-1: 4px;  --jebi-space-2: 8px;  --jebi-space-3: 12px; --jebi-space-4: 16px;
+  --jebi-space-5: 24px; --jebi-space-6: 32px; --jebi-space-7: 48px; --jebi-space-8: 72px;
+
+  /* Radius */
+  --jebi-radius-chip: 6px;    /* seal, keycap, small tags */
+  --jebi-radius-inner: 12px;  /* controls and rows inside a card */
+  --jebi-radius-btn: 12px;    /* buttons; 14px for the full-width card action */
+  --jebi-radius-media: 16px;  /* the picture inside a card: card radius minus its 8px padding */
+  --jebi-radius-card: 24px;
+  --jebi-radius-mark: 23.4%;  /* the logo square: 15/64 */
+
+  --jebi-border-width: 1px;
+  --jebi-line: rgba(245, 242, 234, .09); /* hairline on dark: text colour at 9% */
+
+  /* Motion */
+  --jebi-ease: cubic-bezier(.22, 1, .36, 1);
+  --jebi-dur-fast: 120ms;     /* hover, press */
+  --jebi-dur-base: 220ms;     /* state change inside a card */
+  --jebi-dur-swallow: 3200ms; /* full logo flight: fly in, drop the seed, card unfurls */
+
+  /* Brand constants — the logo never changes with theme */
+  --jebi-logo-ink: #17140F;
+  --jebi-logo-cream: #FBF7EE;
+  --jebi-logo-seed: #E0A339;
+}
+
+/* ───── Dark (default) ───── */
+:root, :host, [data-theme="dark"], .jebi-dark {
+  color-scheme: dark;
+  --jebi-bg: #0B0A08;            /* page */
+  --jebi-surface: #141210;       /* card, panel */
+  --jebi-surface-2: #1D1A16;     /* card header, sunken rows, inputs, disabled */
+  --jebi-border: #302B24;        /* hairline */
+  --jebi-border-strong: #F5F2EA; /* secondary button outline, table top rule */
+
+  --jebi-text: #F5F2EA;          /* 17.7:1 on bg */
+  --jebi-text-2: #AEA696;        /*  8.2:1 on bg */
+  --jebi-text-3: #8A8273;        /*  5.2:1 on bg, 4.9:1 on surface — labels and meta only */
+
+  --jebi-action: #F0AE3C;        /* the one action colour. 10.2:1 on bg */
+  --jebi-on-action: #0B0A08;     /* 10.2:1 on action */
+  --jebi-seed: #F0AE3C;          /* status lamp, eyebrow dot */
+  --jebi-amber-text: #F0AE3C;    /* amber as text (points earned). 9.6:1 on surface */
+
+  --jebi-seal: #CF4A33;          /* Dojang seal fill, 4.2:1 on surface — a shape, never text on dark */
+  --jebi-on-seal: #FFF4E6;
+  --jebi-success: #56C795;       /* 8.9:1 on surface */
+  --jebi-warning: #F0AE3C;       /* 7.9:1 on warning-bg */
+  --jebi-warning-bg: #2E230E;
+  --jebi-danger: #F0766A;        /* 6.7:1 on surface */
+  --jebi-focus: #F5F2EA;
+}
+
+/* ───── Light ───── */
+[data-theme="light"], .jebi-light {
+  color-scheme: light;
+  --jebi-bg: #ECE9E2;
+  --jebi-surface: #F8F6F1;
+  --jebi-surface-2: #E0DCD2;
+  --jebi-border: #C9C3B6;
+  --jebi-border-strong: #0C0B09;
+
+  --jebi-text: #0C0B09;          /* 16.2:1 on bg */
+  --jebi-text-2: #4D483F;        /*  7.5:1 on bg */
+  --jebi-text-3: #6B655A;        /*  4.8:1 on bg */
+
+  --jebi-action: #0C0B09;        /* on light the action is ink; amber is too weak against paper */
+  --jebi-on-action: #F5F2EA;
+  --jebi-seed: #E9A732;          /* decorative only on light: 1.7:1 */
+  --jebi-amber-text: #7E5200;    /* 6.3:1 on surface */
+
+  --jebi-seal: #B03824;          /* 5.7:1 on surface — may be used for the seal label */
+  --jebi-on-seal: #FFF4E6;
+  --jebi-success: #17694A;       /* 6.2:1 on surface */
+  --jebi-warning: #855000;       /* 5.3:1 on warning-bg */
+  --jebi-warning-bg: #F3E3BD;
+  --jebi-danger: #A8281E;        /* 6.5:1 on surface */
+  --jebi-focus: #0C0B09;
+}

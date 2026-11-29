@@ -1,0 +1,147 @@
+# JEBI web service. The live service is `jebi-app` (https://jebi-app.onrender.com, custom domains
+# jebi.app / www.jebi.app); its database is the Render Postgres `jebi-db`, created in the dashboard
+# (not declared here, so a Blueprint sync never touches it). Production: a paid instance (free
+# instances sleep and cold-start) and a paid database. Runbook: docs/deployment.md.
+# Every variable, commented: deploy/env/web.production.env.example (keep the two in step).
+services:
+  - type: web
+    name: jebi-app
+    runtime: node
+    plan: starter            # the test service runs on free today; production: starter or above
+    region: singapore
+    branch: main
+    autoDeploy: false
+    healthCheckPath: /
+    buildCommand: pnpm install --frozen-lockfile --prod=false --filter web... && pnpm --filter web exec prisma generate && pnpm --filter web exec prisma migrate deploy && pnpm --filter web build
+    startCommand: pnpm --filter web start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Internal connection string of the jebi-db Postgres instance.
+      - key: DATABASE_URL
+        sync: false
+      # Public origin baked into every card link at build time; no trailing slash.
+      # Production: https://jebi.app (changing it needs a rebuild, not a restart).
+      - key: NEXT_PUBLIC_BASE_URL
+        sync: false
+      # Official GitHub repository shown in the footer; unset = no GitHub link. Inlined at build.
+      - key: NEXT_PUBLIC_GITHUB_URL
+        sync: false
+      - key: GIWA_RPC
+        value: https://sepolia-rpc.giwa.io/
+      - key: NEXT_PUBLIC_GIWA_RPC
+        value: https://sepolia-rpc.giwa.io/
+      # Second server RPC, used when GIWA_RPC fails or times out (set one you trust).
+      - key: GIWA_RPC_FALLBACK
+        sync: false
+      - key: JEBI_RPC_TIMEOUT_MS
+        value: "8000"
+      - key: SEPOLIA_RPC
+        value: https://ethereum-sepolia-rpc.publicnode.com
+      - key: NEXT_PUBLIC_SEPOLIA_RPC
+        value: https://ethereum-sepolia-rpc.publicnode.com
+      - key: STAMP_SCHEMA_UID
+        value: "0x3860d251444a5711833a5e2dd0529e2a925ca6b3e11953cbb470e42e3bcbefd7"
+      # Names are Dojang-gated on chain (JebiNames); this map only adds a "demo" trust-badge source.
+      - key: DEMO_ATTESTATIONS_JSON
+        value: '{}'
+      # Contract addresses: contracts/deployments/giwa-sepolia.json (deployed 2026-11-29).
+      - key: NEXT_PUBLIC_JEBI_NFT
+        value: "0xf91DF55310F03943E5aE8737D0F68Fe137819692"
+      - key: NEXT_PUBLIC_JEBI_NAMES
+        value: "0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc"
+      # The one JebiRouter (ETH route/pay and token routeToken). JEBI_ROUTER_V2 no longer exists.
+      - key: JEBI_ROUTER
+        value: "0x7E05B723abf92141474b7cF6d54c4447828c6f65"
+      - key: JEBI_FEE_BPS
+        value: "100"
+      # Flashblocks-fast "confirmed" ticks (see docs/tech-roadmap.md). NEXT_PUBLIC_* is inlined at build time.
+      - key: NEXT_PUBLIC_FLASHBLOCKS_RPC
+        value: "https://sepolia-rpc-flashblocks.giwa.io"
+      # On-chain block registry (JebiRegistry): adds `onchain` facts to blocks and cards and the
+      # "List your contract" form on /registry. No secret needed. Unset → seed file only.
+      - key: JEBI_REGISTRY
+        value: "0x4668a1dd990041Bc187ac50cb788B0882c3B7f12"
+      # Sponsored calls through the JEBI relayer: OFF until the secret JEBI_RELAYER_KEY is set
+      # (docs/operations.md). The caps below only apply once it is.
+      - key: JEBI_RELAYER_KEY
+        sync: false
+      - key: JEBI_SPONSOR_DAILY_PER_WALLET
+        value: "3"
+      - key: JEBI_SPONSOR_DAILY_GLOBAL
+        value: "100"
+      - key: JEBI_SPONSOR_COOLDOWN_SECONDS
+        value: "30"
+      - key: JEBI_SPONSOR_GAS_LIMIT
+        value: "150000"
+      - key: JEBI_SPONSOR_REQUIRE_DOJANG
+        value: "true"
+      - key: JEBI_RELAYER_MIN_BALANCE_WEI
+        value: "500000000000000"
+      - key: JEBI_RELAYER_MAX_FEE_WEI
+        value: "20000000"
+      - key: JEBI_RELAYER_TIP_WEI
+        value: "1000000"
+      - key: JEBI_RELAYER_MAX_PENDING
+        value: "4"
+      - key: JEBI_RELAYER_STUCK_SECONDS
+        value: "90"
+      # ERC-4337 paymaster (ERC-7677 /api/paymaster) and, with the relayer key, the private
+      # bundler /api/bundler: OFF until the secret JEBI_PAYMASTER_SIGNER_KEY is set.
+      - key: JEBI_PAYMASTER
+        value: "0x3bbd9429295340fE252F9ceAD9aAFa4763da144a"
+      - key: JEBI_PAYMASTER_SIGNER_KEY
+        sync: false
+      # Paymaster policy (docs/operations.md "Paymaster and bundler policy").
+      - key: JEBI_PAYMASTER_DAILY_PER_WALLET
+        value: "2"
+      - key: JEBI_PAYMASTER_DAILY_GLOBAL
+        value: "50"
+      - key: JEBI_PAYMASTER_TIP_CAP_WEI
+        value: "2000000"
+      - key: JEBI_PAYMASTER_MAX_FEE_WEI
+        value: "20000000"
+      - key: JEBI_PAYMASTER_MAX_OP_COST_WEI
+        value: "10000000000000"
+      - key: JEBI_PAYMASTER_TTL_SECONDS
+        value: "120"
+      - key: JEBI_PAYMASTER_MIN_DEPOSIT_WEI
+        value: "500000000000000"
+      - key: JEBI_BUNDLER
+        value: "true"
+      # MOI points daily limits and the request limits (docs/operations.md).
+      - key: JEBI_POINTS_DAILY_PER_ACCOUNT
+        value: "20"
+      - key: JEBI_POINTS_DAILY_PER_ACCOUNT_PER_CARD
+        value: "2"
+      - key: JEBI_POINTS_FREE_DAILY_PER_ACCOUNT
+        value: "5"
+      - key: JEBI_POINTS_DAILY_PER_CARD
+        value: "20"
+      - key: JEBI_POINTS_DAILY_PER_CREATOR
+        value: "50"
+      - key: JEBI_RATE_LIMIT
+        value: "true"
+      - key: JEBI_RATE_LIMIT_WRITE_PER_MIN
+        value: "20"
+      - key: JEBI_RATE_LIMIT_READ_PER_MIN
+        value: "120"
+      - key: JEBI_RATE_LIMIT_ACCOUNT_PER_MIN
+        value: "10"
+      - key: JEBI_MAX_BODY_BYTES
+        value: "32768"
+      # Card pictures (docs/images.md): presets always; uploads ON by default, stored in Postgres.
+      - key: JEBI_IMAGE_UPLOADS
+        value: "true"
+      - key: JEBI_IMAGE_DAILY_PER_WALLET
+        value: "10"
+      - key: JEBI_IMAGE_DAILY_GLOBAL
+        value: "500"
+      - key: JEBI_IMAGE_COOLDOWN_SECONDS
+        value: "3"
+      # Takedown of an uploaded picture (DELETE /api/images/{id}); takedown is OFF until it is set.
+      - key: JEBI_ADMIN_TOKEN
+        sync: false
+      # Set only after JEBI_PAYMASTER_SIGNER_KEY (the URL must answer), then rebuild:
+      # - key: NEXT_PUBLIC_PAYMASTER_SERVICE_URL
+      #   value: "https://jebi.app/api/paymaster"

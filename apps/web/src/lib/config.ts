@@ -1,0 +1,315 @@
+/**
+ * Server configuration, parsed and validated ONCE (production-readiness: "config validation at
+ * boot"). Pure: `loadConfig(env)` never throws. A malformed value turns its feature OFF and is
+ * reported in `problems` (logged loudly at startup and shown by GET /api/health), instead of
+ * crashing every route that happens to import the module.
+ *
+ * Secrets (relayer and paymaster keys) are kept only as the raw string needed to build the account
+ * and are never logged, returned or included in `problems`.
+ */
+import { isAddress, type Hex } from 'viem';
+import { DEFAULT_FEE_BPS, MAX_FEE_BPS, type RouterConfig } from '@jebi/core';
+
+export interface SponsorPolicy {
+  perWalletDaily: number;
+  globalDaily: number;
+  requireDojang: boolean;
+  /** Refuse (sponsorship paused) when the relayer holds less than this, in wei. */
+  minRelayerBalance: bigint;
+  /** Longest accepted signature lifetime, seconds. */
+  maxDeadlineSeconds: number;
+  /** Seconds between two sponsored calls of one wallet (failed attempts count too). */
+  cooldownSeconds: number;
+  /** Fixed gas limit of every relayed call (web audit S-1: a hostile recipient cannot burn more). */
+  gasLimit: bigint;
+}
+
+export interface RelayerTxPolicy {
+  /** Highest maxFeePerGas the relayer ever pays (wei). */
+  maxFeePerGas: bigint;
+  /** Priority fee the relayer offers (wei), capped by maxFeePerGas. */
+  tip: bigint;
+  /** More unmined relayer transactions than this → sponsorship paused. */
+  maxPending: number;
+  /** A transaction unmined for this long is replaced with higher fees (then marked stuck). */
+  stuckSeconds: number;
+  /** Replacements before a transaction is marked stuck (sponsorship then pauses). */
+  maxReplacements: number;
+}
+
+export interface PaymasterLimits {
+  perWalletDaily: number;
+  globalDaily: number;
+  requireDojang: boolean;
+  /** Highest maxPriorityFeePerGas signed for (wei); maxFeePerGas ≤ 2 × basefee + this. */
+  tipCap: bigint;
+  /** Absolute ceiling on maxFeePerGas (wei), whatever the basefee does. */
+  maxFeeCeiling: bigint;
+  /** Worst-case charge of one operation to the deposit (all gas limits × maxFeePerGas), wei. */
+  maxOpCostWei: bigint;
+  /** Lifetime of a paymaster signature (validUntil = now + this), seconds. */
+  ttlSeconds: number;
+  /** Refuse to sign while the EntryPoint deposit is below this (wei). */
+  minDeposit: bigint;
+}
+
+export interface PointsLimits {
+  /** Execute credits per account per rolling 24 h. */
+  perAccountDaily: number;
+  /** Execute credits per account per card per 24 h. */
+  perAccountPerCardDaily: number;
+  /** Execute credits for free (no value moved) steps per account per 24 h. */
+  freePerAccountDaily: number;
+  /** Creator credits per card per 24 h. */
+  perCardDaily: number;
+  /** Creator credits per creator per 24 h, all cards together. */
+  perCreatorDaily: number;
+}
+
+export interface RateLimits {
+  enabled: boolean;
+  /** Write requests per IP per minute (POST endpoints). */
+  writePerMinute: number;
+  /** RPC-backed read requests per IP per minute. */
+  readPerMinute: number;
+  /** Write requests per account (wallet) per minute. */
+  accountPerMinute: number;
+}
+
+export interface ConfigProblem { feature: string; message: string }
+
+export interface ServerConfig {
+  baseUrl: string;
+  rpc: { giwa?: string; fallback?: string; sepolia?: string; timeoutMs: number };
+  demoAttestations: Record<string, Hex>;
+  stampSchemaUid: Hex;
+  router?: RouterConfig;
+  registry?: Hex;
+  relayerKey?: Hex;
+  sponsor?: SponsorPolicy;
+  relayerTx: RelayerTxPolicy;
+  paymaster?: { address: Hex; signerKey: Hex; limits: PaymasterLimits };
+  /** The private bundler: needs the relayer and the paymaster, and JEBI_BUNDLER not "false". */
+  bundler: boolean;
+  points: PointsLimits;
+  rateLimits: RateLimits;
+  maxBodyBytes: number;
+  problems: ConfigProblem[];
+}
+
+const KEY_RE = /^0x[0-9a-fA-F]{64}$/;
+const B32_RE = /^0x[0-9a-fA-F]{64}$/;
+
+export const DEFAULT_SPONSOR_POLICY: SponsorPolicy = {
+  perWalletDaily: 3, globalDaily: 200, requireDojang: true, minRelayerBalance: 500_000_000_000_000n,
+  maxDeadlineSeconds: 3600, cooldownSeconds: 30, gasLimit: 150_000n,
+};
+
+export const DEFAULT_RELAYER_TX: RelayerTxPolicy = {
+  maxFeePerGas: 20_000_000n, tip: 1_000_000n, maxPending: 4, stuckSeconds: 90, maxReplacements: 3,
+};
+
+export const DEFAULT_PAYMASTER_LIMITS: PaymasterLimits = {
+  perWalletDaily: 2, globalDaily: 50, requireDojang: true,
+  tipCap: 2_000_000n, maxFeeCeiling: 20_000_000n, maxOpCostWei: 10_000_000_000_000n,
+  ttlSeconds: 120, minDeposit: 500_000_000_000_000n,
+};
+
+export const DEFAULT_POINTS_LIMITS: PointsLimits = {
+  perAccountDaily: 20, perAccountPerCardDaily: 2, freePerAccountDaily: 5, perCardDaily: 20, perCreatorDaily: 50,
+};
+
+export const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, writePerMinute: 20, readPerMinute: 120, accountPerMinute: 10 };
+
+const off = /^(false|0|no|off)$/i;
+
+export function loadConfig(env: Record<string, string | undefined>): ServerConfig {
+  const problems: ConfigProblem[] = [];
+  const str = (k: string) => env[k]?.trim() || undefined;
+  const bad = (feature: string, message: string) => { problems.push({ feature, message }); };
+  /** Integer ≥ 0, or the default with a problem recorded against `feature`. */
+  const int = (k: string, d: number, feature: string, max = Number.MAX_SAFE_INTEGER): number => {
+    const v = str(k);
+    if (v === undefined) return d;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > max) { bad(feature, `${k} must be an integer between 0 and ${max}`); return NaN; }
+    return n;
+  };
+  const wei = (k: string, d: bigint, feature: string): bigint | null => {
+    const v = str(k);
+    if (v === undefined) return d;
+    if (!/^\d{1,40}$/.test(v)) { bad(feature, `${k} must be a whole number of wei`); return null; }
+    return BigInt(v);
+  };
+  const bool = (k: string, d: boolean) => { const v = str(k); return v === undefined ? d : !off.test(v); };
+  const url = (k: string, feature: string): string | undefined => {
+    const v = str(k);
+    if (!v) return undefined;
+    try {
+      const u = new URL(v);
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error();
+      return v;
+    } catch { bad(feature, `${k} is not an http(s) URL`); return undefined; }
+  };
+
+  // ---- always on ------------------------------------------------------------------------------
+  let baseUrl = str('NEXT_PUBLIC_BASE_URL') ?? 'http://localhost:3000';
+  try { baseUrl = new URL(baseUrl).origin; } catch { bad('site', 'NEXT_PUBLIC_BASE_URL is not a URL'); baseUrl = 'http://localhost:3000'; }
+  const timeoutMs = int('JEBI_RPC_TIMEOUT_MS', 8000, 'rpc', 120_000);
+  const rpc = {
+    giwa: url('GIWA_RPC', 'rpc'), fallback: url('GIWA_RPC_FALLBACK', 'rpc'), sepolia: url('SEPOLIA_RPC', 'rpc'),
+    timeoutMs: Number.isNaN(timeoutMs) ? 8000 : timeoutMs,
+  };
+
+  let demoAttestations: Record<string, Hex> = {};
+  const demo = str('DEMO_ATTESTATIONS_JSON');
+  if (demo) {
+    try {
+      const parsed = JSON.parse(demo) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+      for (const [a, uid] of Object.entries(parsed as Record<string, unknown>)) {
+        if (!isAddress(a) || typeof uid !== 'string' || !B32_RE.test(uid)) throw new Error('entries must be address → bytes32');
+        demoAttestations[a.toLowerCase()] = uid as Hex;
+      }
+    } catch (e) {
+      bad('dojang-demo', `DEMO_ATTESTATIONS_JSON ignored: ${(e as Error).message}`);
+      demoAttestations = {};
+    }
+  }
+  let stampSchemaUid = (str('STAMP_SCHEMA_UID') ?? `0x${'0'.repeat(64)}`) as Hex;
+  if (!B32_RE.test(stampSchemaUid)) { bad('stamp', 'STAMP_SCHEMA_UID is not a bytes32'); stampSchemaUid = `0x${'0'.repeat(64)}`; }
+
+  // ---- router ---------------------------------------------------------------------------------
+  let router: RouterConfig | undefined;
+  const routerAddr = str('JEBI_ROUTER');
+  if (routerAddr) {
+    const feeRaw = str('JEBI_FEE_BPS');
+    const fee = feeRaw === undefined ? DEFAULT_FEE_BPS : Number(feeRaw);
+    if (!isAddress(routerAddr)) bad('router', 'JEBI_ROUTER is not an address: router OFF, calls are built directly');
+    else if (!Number.isInteger(fee) || fee < 0 || fee > MAX_FEE_BPS) bad('router', `JEBI_FEE_BPS must be 0–${MAX_FEE_BPS}: router OFF`);
+    else router = { address: routerAddr as Hex, feeBps: fee };
+  }
+  if (str('JEBI_ROUTER_V2')) bad('router', 'JEBI_ROUTER_V2 is set but ignored: there is one router now (JEBI_ROUTER). Remove the variable.');
+
+  let registry: Hex | undefined;
+  const reg = str('JEBI_REGISTRY');
+  if (reg) {
+    if (isAddress(reg)) registry = reg as Hex;
+    else bad('registry', 'JEBI_REGISTRY is not an address: registry OFF (blocks report the seed only)');
+  }
+
+  // ---- relayer + sponsorship --------------------------------------------------------------------
+  let relayerKey: Hex | undefined;
+  let sponsor: SponsorPolicy | undefined;
+  const rk = str('JEBI_RELAYER_KEY');
+  if (rk) {
+    if (!KEY_RE.test(rk)) bad('sponsorship', 'JEBI_RELAYER_KEY is malformed (expected 0x + 64 hex): sponsorship and bundler OFF');
+    else relayerKey = rk as Hex;
+  }
+  const d = DEFAULT_SPONSOR_POLICY;
+  const pol = {
+    perWalletDaily: int('JEBI_SPONSOR_DAILY_PER_WALLET', d.perWalletDaily, 'sponsorship', 1000),
+    globalDaily: int('JEBI_SPONSOR_DAILY_GLOBAL', d.globalDaily, 'sponsorship', 1_000_000),
+    cooldownSeconds: int('JEBI_SPONSOR_COOLDOWN_SECONDS', d.cooldownSeconds, 'sponsorship', 86_400),
+    gasLimit: int('JEBI_SPONSOR_GAS_LIMIT', Number(d.gasLimit), 'sponsorship', 1_000_000),
+    minRelayerBalance: wei('JEBI_RELAYER_MIN_BALANCE_WEI', d.minRelayerBalance, 'sponsorship'),
+  };
+  const sponsorBroken = Object.values(pol).some((v) => v === null || (typeof v === 'number' && Number.isNaN(v)));
+  if (relayerKey && !sponsorBroken) {
+    sponsor = {
+      perWalletDaily: pol.perWalletDaily, globalDaily: pol.globalDaily, cooldownSeconds: pol.cooldownSeconds,
+      gasLimit: BigInt(pol.gasLimit), minRelayerBalance: pol.minRelayerBalance as bigint,
+      requireDojang: bool('JEBI_SPONSOR_REQUIRE_DOJANG', true), maxDeadlineSeconds: d.maxDeadlineSeconds,
+    };
+  } else if (relayerKey && sponsorBroken) {
+    bad('sponsorship', 'sponsorship OFF until the JEBI_SPONSOR_* / JEBI_RELAYER_* values above are fixed');
+  }
+
+  const rt = DEFAULT_RELAYER_TX;
+  const rtv = {
+    maxFeePerGas: wei('JEBI_RELAYER_MAX_FEE_WEI', rt.maxFeePerGas, 'relayer'),
+    tip: wei('JEBI_RELAYER_TIP_WEI', rt.tip, 'relayer'),
+    maxPending: int('JEBI_RELAYER_MAX_PENDING', rt.maxPending, 'relayer', 100),
+    stuckSeconds: int('JEBI_RELAYER_STUCK_SECONDS', rt.stuckSeconds, 'relayer', 86_400),
+  };
+  const relayerTx: RelayerTxPolicy = {
+    maxFeePerGas: rtv.maxFeePerGas ?? rt.maxFeePerGas, tip: rtv.tip ?? rt.tip,
+    maxPending: Number.isNaN(rtv.maxPending) ? rt.maxPending : rtv.maxPending,
+    stuckSeconds: Number.isNaN(rtv.stuckSeconds) ? rt.stuckSeconds : rtv.stuckSeconds,
+    maxReplacements: rt.maxReplacements,
+  };
+
+  // ---- paymaster ------------------------------------------------------------------------------
+  let paymaster: ServerConfig['paymaster'];
+  const pmAddr = str('JEBI_PAYMASTER');
+  const pmKey = str('JEBI_PAYMASTER_SIGNER_KEY');
+  if (pmAddr && pmKey) {
+    const p = DEFAULT_PAYMASTER_LIMITS;
+    const v = {
+      perWalletDaily: int('JEBI_PAYMASTER_DAILY_PER_WALLET', p.perWalletDaily, 'paymaster', 1000),
+      globalDaily: int('JEBI_PAYMASTER_DAILY_GLOBAL', p.globalDaily, 'paymaster', 1_000_000),
+      ttlSeconds: int('JEBI_PAYMASTER_TTL_SECONDS', p.ttlSeconds, 'paymaster', 3600),
+      tipCap: wei('JEBI_PAYMASTER_TIP_CAP_WEI', p.tipCap, 'paymaster'),
+      maxFeeCeiling: wei('JEBI_PAYMASTER_MAX_FEE_WEI', p.maxFeeCeiling, 'paymaster'),
+      maxOpCostWei: wei('JEBI_PAYMASTER_MAX_OP_COST_WEI', p.maxOpCostWei, 'paymaster'),
+      minDeposit: wei('JEBI_PAYMASTER_MIN_DEPOSIT_WEI', p.minDeposit, 'paymaster'),
+    };
+    const broken = Object.values(v).some((x) => x === null || (typeof x === 'number' && Number.isNaN(x)));
+    if (!isAddress(pmAddr)) bad('paymaster', 'JEBI_PAYMASTER is not an address: paymaster and bundler OFF');
+    else if (!KEY_RE.test(pmKey)) bad('paymaster', 'JEBI_PAYMASTER_SIGNER_KEY is malformed (expected 0x + 64 hex): paymaster and bundler OFF');
+    else if (broken) bad('paymaster', 'paymaster OFF until the JEBI_PAYMASTER_* values above are fixed');
+    else if ((v.ttlSeconds as number) < 30) bad('paymaster', 'JEBI_PAYMASTER_TTL_SECONDS must be at least 30: paymaster OFF');
+    else {
+      paymaster = {
+        address: pmAddr as Hex, signerKey: pmKey as Hex,
+        limits: {
+          perWalletDaily: v.perWalletDaily, globalDaily: v.globalDaily, ttlSeconds: v.ttlSeconds,
+          tipCap: v.tipCap!, maxFeeCeiling: v.maxFeeCeiling!, maxOpCostWei: v.maxOpCostWei!, minDeposit: v.minDeposit!,
+          requireDojang: bool('JEBI_SPONSOR_REQUIRE_DOJANG', true),
+        },
+      };
+    }
+  } else if (pmAddr || pmKey) {
+    // One of the two alone is a normal "off" state (render.yaml ships the address without the key).
+  }
+  const bundler = !!paymaster && !!relayerKey && bool('JEBI_BUNDLER', true);
+
+  // ---- points, rate limits, bodies ---------------------------------------------------------------
+  const pd = DEFAULT_POINTS_LIMITS;
+  const pv = {
+    perAccountDaily: int('JEBI_POINTS_DAILY_PER_ACCOUNT', pd.perAccountDaily, 'points', 10_000),
+    perAccountPerCardDaily: int('JEBI_POINTS_DAILY_PER_ACCOUNT_PER_CARD', pd.perAccountPerCardDaily, 'points', 10_000),
+    freePerAccountDaily: int('JEBI_POINTS_FREE_DAILY_PER_ACCOUNT', pd.freePerAccountDaily, 'points', 10_000),
+    perCardDaily: int('JEBI_POINTS_DAILY_PER_CARD', pd.perCardDaily, 'points', 100_000),
+    perCreatorDaily: int('JEBI_POINTS_DAILY_PER_CREATOR', pd.perCreatorDaily, 'points', 100_000),
+  };
+  const points = Object.fromEntries(Object.entries(pv).map(([k, v]) => [k, Number.isNaN(v) ? pd[k as keyof PointsLimits] : v])) as unknown as PointsLimits;
+
+  const rd = DEFAULT_RATE_LIMITS;
+  const rv = {
+    writePerMinute: int('JEBI_RATE_LIMIT_WRITE_PER_MIN', rd.writePerMinute, 'rate-limit', 100_000),
+    readPerMinute: int('JEBI_RATE_LIMIT_READ_PER_MIN', rd.readPerMinute, 'rate-limit', 100_000),
+    accountPerMinute: int('JEBI_RATE_LIMIT_ACCOUNT_PER_MIN', rd.accountPerMinute, 'rate-limit', 100_000),
+  };
+  const rateLimits: RateLimits = {
+    enabled: bool('JEBI_RATE_LIMIT', true),
+    writePerMinute: Number.isNaN(rv.writePerMinute) ? rd.writePerMinute : rv.writePerMinute,
+    readPerMinute: Number.isNaN(rv.readPerMinute) ? rd.readPerMinute : rv.readPerMinute,
+    accountPerMinute: Number.isNaN(rv.accountPerMinute) ? rd.accountPerMinute : rv.accountPerMinute,
+  };
+  const mb = int('JEBI_MAX_BODY_BYTES', 32_768, 'site', 1_048_576);
+  const maxBodyBytes = Number.isNaN(mb) || mb < 1024 ? 32_768 : mb;
+
+  return {
+    baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
+    paymaster, bundler, points, rateLimits, maxBodyBytes, problems,
+  };
+}
+
+/** Feature flags for GET /api/health (no values, no secrets). */
+export function featureFlags(c: ServerConfig) {
+  return {
+    router: !!c.router, registry: !!c.registry, sponsorship: !!c.sponsor, paymaster: !!c.paymaster,
+    bundler: c.bundler, rateLimit: c.rateLimits.enabled, rpcFallback: !!c.rpc.fallback,
+  };
+}

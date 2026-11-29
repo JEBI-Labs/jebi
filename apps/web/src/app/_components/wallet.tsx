@@ -1,0 +1,411 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { useAccount, useConnect, useConnectors, useDisconnect, type Connector } from "wagmi";
+import { CHAIN_ID } from "@jebi/core";
+import { CHAIN_ID_HEX } from "@jebi/core";
+import { FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, chainName, shortAddress } from "../_lib/site";
+import { isUserRejection } from "../_lib/errors";
+import { useMounted } from "../_lib/hooks";
+import { Dialog } from "./ui/Dialog";
+import { Icon } from "./ui/Icon";
+import { CountUp } from "./ui/bits";
+import { AddNetworkButton } from "./AddNetworkButton";
+
+type ConnectResult = "connected" | "no-wallet" | "rejected" | "failed" | "dismissed";
+
+export type Eip1193 = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
+
+interface WalletUI {
+  /**
+   * Connects a wallet. The last used wallet (or the only one found) connects directly; otherwise
+   * the picker opens. Resolves when the wallet is connected or the picker is closed.
+   */
+  connectWallet: () => Promise<ConnectResult>;
+  /** Opens the wallet picker (also the "no wallet in this browser" state). */
+  openPicker: () => void;
+  openNoWallet: () => void;
+  /** Opens the dialog that explains how to add GIWA Sepolia and get test ETH. */
+  openNetworkHelp: () => void;
+  connectError: string | null;
+}
+
+const Ctx = createContext<WalletUI | null>(null);
+
+const LAST_WALLET_KEY = "jebi.wallet";
+const METAMASK_RDNS = ["io.metamask", "io.metamask.flask", "io.metamask.mobile"];
+const OKX_RDNS = ["com.okex.wallet", "com.okx.wallet"];
+/** Named, supported wallets: listed even when not installed, as install links. */
+const SUPPORTED = [
+  { key: "metamask", name: "MetaMask", url: METAMASK_URL, match: (c: Connector) => METAMASK_RDNS.includes(c.id) || /^metamask/i.test(c.name) },
+  { key: "okx", name: "OKX Wallet", url: OKX_URL, match: (c: Connector) => OKX_RDNS.includes(c.id) || /^okx/i.test(c.name) },
+] as const;
+
+function lastWallet(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_WALLET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Wallets found in this browser: everything announced through EIP-6963 (wagmi's multi-injected
+ * discovery), MetaMask first, then OKX Wallet, then the rest by name. The generic injected
+ * connector is only offered when nothing announced itself but window.ethereum exists.
+ */
+export function useDetectedWallets(): Connector[] {
+  const connectors = useConnectors();
+  const mounted = useMounted();
+  if (!mounted) return [];
+  const announced = connectors.filter((c) => c.type === "injected" && c.id !== "injected");
+  const rank = (c: Connector) => (SUPPORTED[0].match(c) ? 0 : SUPPORTED[1].match(c) ? 1 : 2);
+  if (announced.length) return [...announced].sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name));
+  const legacy = connectors.find((c) => c.id === "injected");
+  return legacy && !!(window as unknown as { ethereum?: unknown }).ethereum ? [legacy] : [];
+}
+
+/** True when any wallet is available in this browser. */
+export function hasInjectedWallet(): boolean {
+  return typeof window !== "undefined" && !!(window as unknown as { ethereum?: unknown }).ethereum;
+}
+
+/** The connected wallet's own EIP-1193 provider (never window.ethereum, which another wallet may own). */
+export function useWalletProvider(): () => Promise<Eip1193 | null> {
+  const { connector } = useAccount();
+  return useCallback(async () => {
+    try {
+      return ((await connector?.getProvider?.()) as Eip1193 | undefined) ?? null;
+    } catch {
+      return null;
+    }
+  }, [connector]);
+}
+
+export function WalletUIProvider({ children }: { children: React.ReactNode }) {
+  const { connectAsync } = useConnect();
+  const wallets = useDetectedWallets();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const waiting = useRef<((r: ConnectResult) => void) | null>(null);
+
+  const settle = useCallback((r: ConnectResult) => {
+    waiting.current?.(r);
+    waiting.current = null;
+  }, []);
+
+  const connectWith = useCallback(async (connector: Connector): Promise<ConnectResult> => {
+    setConnectError(null);
+    setBusyId(connector.uid);
+    try {
+      await connectAsync({ connector });
+      try {
+        window.localStorage.setItem(LAST_WALLET_KEY, connector.id);
+      } catch { /* private mode: the choice is just not remembered */ }
+      setPickerOpen(false);
+      return "connected";
+    } catch (err) {
+      if (isUserRejection(err)) return "rejected";
+      const message = err instanceof Error ? err.message.split("\n")[0] : "Could not connect the wallet.";
+      // Wallets refuse a second request while one is open.
+      setConnectError(/already pending/i.test(message) ? `${connector.name} already has a request open. Open the wallet to finish it.` : message);
+      return "failed";
+    } finally {
+      setBusyId(null);
+    }
+  }, [connectAsync]);
+
+  const connectWallet = useCallback(async (): Promise<ConnectResult> => {
+    setConnectError(null);
+    const remembered = lastWallet();
+    const direct = wallets.find((w) => w.id === remembered) ?? (wallets.length === 1 ? wallets[0] : undefined);
+    if (direct) {
+      const r = await connectWith(direct);
+      if (r !== "failed") return r;
+    }
+    // Several wallets and none remembered, none installed, or the direct attempt failed: ask.
+    settle("dismissed");
+    setPickerOpen(true);
+    return new Promise<ConnectResult>((resolve) => {
+      waiting.current = resolve;
+    });
+  }, [connectWith, settle, wallets]);
+
+  const openPicker = useCallback(() => {
+    setConnectError(null);
+    setPickerOpen(true);
+  }, []);
+
+  return (
+    <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), connectError }}>
+      {children}
+      <WalletPicker
+        open={pickerOpen}
+        wallets={wallets}
+        busyId={busyId}
+        error={connectError}
+        onPick={async (c) => {
+          const r = await connectWith(c);
+          if (r === "connected") settle(r);
+        }}
+        onClose={() => {
+          setPickerOpen(false);
+          settle(wallets.length ? "dismissed" : "no-wallet");
+        }}
+      />
+      <NetworkHelpDialog open={networkOpen} onClose={() => setNetworkOpen(false)} />
+    </Ctx.Provider>
+  );
+}
+
+export function useWalletUI(): WalletUI {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useWalletUI outside WalletUIProvider");
+  return ctx;
+}
+
+/** MOI points total for an account; shared query key so claims can invalidate it. */
+export function usePoints(account: string | undefined) {
+  return useQuery({
+    queryKey: ["points", account?.toLowerCase()],
+    enabled: !!account,
+    queryFn: async () => {
+      const res = await fetch(`/api/points?account=${account}&limit=20`);
+      if (!res.ok) throw new Error("Could not load points");
+      return (await res.json()) as {
+        total: number;
+        eventCount: number;
+        events: { reason: string; points: number; txHash: string | null; shortId: string | null; stage: number | null; chainId: number | null; createdAt: string }[];
+      };
+    },
+  });
+}
+
+/** Wallet picker: detected wallets (EIP-6963) with their icons; MetaMask and OKX Wallet always named. */
+function WalletPicker({
+  open, wallets, busyId, error, onPick, onClose,
+}: {
+  open: boolean;
+  wallets: Connector[];
+  busyId: string | null;
+  error: string | null;
+  onPick: (c: Connector) => void;
+  onClose: () => void;
+}) {
+  const remembered = open ? lastWallet() : null;
+  const missing = SUPPORTED.filter((s) => !wallets.some((w) => s.match(w)));
+  return (
+    <Dialog open={open} onClose={onClose} title="Connect a wallet" labelledBy="wallet-picker-title">
+      <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="wallet-picker-lede">
+        {wallets.length
+          ? "Choose the wallet that signs your cards. JEBI supports MetaMask and OKX Wallet, and works with other browser wallets."
+          : "No wallet found in this browser. JEBI cards are signed with a browser wallet: install one, then come back to this page."}
+      </p>
+      <ul className="row-list mt-4" data-testid="wallet-list">
+        {wallets.map((w) => (
+          <li key={w.uid}>
+            <button
+              type="button"
+              className="wallet-row"
+              onClick={() => onPick(w)}
+              disabled={busyId !== null}
+              aria-busy={busyId === w.uid}
+              data-wallet={w.id}
+            >
+              <WalletIcon src={w.icon} name={w.name} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[16px] font-medium text-text">{w.id === "injected" ? "Browser wallet" : w.name}</span>
+                <span className="meta block">
+                  <span>{busyId === w.uid ? "Check your wallet…" : "Detected"}</span>
+                  {remembered === w.id && busyId !== w.uid && <span>Last used</span>}
+                </span>
+              </span>
+              {busyId === w.uid ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrow-right" className="text-text-subtle" />}
+            </button>
+          </li>
+        ))}
+        {missing.map((s) => (
+          <li key={s.key}>
+            <a className="wallet-row" href={s.url} target="_blank" rel="noopener noreferrer" data-install={s.key}>
+              <WalletIcon name={s.name} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-medium text-text">{s.name}</span>
+                <span className="meta block"><span>Not installed</span></span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[14px] text-text-muted">Install <Icon name="open" size={14} /></span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="callout callout-danger mt-4"><Icon name="alert" /><span>{error}</span></p>
+      )}
+      <p className="meta mt-4">
+        <span>
+          One-confirmation chain calls need a wallet with smart-account batching.{" "}
+          <Link className="link" href="/guide#wallets" onClick={onClose}>Wallets in Docs</Link>
+        </span>
+      </p>
+    </Dialog>
+  );
+}
+
+function WalletIcon({ src, name }: { src?: string; name: string }) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={36} height={36} className="h-9 w-9 flex-none rounded-[10px] bg-surface object-cover" />
+  ) : (
+    <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-surface text-[15px] font-medium text-text-muted" aria-hidden="true">{name.slice(0, 1)}</span>
+  );
+}
+
+function NetworkHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="Add GIWA Sepolia" labelledBy="network-help-title">
+      <p className="mt-3 text-[15px] leading-6 text-text-muted">
+        Cards run on GIWA Sepolia. One click adds the network to your wallet and switches to it.
+      </p>
+      <div className="mt-4"><AddNetworkButton /></div>
+      <dl className="row-list mt-6 text-[14px]">
+        {[
+          ["Network name", GIWA_ADD_CHAIN.chainName, false],
+          ["RPC URL", GIWA_ADD_CHAIN.rpcUrls[0], true],
+          ["Chain ID", `${CHAIN_ID} (${CHAIN_ID_HEX})`, true],
+          ["Currency", "ETH", false],
+          ["Explorer", GIWA_ADD_CHAIN.blockExplorerUrls[0], true],
+        ].map(([k, v, mono]) => (
+          <div key={k as string} className="flex justify-between gap-4 py-2">
+            <dt className="text-text-subtle">{k}</dt>
+            <dd className={`min-w-0 break-all text-right ${mono ? "num text-[13px]" : ""}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-[14px] text-text-muted">
+        Need test ETH?{" "}
+        {FAUCETS.map((f, i) => (
+          <span key={f.url}>
+            {i > 0 && " or "}
+            <a className="link" href={f.url} target="_blank" rel="noopener noreferrer">{f.name}</a>
+          </span>
+        ))}
+        .
+      </p>
+    </Dialog>
+  );
+}
+
+/** Nav wallet control: Connect, or address + MOI points + network with a menu. */
+export function WalletButton() {
+  const { address, isConnected, chainId, connector } = useAccount();
+  const { disconnect } = useDisconnect();
+  const { connectWallet, connectError, openNetworkHelp, openPicker } = useWalletUI();
+  const points = usePoints(address);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const mounted = useMounted();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        buttonRef.current?.focus();
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        e.preventDefault();
+        items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  if (!mounted) return <span className="btn btn-quiet btn-sm btn-touch invisible" aria-hidden="true">Connect wallet</span>;
+
+  if (!isConnected || !address) {
+    return (
+      <div className="relative">
+        <button
+          type="button"
+          className="btn btn-quiet btn-sm btn-touch"
+          aria-busy={connecting}
+          onClick={async () => {
+            setConnecting(true);
+            await connectWallet();
+            setConnecting(false);
+          }}
+        >
+          {connecting && <span className="spinner" aria-hidden="true" />}
+          {connecting ? "Connecting…" : "Connect wallet"}
+        </button>
+        {connectError && (
+          <p role="alert" className="callout callout-danger absolute right-0 top-full z-30 mt-2 w-72">
+            <Icon name="alert" /> <span>{connectError}</span>
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  const wrongNet = chainId !== CHAIN_ID;
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="btn btn-quiet btn-sm btn-touch"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((v) => !v)}
+      >
+        <span aria-hidden="true" className="seed-dot" style={wrongNet ? { background: "none", boxShadow: "inset 0 0 0 1.5px var(--jebi-warning)" } : { background: "var(--jebi-success)" }} />
+        <span className="num text-[13px]">{shortAddress(address)}</span>
+        <span className="hidden text-[13px] text-text-muted sm:inline">
+          {points.data ? <><CountUp value={points.data.total} className="num" /> MOI</> : "… MOI"}
+        </span>
+      </button>
+      {menuOpen && (
+        <div role="menu" className="menu" data-align="end" style={{ minWidth: 264 }}>
+          <div className="menu-note">
+            <p className="num text-text">{shortAddress(address)}</p>
+            <p className="mt-1">
+              {connector?.name && connector.id !== "injected" ? `${connector.name} · ` : ""}
+              {wrongNet ? `On ${chainName(chainId)}. Cards switch you to GIWA Sepolia when you run them.` : "Connected to GIWA Sepolia"}
+            </p>
+            <p className="mt-1">{points.data ? <><span className="num text-amber-text">{points.data.total.toLocaleString("en-US")}</span> MOI points</> : "Loading points…"}</p>
+          </div>
+          <Link role="menuitem" href="/points" className="menu-item" onClick={() => setMenuOpen(false)}>Your points</Link>
+          <Link role="menuitem" href="/compose" className="menu-item" onClick={() => setMenuOpen(false)}>Compose a card</Link>
+          <button role="menuitem" type="button" className="menu-item" onClick={() => { setMenuOpen(false); openNetworkHelp(); }}>Network settings</button>
+          <button role="menuitem" type="button" className="menu-item" onClick={() => { setMenuOpen(false); openPicker(); }}>Switch wallet</button>
+          <button
+            role="menuitem"
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              disconnect();
+              setMenuOpen(false);
+            }}
+          >
+            Disconnect
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

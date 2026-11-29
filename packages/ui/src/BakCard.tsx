@@ -1,0 +1,705 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { LinkedCall, CallGetResponse, CallParameter } from '@jebi/core';
+import { explorerTxUrl } from '@jebi/core';
+import { CSS } from './styles';
+import { THUMBS } from './thumbs';
+import { batchAmount, cardAmount, cardKind, isDefaultIcon, shortHex } from './kind';
+import { jebiPicture } from './picture';
+import {
+  amountFieldOf, amountPresets, assetKey, formatAmount, formatBalance, formatTotal, maxAmount, parseAmount, totalOf,
+  type AmountAsset, type AmountField,
+} from './amount';
+
+export type BakState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  // steps: how many stages run in this one confirmation (a batched chain call); absent = one.
+  | { phase: 'executing'; steps?: number }
+  | { phase: 'pending'; txHash: string; steps?: number }
+  // hasNext: a JEBI calls flow that has another stage waiting behind this one.
+  | { phase: 'success'; txHash: string; hasNext?: boolean; steps?: number }
+  | { phase: 'error'; message: string };
+
+/** A chain call whose same-chain stages the wallet can run in one confirmation (EIP-5792). */
+export interface BakBatch {
+  /** Stage indices in the batch: consecutive, starting at the current stage. */
+  stages: number[];
+  /** Shown as "One confirmation in <walletName>". */
+  walletName?: string;
+  /** What the runner has to type, per batched stage, collected up front. */
+  inputs: Array<{ stage: number; label: string; parameters: CallParameter[] }>;
+}
+
+export interface BakCardProps {
+  meta: CallGetResponse;
+  state: BakState;
+  onExecute: (action: LinkedCall, values: Record<string, string>) => void;
+  onRetry: () => void;
+  /** Advance the card to the next stage of a flow. Only used when state.hasNext. */
+  onNext?: () => void;
+  /** Optional on-chain/reputation figures, shown as one muted line under the meta line. */
+  stats?: Array<{ label: string; value: string }>;
+
+  // ---- additive, all optional ----
+  /** Render the dense stage list (the detail view) from meta.stages when the card has 2+ stages. */
+  showStages?: boolean;
+  /** Spell out the block trust in the meta line ("All 3 blocks verified") instead of the plain block count. */
+  showTrust?: boolean;
+  /** Render a one-line commission note when meta.commission is present. */
+  showCommission?: boolean;
+  /** Non-executing preview: the action renders disabled and the meta line says Preview. */
+  preview?: boolean;
+  /** Overrides the idle button text (e.g. "Connect wallet"). */
+  buttonLabel?: string;
+  /** Extra content rendered inside the card, above the action (guidance, notices). */
+  notice?: ReactNode;
+  /** Explorer link for the success state; defaults to the GIWA Sepolia explorer. */
+  txUrl?: (txHash: string) => string;
+
+  // ---- one confirmation for a chain call ----
+  /** When set (and idle), the action runs every batched stage: "Run all N steps". */
+  batch?: BakBatch;
+  /** Called instead of onExecute when `batch` is set; values are keyed by stage index. */
+  onExecuteBatch?: (values: Record<number, Record<string, string>>) => void;
+
+  // ---- Rail design system, direction A "Full bleed" ----
+  /**
+   * 'full': the photograph fills the card, text sits on a bottom scrim (the site). 'compact' (the
+   * default, used inside X's timeline and the extension panel) is the same card at a lower height:
+   * the photograph is a band behind the top row.
+   */
+  variant?: 'full' | 'compact';
+  /** Directory URL holding chain.jpg, mint.jpg, name.jpg, stamp.jpg and tip.jpg. Without it the embedded thumbnails are used. */
+  pictureBase?: string;
+  /** Explicit picture URL; overrides the call type's photograph and a picture chosen in `meta.icon`. */
+  picture?: string;
+  /**
+   * Origins whose preset (`/img/cards/<name>.jpg`) and upload (`/api/images/<id>`) URLs are card
+   * pictures (docs/images.md). When `meta.icon` is one, it is the full-bleed photograph instead of
+   * the small icon. The page's own origin and www.jebi.app, jebi.app and jebi-app.onrender.com are
+   * always allowed.
+   */
+  imageOrigins?: readonly string[];
+  /** Fill the parent's height: the picture flexes and the action stays pinned to the bottom (phone deck). */
+  fill?: boolean;
+  /** Link behind the open button at the picture's top right (the card's own page). */
+  openHref?: string;
+  onOpen?: () => void;
+  /** Whether the seed lamp on the tag glyph is lit. Defaults to lit when the card is verified. */
+  lit?: boolean;
+  /** Overrides the cost shown in the action's capsule. */
+  amount?: string;
+  /**
+   * The step runs sponsored (the JEBI relayer pays, nothing is sent): the commission line is hidden.
+   * An `amount` that says "sponsored" (the "Gas free · sponsored" capsule) counts as sponsored too.
+   */
+  sponsored?: boolean;
+  /** Creator display name for the meta line; defaults to the short address. */
+  creatorName?: string;
+  /** Points credited for the confirmed run, shown in the success row (e.g. 10 renders "+10 MOI"). */
+  points?: number;
+  /** Hide the form inputs and notices (cards that are shown but not the chosen one). */
+  inert?: boolean;
+  /** Lazy-load the picture (cards below the fold). */
+  lazy?: boolean;
+  /**
+   * Reads the connected wallet's balance of an amount's asset (native ETH when `token` is absent).
+   * Leave unset while no wallet is connected. Null/undefined or a rejection hides the balance.
+   */
+  getBalance?: (asset: AmountAsset) => Promise<bigint | null | undefined>;
+}
+
+type AmountSlot = { key: string; param: CallParameter; field: AmountField; withBalance: boolean; chips: boolean };
+type AmountStatus = {
+  raw: string; parsed: bigint | null; balance: bigint | null; total: bigint | null;
+  invalid: boolean; over: boolean; max: bigint | null;
+};
+
+/** "0,5" → "0.5" (a decimal comma), spaces dropped; anything else is kept and shown as invalid. */
+function normaliseAmount(v: string): string {
+  const s = v.replace(/\s+/g, '');
+  return /^\d*,\d*$/.test(s) ? s.replace(',', '.') : s;
+}
+
+const CHAIN_NAMES: Record<number, string> = { 91342: 'GIWA Sepolia', 11155111: 'Ethereum Sepolia' };
+
+function formatBps(bps: number): string {
+  return `${bps / 100}%`;
+}
+
+const TAG_PATH = 'M3.2 0H37.6a1.6 1.6 0 0 1 1.3 2.5L33.6 10l5.3 7.5a1.6 1.6 0 0 1-1.3 2.5H3.2A3.2 3.2 0 0 1 0 16.8V3.2A3.2 3.2 0 0 1 3.2 0Z';
+
+/** The swallow-tail tag: marks an executable JEBI call. Its dot is the card's status lamp. */
+function TagGlyph() {
+  return (
+    <svg className="jebi-bak__tag" width="28" height="14" viewBox="0 0 40 20" aria-hidden="true" focusable="false">
+      <path d={TAG_PATH} fill="var(--jc-tag)" />
+      <circle className="jebi-bak__lamp" cx="7.4" cy="10" r="2.7" />
+    </svg>
+  );
+}
+
+function Seal() {
+  return (
+    <svg className="jebi-bak__seal" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="1" y="1" width="22" height="22" rx="3.5" fill="var(--jc-seal)" />
+      <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.6" fill="none" stroke="var(--jc-on-seal)" strokeWidth="1.1" />
+      <path d="M7.6 9h8.4l-2.2 3 2.2 3H7.6a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8Z" fill="var(--jc-on-seal)" />
+    </svg>
+  );
+}
+
+const ICONS = {
+  open: 'M5 11l6-6M6 5h5v5',
+  next: 'M3 8h10M9 4l4 4-4 4',
+  check: 'M3.5 8.5l3 3 6-7',
+  warn: 'M8 2.5l6 10.5H2L8 2.5ZM8 6.5v3M8 11.4v.1',
+  alert: 'M8 5v3.5M8 11v.1M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12Z',
+};
+
+function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
+  return (
+    <svg className="jebi-bak__ico" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Spinner() {
+  return <span className="jebi-bak__spin" aria-hidden="true" />;
+}
+
+export function BakCard({
+  meta, state, onExecute, onRetry, onNext, stats,
+  showStages, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
+  batch, onExecuteBatch,
+  variant = 'compact', pictureBase, picture, imageOrigins, fill, openHref, onOpen, lit, amount, sponsored, creatorName, points, inert, lazy,
+  getBalance,
+}: BakCardProps) {
+  const sponsoredView = !!sponsored || /\bsponsored\b/i.test(amount ?? '');
+  const action = meta.links.calls[0];
+  const parameters = action?.parameters ?? [];
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [iconFailed, setIconFailed] = useState(false);
+  // 0: the chosen picture; 1: it failed, the call-type photograph instead; 2: that failed too.
+  const [photoFailed, setPhotoFailed] = useState(0);
+
+  const handleChange = (name: string, value: string) => {
+    setValues((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const stages = meta.stages ?? [];
+  const current = meta.stage ?? 0;
+  const multi = stages.length > 1;
+  // A batch needs at least two stages and a handler; otherwise the card behaves as before.
+  const batching = !!batch && batch.stages.length > 1 && !!onExecuteBatch && !preview;
+  const batchKey = (stage: number, name: string) => `${stage}:${name}`;
+
+  const handleExecute = () => {
+    if (batching) {
+      const out: Record<number, Record<string, string>> = {};
+      for (const group of batch!.inputs) {
+        out[group.stage] = {};
+        for (const param of group.parameters) out[group.stage][param.name] = values[batchKey(group.stage, param.name)] ?? '';
+      }
+      onExecuteBatch!(out);
+      return;
+    }
+    if (!action) return;
+    const collected: Record<string, string> = {};
+    for (const param of parameters) {
+      collected[param.name] = values[param.name] ?? '';
+    }
+    onExecute(action, collected);
+  };
+
+  const { dojang } = meta.creator;
+  const isBusy = state.phase === 'executing' || state.phase === 'pending';
+  const showInputs = !inert && (state.phase === 'idle' || state.phase === 'loading' || isBusy);
+  const success = state.phase === 'success';
+  // Stages covered by the confirmation in flight (or just finished): one, or the whole batch.
+  const span = (state.phase === 'executing' || state.phase === 'pending' || state.phase === 'success') ? Math.max(1, state.steps ?? 1) : 1;
+  const stageDone = (i: number) => i < current || (success && i < current + span);
+  const stageActive = (i: number) => i >= current && i < current + (isBusy ? span : batching && state.phase === 'idle' ? batch!.stages.length : 1);
+
+  const kind = cardKind(meta);
+  // A JEBI picture in the icon (docs/images.md) is the card's photograph, not its small icon. A
+  // preset is a house photograph by name (so it also works from the embedded thumbnails inside X);
+  // an upload is fetched from the image server and falls back to the call type's photograph.
+  const chosen = jebiPicture(meta.icon, imageOrigins);
+  const house = chosen?.kind === 'preset' && THUMBS[chosen.name] ? chosen.name : kind.picture;
+  const typeSrc = pictureBase ? `${pictureBase.replace(/\/+$/, '')}/${house}.jpg` : THUMBS[house];
+  const own = picture ?? (chosen?.kind === 'upload' ? meta.icon : undefined);
+  const src = own && photoFailed === 0 ? own : typeSrc;
+  // The embedded thumbnail sits behind a house photograph only; an uploaded picture stays on the
+  // plain ink ground while it loads.
+  const thumb = own && photoFailed === 0 ? undefined : THUMBS[house];
+  const pictureKind = own && photoFailed === 0 ? (picture ? 'custom' : 'upload') : chosen?.kind === 'preset' ? 'preset' : 'type';
+
+  // Trust: an unlisted block outranks an unverified creator, because it names what to check.
+  const unlistedIndex = stages.findIndex((s) => !s.projectVerified);
+  const blocksUnverified = meta.trust ? !meta.trust.blocksVerified : false;
+  const creatorUnverified = !dojang.verified;
+  const warn = !preview && (blocksUnverified || creatorUnverified);
+  const warnText = blocksUnverified
+    ? unlistedIndex >= 0 && stages.length > 1
+      ? `Block ${unlistedIndex + 1} is not in the JEBI registry. Check the contract before you sign.`
+      : 'This block is not in the JEBI registry. Check the contract before you sign.'
+    : 'Unverified creator. Review before you sign.';
+
+  const lamp = success ? 'done' : (lit ?? (!warn && !preview)) ? 'lit' : 'off';
+
+  // "Stage 2/3 — Wrap ETH": the pill at the top says where you are, the action says what it does.
+  const rawLabel = action?.label ?? meta.label;
+  const stepLabel = rawLabel.replace(/^Stage \d+\/\d+\s+—\s+/, '');
+  const idleLabel = buttonLabel ?? (warn ? 'Review, then run' : batching ? `Run all ${batch!.stages.length} steps` : stepLabel);
+  const cost = amount ?? (batching ? batchAmount(meta, batch!.stages) : cardAmount(meta));
+  const blockCount = `${Math.max(stages.length, 1)} ${stages.length > 1 ? 'blocks' : 'block'}`;
+  const creator = creatorName ?? shortHex(meta.creator.address);
+  const showIcon = !chosen && !isDefaultIcon(meta.icon) && !iconFailed;
+  const href = (txUrl ?? explorerTxUrl);
+  const stepsNote = span > 1 ? `${span} steps · one confirmation` : null;
+  const stepPrefix = multi && span === 1 ? `Step ${current + 1} of ${stages.length} · ` : '';
+
+  const openButton = openHref ? (
+    <a className="jebi-bak__open" href={openHref} aria-label={`Open card: ${meta.title}`}>
+      <Icon name="open" size={14} />
+    </a>
+  ) : onOpen ? (
+    <button type="button" className="jebi-bak__open" onClick={onOpen} aria-label={`Open card: ${meta.title}`}>
+      <Icon name="open" size={14} />
+    </button>
+  ) : null;
+
+  // ---- amounts: which inputs are figures, the runner's balance, and what the action says ----
+  const slots = useMemo(() => {
+    const out: AmountSlot[] = [];
+    const add = (key: string, stage: number, param: CallParameter, withBalance: boolean) => {
+      const field = amountFieldOf(meta, stage, param);
+      // Chips go under the first amount only, so a chain card keeps to its height.
+      if (field) out.push({ key, param, field, withBalance, chips: out.length === 0 });
+    };
+    if (batching) {
+      // Later steps may spend what an earlier one produces, so only the first step's balance is real.
+      for (const g of batch!.inputs) for (const p of g.parameters) add(batchKey(g.stage, p.name), g.stage, p, g.stage === current);
+    } else {
+      for (const p of parameters) add(p.name, current, p, true);
+    }
+    return out;
+  }, [meta, batching, batch, parameters, current]);
+  const slotByKey = new Map(slots.map((sl) => [sl.key, sl]));
+
+  const balanceAssets = slots.filter((sl) => sl.withBalance && sl.field.asset).map((sl) => sl.field.asset!);
+  const balanceKey = [...new Set(balanceAssets.map(assetKey))].join('|');
+  const [balances, setBalances] = useState<Record<string, bigint | null>>({});
+  const idle = state.phase === 'idle';
+  useEffect(() => {
+    if (!getBalance || !balanceKey || !idle || inert) return;
+    let live = true;
+    const seen = new Set<string>();
+    for (const a of balanceAssets) {
+      const k = assetKey(a);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      Promise.resolve()
+        .then(() => getBalance(a))
+        .then(
+          (v) => { if (live) setBalances((prev) => ({ ...prev, [k]: typeof v === 'bigint' ? v : null })); },
+          () => { if (live) setBalances((prev) => ({ ...prev, [k]: null })); },
+        );
+    }
+    return () => { live = false; };
+    // balanceAssets is derived from balanceKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getBalance, balanceKey, idle, inert]);
+
+  const statusOf = (sl: AmountSlot): AmountStatus => {
+    const raw = values[sl.key] ?? '';
+    const parsed = parseAmount(raw, sl.field.decimals);
+    const balance = getBalance && sl.withBalance && sl.field.asset ? (balances[assetKey(sl.field.asset)] ?? null) : null;
+    const total = parsed !== null ? totalOf(parsed, sl.field) : null;
+    return {
+      raw, parsed, balance, total,
+      invalid: raw.trim() !== '' && parsed === null,
+      over: balance !== null && total !== null && total > balance,
+      max: balance !== null ? maxAmount(balance, sl.field) : null,
+    };
+  };
+  const statuses = new Map(slots.map((sl) => [sl.key, statusOf(sl)]));
+  // Without a wallet (buttonLabel "Connect wallet") the action connects first, as before.
+  const gated = showInputs && !buttonLabel;
+  const missing = gated && slots.some((sl) => { const st = statuses.get(sl.key)!; return st.invalid || (st.parsed === null && sl.field.required); });
+  const short = gated && !missing ? slots.find((sl) => statuses.get(sl.key)!.over) : undefined;
+  const blocked = missing ? 'Enter an amount' : short ? `Not enough ${short.field.unit ?? 'balance'}` : null;
+  const actionLabel = blocked ?? idleLabel;
+  const primary = !batching ? slots[0] : undefined;
+  const primaryStatus = primary ? statuses.get(primary.key)! : undefined;
+  const capsule = amount === undefined && primary && primaryStatus && showInputs
+    ? primaryStatus.total !== null && primary.field.unit
+      ? formatTotal(primaryStatus.total, primary.field)
+      : primary.field.fee ? `+${formatBps(primary.field.fee.bps)} fee` : cost
+    : cost;
+
+  const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
+    const st = statuses.get(sl.key)!;
+    const { field, param } = sl;
+    const presets = sl.chips ? amountPresets(field) : [];
+    const maxText = st.max !== null ? formatAmount(st.max, field.decimals) : null;
+    const error = st.over || st.invalid;
+    const chip = (text: string, value: string, aria?: string) => {
+      const on = st.parsed !== null && st.parsed === parseAmount(value, field.decimals);
+      return (
+        <button
+          key={text}
+          type="button"
+          className="jebi-bak__chip"
+          aria-pressed={on}
+          aria-label={aria}
+          disabled={isBusy}
+          onClick={() => handleChange(sl.key, value)}
+        >
+          {text}
+        </button>
+      );
+    };
+    return (
+      <div
+        key={sl.key}
+        className={`jebi-bak__amount${small ? ' jebi-bak__amount--small' : ''}`}
+        data-tone={error ? 'error' : undefined}
+        data-testid="bak-amount"
+      >
+        <label className="jebi-bak__figure">
+          {/* The box sizes itself to the typed figure (a hidden copy of it), so the unit sits right after. */}
+          <span className="jebi-bak__figure-box" data-value={st.raw || '0'}>
+            <input
+              className="jebi-bak__figure-input"
+              type="text"
+              inputMode="decimal"
+              placeholder="0"
+              aria-label={label ? `${label}: ${param.label}` : param.label}
+              aria-invalid={error || undefined}
+              value={st.raw}
+              disabled={isBusy}
+              autoComplete="off"
+              spellCheck={false}
+              size={1}
+              onChange={(e) => handleChange(sl.key, normaliseAmount(e.target.value))}
+            />
+          </span>
+          {field.unit && <span className="jebi-bak__unit">{field.unit}</span>}
+          {st.balance !== null && (
+            <span className="jebi-bak__balance" data-testid="bak-balance">Balance {formatBalance(st.balance, field.decimals)}</span>
+          )}
+        </label>
+        {presets.length > 0 && (
+          <div className="jebi-bak__chips" role="group" aria-label="Amount presets" data-testid="bak-chips">
+            {presets.map((p) => chip(p, p))}
+            {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const field = (key: string, param: CallParameter, label?: string) => {
+    const sl = slotByKey.get(key);
+    if (sl) return figure(sl, label, !!label);
+    const input = (
+      <input
+        key={key}
+        className="jebi-bak__input"
+        type="text"
+        // In a batch the step label sits above the group, so the field names itself inside.
+        placeholder={label ? param.label : undefined}
+        aria-label={label ? `${label}: ${param.label}` : param.label}
+        value={values[key] ?? ''}
+        disabled={isBusy}
+        autoComplete="off"
+        onChange={(e) => handleChange(key, e.target.value)}
+      />
+    );
+    if (label) return input;
+    return (
+      <label className="jebi-bak__field" key={key}>
+        <span className="jebi-bak__field-label" aria-hidden="true">{param.label}</span>
+        {input}
+      </label>
+    );
+  };
+  const batchInputs = batching ? batch!.inputs.filter((g) => g.parameters.length > 0) : [];
+  const hasFigure = showInputs && slots.length > 0;
+
+  return (
+    <div
+      className={`jebi-bak jebi-bak--${variant}${fill ? ' jebi-bak--fill' : ''}${warn ? ' jebi-bak--warn' : ''}${showStages ? ' jebi-bak--detail' : ''}${hasFigure ? ' jebi-bak--amount' : ''}`}
+      data-lamp={lamp}
+      data-phase={state.phase}
+      data-kind={kind.picture}
+      data-picture={pictureKind}
+      style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
+    >
+      <style>{CSS}</style>
+      {/* If the photograph cannot load, the embedded thumbnail behind it stays. */}
+      {photoFailed < 2 && (
+        <img
+          key={src}
+          className="jebi-bak__ph"
+          data-testid="bak-photo"
+          src={src}
+          alt=""
+          draggable={false}
+          loading={lazy ? 'lazy' : undefined}
+          decoding="async"
+          onError={() => setPhotoFailed((n) => (own && n === 0 ? 1 : 2))}
+        />
+      )}
+
+      <div className="jebi-bak__top">
+        <span className="jebi-bak__pill jebi-bak__kind">
+          <TagGlyph />
+          {kind.label}
+          {multi && !(success && !state.hasNext) && (
+            <small className="jebi-bak__kind-step" data-testid="bak-step">
+              {span > 1 ? `${current + 1}–${current + span}` : current + 1} of {stages.length}
+            </small>
+          )}
+        </span>
+        {openButton}
+      </div>
+
+      <div className="jebi-bak__bottom">
+        <h3 className="jebi-bak__title">{meta.title}</h3>
+        <p className="jebi-bak__description">{meta.description}</p>
+
+        {warn ? (
+          <p className="jebi-bak__warning" data-testid="dojang-warning" role="note">
+            <Icon name="warn" />
+            <span>{warnText}</span>
+          </p>
+        ) : null}
+
+        <div className="jebi-bak__metaline">
+          {preview ? (
+            <span className="jebi-bak__strong">Preview</span>
+          ) : dojang.verified ? (
+            <span className="jebi-bak__badge" data-testid="dojang-badge">
+              <Seal />
+              <span className="jebi-bak__strong">Dojang verified</span>
+            </span>
+          ) : null}
+          {(preview || dojang.verified) && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
+          <span data-testid={showTrust && meta.trust ? 'bak-blocks-verified' : undefined}>
+            {showTrust && meta.trust && meta.trust.blocksVerified
+              ? (multi ? `All ${stages.length} blocks verified` : 'Verified block')
+              : blockCount}
+          </span>
+          <span className="jebi-bak__dot" aria-hidden="true">·</span>
+          {showIcon && (
+            <img
+              className="jebi-bak__icon"
+              data-testid="bak-icon"
+              src={meta.icon}
+              alt=""
+              width={16}
+              height={16}
+              onError={() => setIconFailed(true)}
+            />
+          )}
+          <span className="jebi-bak__creator" title={meta.creator.address}>{creator}</span>
+        </div>
+
+        {stats && stats.length > 0 && (
+          <div className="jebi-bak__stats" data-testid="bak-stats">
+            {stats.map((stat, i) => (
+              <span className="jebi-bak__stat" key={stat.label}>
+                {i > 0 && <span aria-hidden="true">· </span>}
+                <span className="jebi-bak__stat-label">{stat.label}</span>{' '}
+                <span className="jebi-bak__stat-value">{stat.value}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* The dense stage list is the detail view (the card's own page). */}
+        {showStages && multi && (
+          <ol className="jebi-bak__stages" data-testid="bak-stages">
+            {stages.map((s, i) => {
+              const status = stageDone(i) ? 'done' : stageActive(i) ? 'current' : 'upcoming';
+              const waiting = status === 'current' && isBusy;
+              return (
+                <li key={i} className={`jebi-bak__stage jebi-bak__stage--${status}`} data-status={status}>
+                  <span className="jebi-bak__stage-dot" aria-hidden="true">{i + 1}</span>
+                  <span className="jebi-bak__stage-text">
+                    <span className="jebi-bak__stage-label">{s.label}</span>
+                    <span className="jebi-bak__stage-sub">
+                      {s.projectName}
+                      {s.chainId !== 91342 ? ` · ${CHAIN_NAMES[s.chainId] ?? `chain ${s.chainId}`}` : ''}
+                    </span>
+                  </span>
+                  <span className={`jebi-bak__stage-status${!s.projectVerified ? ' jebi-bak__stage-status--warn' : ''}`}>
+                    {status === 'done' ? (
+                      <><Icon name="check" size={14} /> Done</>
+                    ) : waiting ? (
+                      <><Spinner /> {state.phase === 'executing' ? 'Confirm in wallet' : 'Confirming'}</>
+                    ) : !s.projectVerified ? (
+                      'Not in registry'
+                    ) : status === 'current' ? (
+                      'Up next'
+                    ) : (
+                      // Not a tick: a step that has not run must not read as done.
+                      'Verified block'
+                    )}
+                  </span>
+                  <span className="jebi-bak__sr">
+                    {status === 'done' ? ' (done)' : status === 'current' ? ' (current)' : ''}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {/* Everywhere else a chain call shows one thin segment per step. */}
+        {multi && (
+          <div
+            className="jebi-bak__steps"
+            data-testid="bak-progress"
+            role="img"
+            aria-label={`Step ${Math.min(current + 1, stages.length)} of ${stages.length}`}
+          >
+            {stages.map((_, i) => (
+              <i key={i} data-on={stageDone(i) || stageActive(i) || undefined} data-done={stageDone(i) || undefined} />
+            ))}
+          </div>
+        )}
+
+        {showInputs && !batching && parameters.length > 0 && (
+          <div className="jebi-bak__inputs">
+            {parameters.map((param) => field(param.name, param))}
+          </div>
+        )}
+
+        {showInputs && batching && batchInputs.length > 0 && (
+          <div className="jebi-bak__inputs" data-testid="bak-batch-inputs">
+            {batchInputs.map((group) => (
+              <div className="jebi-bak__input-group" key={group.stage}>
+                <span className="jebi-bak__input-label">Step {group.stage + 1} · {group.label}</span>
+                {group.parameters.map((param) => field(batchKey(group.stage, param.name), param, `Step ${group.stage + 1}`))}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {showCommission && meta.commission && !sponsoredView && (
+          <p className="jebi-bak__commission" data-testid="bak-commission">
+            {meta.commission.symbol
+              ? <>The {meta.commission.symbol} you spend carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>
+              : <>Any ETH sent carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>}
+          </p>
+        )}
+
+        {notice && !inert && <div className="jebi-bak__notice">{notice}</div>}
+
+        <div className="jebi-bak__foot">
+          {state.phase === 'idle' && (
+            <>
+              <button
+                type="button"
+                className={`jebi-bak__button${warn ? ' jebi-bak__button--review' : ''}${blocked ? ' jebi-bak__button--wait' : ''}`}
+                onClick={handleExecute}
+                disabled={(!action && !batching) || preview || !!blocked}
+                aria-label={`${actionLabel} (${capsule})`}
+              >
+                <span className="jebi-bak__button-label">{actionLabel}</span>
+                <span className="jebi-bak__cost" data-testid="bak-cost">{capsule}</span>
+              </button>
+              {batching && !inert && (
+                <p className="jebi-bak__line" data-testid="bak-batch-line">
+                  One confirmation in {batch!.walletName || 'your wallet'}
+                </p>
+              )}
+            </>
+          )}
+
+          {state.phase === 'loading' && (
+            <button type="button" className="jebi-bak__button" disabled>
+              <span className="jebi-bak__button-label"><Spinner /> Loading…</span>
+            </button>
+          )}
+
+          {state.phase === 'executing' && (
+            <>
+              <button type="button" className="jebi-bak__button" disabled>
+                <span className="jebi-bak__button-label"><Spinner /> {stepsNote ?? `${stepPrefix}Executing…`}</span>
+              </button>
+              <p className="jebi-bak__line">Confirm in your wallet</p>
+            </>
+          )}
+
+          {state.phase === 'pending' && (
+            <>
+              <button type="button" className="jebi-bak__button" disabled>
+                <span className="jebi-bak__button-label"><Spinner /> {stepsNote ?? `${stepPrefix}Confirming…`}</span>
+              </button>
+              <p className="jebi-bak__line jebi-bak__pending" data-testid="bak-pending">
+                <span>Waiting for the network</span>
+                {state.txHash && (
+                  <a href={href(state.txHash)} target="_blank" rel="noreferrer noopener" className="jebi-bak__hash">
+                    {shortHex(state.txHash)} <Icon name="open" size={12} />
+                  </a>
+                )}
+              </p>
+            </>
+          )}
+
+          {state.phase === 'success' && (
+            <div>
+              <div className="jebi-bak__success" data-testid="bak-success">
+                <span className="jebi-bak__success-label">
+                  <Icon name="check" />
+                  {span > 1 ? `${span} steps done` : state.hasNext ? 'Step done' : 'Executed'}
+                </span>
+                <a
+                  className="jebi-bak__explorer-link jebi-bak__hash"
+                  href={href(state.txHash)}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  aria-label={`View on explorer: transaction ${state.txHash}`}
+                >
+                  {state.txHash ? shortHex(state.txHash) : 'Explorer'} <Icon name="open" size={12} />
+                </a>
+                {points !== undefined && <span className="jebi-bak__points">+{points} MOI</span>}
+              </div>
+              {state.hasNext && (
+                <button
+                  type="button"
+                  className="jebi-bak__button jebi-bak__button--next"
+                  data-testid="bak-next"
+                  onClick={onNext}
+                >
+                  <span className="jebi-bak__button-label">
+                    Continue{stages[current + span] ? `: ${stages[current + span].label}` : ''}
+                  </span>
+                  <span className="jebi-bak__cost jebi-bak__cost--icon" aria-hidden="true"><Icon name="next" size={14} /></span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {state.phase === 'error' && (
+            <div>
+              <p className="jebi-bak__error" role="alert">
+                <Icon name="alert" />
+                <span>{state.message}</span>
+              </p>
+              <button type="button" className="jebi-bak__button jebi-bak__button--retry" onClick={onRetry}>
+                <span className="jebi-bak__button-label">Retry</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

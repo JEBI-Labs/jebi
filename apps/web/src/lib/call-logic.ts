@@ -1,0 +1,523 @@
+import { formatEther, formatUnits } from 'viem';
+import {
+  buildMintTx, buildRegisterNameTx, buildStampTx, buildTransferTx,
+  buildBlockTx, buildBlockApprovals, renderBlockMessage, blockUserParams, blockTarget,
+  blockRegistry, isRouted, routeTx, cardIdOf, isTokenRouted, routeTokenTx, resolveTokenRoute,
+  ADDRESSES, CHAIN_ID, JEBI_NAMES_ADDRESS, JEBI_NFT_ADDRESS, JEBI_DEPLOYMENTS, CHAIN_MAX_STAGES, CHAIN_MIN_STAGES,
+  type LinkedCall, type CallGetResponse, type CallParameter,
+  type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
+  type ChainStage, type StageSummary, type RegistryRecord, onchainInfo, KNOWN_TOKEN_SYMBOLS,
+} from '@jebi/core';
+import { decodeFunctionData, parseAbi } from 'viem';
+
+export class CallError extends Error {
+  constructor(msg: string, public status = 400) { super(msg); }
+}
+
+export interface BlinkRow {
+  shortId: string; template: string; creator: string;
+  title: string; description: string; icon: string; params: string;
+}
+
+/** Every template kind a flow stage can be made of — 'flow' itself cannot nest. */
+export const STAGE_KINDS = ['transfer', 'mint', 'stamp', 'name'] as const;
+export type StageKind = (typeof STAGE_KINDS)[number];
+
+/** Every template a stored card may have. */
+export const TEMPLATES = [...STAGE_KINDS, 'flow', 'chain'] as const;
+
+/** The union of every kind's params; the builders reject whatever the kind at hand needs. */
+export interface KindParams {
+  recipient?: string;
+  token?: string | null;
+  nftContract?: string;
+  eventId?: string;
+  registrar?: string;
+}
+
+export interface FlowStage {
+  kind: StageKind;
+  /** Optional override for the stage button text; defaults to the standalone label. */
+  label?: string;
+  params: KindParams;
+}
+
+export const FLOW_MIN_STAGES = 2;
+export const FLOW_MAX_STAGES = 5;
+export { CHAIN_MIN_STAGES, CHAIN_MAX_STAGES };
+
+/** Shared by GET and POST: the registry to resolve blocks from, and the optional commission router. */
+interface RegistryOpts {
+  /** Defaults to the curated seed registry. */
+  registry?: BlockRegistry;
+  /**
+   * JebiRouter config (JEBI_ROUTER); undefined → every call is built directly. Set → routable
+   * stages become `route` / `pay` and blocks with a `tokenRoute` become `routeToken` calls.
+   */
+  router?: RouterConfig;
+  /** @deprecated Same contract as `router` now; when given it is used for token routing. */
+  routerV2?: RouterConfig;
+  /**
+   * JebiRegistry records by slug (JEBI_REGISTRY). Undefined (flag unset or chain unreadable) →
+   * summaries are exactly as before. Set → each block stage gets `onchain`, and counts as verified
+   * only if the seed says so AND the registry says Verified AND the spec hash matches.
+   */
+  onchain?: Map<string, RegistryRecord>;
+  /** JEBI_RELAYER_KEY set: mark stages whose block is `sponsorable` (`sponsorable: true`). */
+  sponsor?: boolean;
+}
+
+export interface GetOpts extends RegistryOpts {
+  baseUrl: string;
+  /** The creator's DOJANG status. Pass `{ verified: false, source: null }` for an unsigned (legacy) card. */
+  dojang: DojangStatus;
+  /** The creator signed the card at creation (web audit C-2). */
+  signed?: boolean;
+  stage?: number;
+}
+
+export interface PostOpts extends RegistryOpts {
+  baseUrl: string;
+  stampSchemaUid: `0x${string}`;
+  now: bigint;
+  /**
+   * Unused for names since JebiNames checks Dojang on chain; still accepted (and used elsewhere for
+   * the trust badge) so callers need not change.
+   */
+  demoAttestations?: Record<string, `0x${string}`>;
+}
+
+/** The router that builds `routeToken` stages: the single JebiRouter (or a legacy `routerV2`). */
+const tokenRouter = (opts: RegistryOpts) => opts.routerV2 ?? opts.router;
+
+/** The retired demo registrar: legacy 'name' cards that point at it now claim on JebiNames. */
+const LEGACY_NAMES = JEBI_DEPLOYMENTS.legacy['JebiNames (demo)'];
+const registrarOf = (p: KindParams) => (same(p.registrar, LEGACY_NAMES) ? JEBI_NAMES_ADDRESS : p.registrar);
+
+/** The card shape of one kind: its button label, its query placeholders, its inputs. */
+const CARD_BY_KIND: Record<StageKind, { label: string; query: string; parameters?: CallParameter[] }> = {
+  transfer: {
+    label: 'Send', query: 'amount={amount}',
+    parameters: [{ name: 'amount', label: 'Amount (ETH)', required: true }],
+  },
+  mint: { label: 'Mint NFT', query: '' },
+  stamp: { label: 'Stamp it', query: '' },
+  name: {
+    label: 'Claim name', query: 'name={name}',
+    parameters: [{ name: 'name', label: 'Your name (a-z, 0-9, -)', required: true }],
+  },
+};
+
+function isStageKind(value: unknown): value is StageKind {
+  return STAGE_KINDS.includes(value as StageKind);
+}
+
+/** Reads the stages out of a 'flow' blink's params, or refuses the whole card. */
+function readStages(params: unknown): FlowStage[] {
+  const stages = (params as { stages?: unknown } | null)?.stages;
+  const bad = new CallError('invalid flow definition', 500);
+  if (!Array.isArray(stages)) throw bad;
+  if (stages.length < FLOW_MIN_STAGES || stages.length > FLOW_MAX_STAGES) throw bad;
+  for (const stage of stages) {
+    if (!stage || typeof stage !== 'object') throw bad;
+    if (!isStageKind((stage as FlowStage).kind)) throw bad;
+  }
+  return stages as FlowStage[];
+}
+
+/** A stage of a 'chain' card with its registry block resolved. */
+interface ChainStageResolved { stage: ChainStage; block: BlockDef }
+
+/**
+ * Reads the stages out of a 'chain' blink's params. A stored card whose shape is broken, or that
+ * refers to a block no longer in the registry, cannot render: that is a server-data fault (500).
+ */
+function readChainStages(params: unknown, registry: BlockRegistry): ChainStageResolved[] {
+  const stages = (params as { stages?: unknown } | null)?.stages;
+  const bad = new CallError('invalid card definition', 500);
+  if (!Array.isArray(stages) || stages.length < CHAIN_MIN_STAGES || stages.length > CHAIN_MAX_STAGES) throw bad;
+  return stages.map((s) => {
+    if (!s || typeof s !== 'object' || typeof (s as ChainStage).blockId !== 'string') throw bad;
+    const block = registry.get((s as ChainStage).blockId);
+    if (!block) throw new CallError(`unknown block ${(s as ChainStage).blockId}`, 500);
+    const stage = s as ChainStage;
+    return { stage: { ...stage, params: stage.params ?? {} }, block };
+  });
+}
+
+function assertStageIndex(stage: number, total: number): number {
+  if (!Number.isInteger(stage) || stage < 0 || stage >= total) throw new CallError('invalid stage');
+  return stage;
+}
+
+function parseParams(blink: BlinkRow): unknown {
+  try {
+    return JSON.parse(blink.params);
+  } catch {
+    throw new CallError('invalid card definition', 500);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stage summaries (trust metadata, listings)
+// ---------------------------------------------------------------------------
+
+const same = (a: string | null | undefined, b: string) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase();
+
+function blockSummary(
+  block: BlockDef, index: number, total: number, label: string, router?: RouterConfig,
+  routerV2?: RouterConfig, creatorParams?: Record<string, unknown>, onchain?: Map<string, RegistryRecord>, sponsor?: boolean,
+): StageSummary {
+  const tokenRouted = isTokenRouted(block, routerV2, creatorParams);
+  const summary: StageSummary = {
+    index, total, blockId: block.id, blockName: block.name, projectName: block.project.name,
+    projectVerified: block.project.verified, chainId: block.chainId, label,
+    routed: isRouted(block, router) || tokenRouted,
+  };
+  // What the user's wallet will call and approve (web audit C-3): the target, and the spender of
+  // any ERC-20 approval — the router when token-routed, else the block's own approval spender(s).
+  try {
+    const target = blockTarget(block, creatorParams ?? {});
+    summary.target = target.toLowerCase() as `0x${string}`;
+    if (tokenRouted) {
+      summary.spenders = [routerV2!.address.toLowerCase() as `0x${string}`];
+      const token = block.tokenRoute!.tokenIn.toLowerCase() as `0x${string}`;
+      summary.approve = [{ token, symbol: block.tokenRoute!.symbol, spender: summary.spenders[0], spenderName: 'JEBI router' }];
+    } else if (block.approvals?.length) {
+      summary.spenders = [...new Set(block.approvals.map((a) => (a.spender === 'target' ? target : a.spender).toLowerCase() as `0x${string}`))];
+      summary.approve = block.approvals.map((a) => ({
+        token: a.token.toLowerCase() as `0x${string}`, symbol: tokenSymbol(a.token),
+        spender: (a.spender === 'target' ? target : a.spender).toLowerCase() as `0x${string}`, spenderName: block.project.name,
+      }));
+    }
+  } catch { /* no creator params (block listing) or a broken stage: no target to show */ }
+  if (onchain) {
+    const info = onchainInfo(block, onchain.get(block.id));
+    summary.onchain = info;
+    summary.projectVerified = block.project.verified && info.status === 'verified' && info.specHashMatches;
+  }
+  if (sponsor && block.sponsorable && block.chainId === CHAIN_ID) summary.sponsorable = true;
+  return summary;
+}
+
+export const tokenSymbol = (token: string) => KNOWN_TOKEN_SYMBOLS[token.toLowerCase()] ?? 'tokens';
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const APPROVE = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
+
+/**
+ * The plain-words review of what the wallet is about to be asked (shown before it opens): each
+ * approval's token, exact amount and named spender, then the call and its ETH.
+ */
+function reviewOf(res: CallPostResponse, block: BlockDef, decimalsFor: (token: string) => number, router?: RouterConfig): NonNullable<CallPostResponse['review']> {
+  const routerAddr = router?.address.toLowerCase();
+  const nameOf = (a: string) => (a.toLowerCase() === routerAddr ? 'JEBI router' : block.project.name);
+  const approvals = (res.approvals ?? []).map((t) => {
+    const { args } = decodeFunctionData({ abi: APPROVE, data: t.data });
+    const [spender, amount] = args as readonly [`0x${string}`, bigint];
+    return {
+      token: t.to.toLowerCase() as `0x${string}`, symbol: tokenSymbol(t.to), amount: formatUnits(amount, decimalsFor(t.to)),
+      spender: spender.toLowerCase() as `0x${string}`, spenderName: nameOf(spender),
+    };
+  });
+  const target = res.transaction.to.toLowerCase() as `0x${string}`;
+  const targetName = target === routerAddr ? `JEBI router → ${block.project.name}` : block.project.name;
+  const value = formatEther(BigInt(res.transaction.value));
+  const parts = approvals.map((a) => `Approve ${a.amount} ${a.symbol} for ${a.spenderName} (${short(a.spender)})`);
+  parts.push(`call ${targetName} (${short(target)})${value !== '0' ? ` sending ${value} ETH` : ''}`);
+  const summary = parts.join(', then ');
+  return { summary: summary.charAt(0).toUpperCase() + summary.slice(1) + '.', approvals, target, targetName, value };
+}
+
+/**
+ * Legacy kinds map onto a registry block only when they call the very contract that block does;
+ * a mint/name stage pointed at some other contract, or an ERC-20 transfer, is reported unverified.
+ */
+function legacySummary(kind: StageKind, params: KindParams, index: number, total: number, label: string, registry: BlockRegistry): StageSummary {
+  const seed = (id: string) => registry.get(id);
+  const unverified = (blockName: string, projectName: string): StageSummary => ({
+    index, total, blockId: null, blockName, projectName, projectVerified: false, chainId: CHAIN_ID, label, routed: false,
+  });
+  let block: BlockDef | undefined;
+  if (kind === 'transfer') block = params.token ? undefined : seed('jebi.eth.transfer');
+  if (kind === 'mint') block = same(params.nftContract, JEBI_NFT_ADDRESS) ? seed('jebi.nft.mint') : undefined;
+  if (kind === 'stamp') block = seed('jebi.eas.stamp');
+  if (kind === 'name') block = same(registrarOf(params), JEBI_NAMES_ADDRESS) ? seed('jebi.names.claim') : undefined;
+  if (block) return { ...blockSummary(block, index, total, label), routed: false };
+  if (kind === 'transfer') return unverified('Send ERC-20 token', 'ERC-20 token');
+  if (kind === 'mint') return unverified('Mint NFT', 'Unlisted NFT contract');
+  if (kind === 'name') return unverified('Claim name', 'Unlisted registrar');
+  return unverified(CARD_BY_KIND[kind].label, 'Unknown');
+}
+
+/** Summaries of every stage of a card. Throws CallError(500) for an unrenderable card. */
+export function stageSummaries(blink: BlinkRow, opts: RegistryOpts = {}): StageSummary[] {
+  const registry = opts.registry ?? blockRegistry;
+  const params = parseParams(blink);
+  if (blink.template === 'chain') {
+    const stages = readChainStages(params, registry);
+    return stages.map(({ stage, block }, i) =>
+      blockSummary(block, i, stages.length, stage.label || block.label, opts.router, tokenRouter(opts), stage.params, opts.onchain, opts.sponsor));
+  }
+  if (blink.template === 'flow') {
+    const stages = readStages(params);
+    return stages.map((s, i) => legacySummary(s.kind, s.params ?? {}, i, stages.length, s.label || CARD_BY_KIND[s.kind].label, registry));
+  }
+  if (isStageKind(blink.template)) {
+    return [legacySummary(blink.template, (params ?? {}) as KindParams, 0, 1, CARD_BY_KIND[blink.template].label, registry)];
+  }
+  throw new CallError(`unknown template ${blink.template}`, 500);
+}
+
+/** Like stageSummaries, but never throws — a broken card lists with no stages. */
+export function safeStageSummaries(blink: BlinkRow, opts: RegistryOpts = {}): StageSummary[] {
+  try {
+    return stageSummaries(blink, opts);
+  } catch {
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// GET
+// ---------------------------------------------------------------------------
+
+export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
+  const registry = opts.registry ?? blockRegistry;
+  const post = (qs = '') => `${opts.baseUrl}/api/calls/${blink.shortId}${qs}`;
+  const card = (label: string, query: string, parameters: CallParameter[] | undefined, prefix = ''): { label: string; calls: LinkedCall[] } => {
+    const qs = [prefix, query].filter(Boolean).join('&');
+    return { label, calls: [{ href: post(qs ? `?${qs}` : ''), label, parameters }] };
+  };
+  const kindCard = (label: string, kind: StageKind, prefix = '') =>
+    card(label, CARD_BY_KIND[kind].query, CARD_BY_KIND[kind].parameters, prefix);
+
+  let byTemplate: { label: string; calls: LinkedCall[] } | undefined;
+  let index = 0;
+  let commission: CallGetResponse['commission'];
+  if (blink.template === 'flow') {
+    const stages = readStages(parseParams(blink));
+    index = assertStageIndex(opts.stage ?? 0, stages.length);
+    const stage = stages[index];
+    const label = `Stage ${index + 1}/${stages.length} — ${stage.label || CARD_BY_KIND[stage.kind].label}`;
+    byTemplate = kindCard(label, stage.kind, `stage=${index}`);
+  } else if (blink.template === 'chain') {
+    const stages = readChainStages(parseParams(blink), registry);
+    index = assertStageIndex(opts.stage ?? 0, stages.length);
+    const { stage, block } = stages[index];
+    const multi = stages.length > 1;
+    const base = stage.label || block.label;
+    const label = multi ? `Stage ${index + 1}/${stages.length} — ${base}` : base;
+    const fields = blockUserParams(block);
+    const query = fields.map((f) => `${f.name}={${f.name}}`).join('&');
+    const parameters = fields.length
+      ? fields.map((f): CallParameter => ({ name: f.name, label: f.label, required: f.required }))
+      : undefined;
+    byTemplate = card(label, query, parameters, multi ? `stage=${index}` : '');
+    const tr = tokenRouter(opts);
+    if (isRouted(block, opts.router)) commission = { bps: opts.router.feeBps, router: opts.router.address };
+    else if (isTokenRouted(block, tr, stage.params)) {
+      commission = { bps: tr.feeBps, router: tr.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol };
+    }
+  } else if (isStageKind(blink.template)) {
+    byTemplate = kindCard(CARD_BY_KIND[blink.template].label, blink.template);
+  }
+  if (!byTemplate) throw new CallError(`unknown template ${blink.template}`, 500);
+
+  const stages = stageSummaries(blink, opts);
+  const res: CallGetResponse = {
+    icon: blink.icon, title: blink.title, description: blink.description,
+    label: byTemplate.label, links: { calls: byTemplate.calls },
+    creator: { address: blink.creator as `0x${string}`, dojang: opts.dojang, signed: opts.signed ?? false },
+    stages,
+    stage: index,
+    chainId: stages[index]?.chainId ?? CHAIN_ID,
+    trust: { dojang: opts.dojang, blocksVerified: stages.every((s) => s.projectVerified) },
+  };
+  if (commission) res.commission = commission;
+  return res;
+}
+
+// ---------------------------------------------------------------------------
+// POST
+// ---------------------------------------------------------------------------
+
+/** Encodes one kind's transaction. Shared by standalone templates and flow stages. */
+function buildForKind(
+  kind: StageKind, params: KindParams, query: Record<string, string>,
+  account: `0x${string}`, opts: PostOpts,
+): CallPostResponse {
+  try {
+    if (kind === 'transfer') {
+      // Web audit C-4: these cards scaled every amount by 1e18 whatever the token's decimals were.
+      if (params.token) throw new CallError('This legacy token-transfer card is retired: its amount could not be shown in the token\'s real units. Ask the creator for a new card.', 410);
+      const amount = query.amount ?? '';
+      return { transaction: buildTransferTx({ recipient: params.recipient ?? '', token: params.token ?? null, amountEth: amount }),
+        message: `Sending ${amount} to ${params.recipient}` };
+    }
+    if (kind === 'mint') {
+      return { transaction: buildMintTx({ nftContract: params.nftContract ?? '', account }), message: 'Minting 1 GOURD' };
+    }
+    if (kind === 'stamp') {
+      return { transaction: buildStampTx({ schemaUid: opts.stampSchemaUid, eventId: params.eventId ?? '', account, stampedAt: opts.now }),
+        message: `Stamping ${params.eventId}` };
+    }
+    // JebiNames itself checks the caller's Dojang verification (DojangScroll) on chain.
+    const name = query.name ?? '';
+    return { transaction: buildRegisterNameTx({ registrar: registrarOf(params) ?? '', name }),
+      message: `Claiming ${name}.jebi` };
+  } catch (e) {
+    if (e instanceof CallError) throw e;
+    throw new CallError((e as Error).message, 400);
+  }
+}
+
+/** "1%" / "0.25%" from basis points. */
+export function formatBps(bps: number): string {
+  return `${(bps / 100).toString()}%`;
+}
+
+/** Plain-words commission note appended to a routed call's message. */
+export function commissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint): string {
+  if (amount === 0n) return `Routed through the JEBI router — no commission, since this call sends no ETH.`;
+  return `Includes a ${formatBps(bps)} JEBI commission: ${formatEther(fee)} ETH on top of ${formatEther(amount)} ETH (${formatEther(total)} ETH total).`;
+}
+
+/** Plain-words commission note for a token-routed call (JebiRouter routeToken). */
+export function tokenCommissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint, decimals: number, symbol: string): string {
+  const f = (v: bigint) => `${formatUnits(v, decimals)} ${symbol}`;
+  return `Includes a ${formatBps(bps)} JEBI commission: ${f(fee)} on top of ${f(amount)} (${f(total)} total). You approve the JEBI router for ${f(total)} instead of the app; the commission is charged only on what the app actually spends, the rest comes back.`;
+}
+
+/** Encodes one registry block's transaction, routed through JebiRouter when configured and allowed. */
+function buildForBlock(
+  blink: BlinkRow, block: BlockDef, stage: ChainStage, query: Record<string, string>,
+  account: `0x${string}`, opts: PostOpts,
+): CallPostResponse {
+  const ctx = {
+    creatorParams: stage.params, userParams: query, account,
+    creator: blink.creator.toLowerCase(), now: opts.now,
+    builtin: { stampSchemaUid: opts.stampSchemaUid },
+  };
+  let res: CallPostResponse;
+  try {
+    const transaction = buildBlockTx(block, ctx);
+    const approvals = buildBlockApprovals(block, ctx);
+    res = { transaction, message: renderBlockMessage(block, ctx) };
+    if (approvals.length) res.approvals = approvals;
+  } catch (e) {
+    throw new CallError((e as Error).message, 400);
+  }
+  const tr = tokenRouter(opts);
+  if (isTokenRouted(block, tr, stage.params)) {
+    const route = resolveTokenRoute(block, ctx)!;
+    const routed = routeTokenTx(res.transaction, {
+      router: tr, creator: blink.creator.toLowerCase() as `0x${string}`, cardId: cardIdOf(blink.shortId),
+      tokenIn: route.tokenIn, amount: route.amount, sweep: route.sweep,
+    });
+    res.transaction = routed.transaction;
+    // The user approves the router (amount + fee) instead of the target (validation guarantees the
+    // block's only approvals are of tokenIn).
+    res.approvals = [routed.approval];
+    res.message = `${res.message}. ${tokenCommissionMessage(tr.feeBps, routed.amount, routed.fee, routed.total, route.decimals, route.symbol)}`;
+    res.commission = {
+      bps: tr.feeBps, router: tr.address,
+      fee: routed.fee.toString(), amount: routed.amount.toString(), total: routed.total.toString(),
+      token: route.tokenIn, symbol: route.symbol, decimals: route.decimals,
+    };
+  } else if (isRouted(block, opts.router)) {
+    const routed = routeTx(res.transaction, {
+      router: opts.router, creator: blink.creator.toLowerCase() as `0x${string}`, cardId: cardIdOf(blink.shortId),
+    });
+    res.transaction = routed.transaction;
+    res.message = `${res.message}. ${commissionMessage(opts.router.feeBps, routed.amount, routed.fee, routed.total)}`;
+    res.commission = {
+      bps: opts.router.feeBps, router: opts.router.address,
+      fee: routed.fee.toString(), amount: routed.amount.toString(), total: routed.total.toString(),
+    };
+  }
+  // The decimals of each approved token: from the amount param's unit (the block definition).
+  const decimalsFor = (token: string) => {
+    if (block.tokenRoute && block.tokenRoute.tokenIn.toLowerCase() === token.toLowerCase()) return resolveTokenRoute(block, ctx)?.decimals ?? 18;
+    const a = block.approvals?.find((x) => x.token.toLowerCase() === token.toLowerCase());
+    const f = a?.amountParam ? blockUserParams(block).find((p) => p.name === a.amountParam) : undefined;
+    return f?.decimals ?? (f?.unit === 'ether' ? 18 : f?.unit === 'raw' ? 0 : 18);
+  };
+  res.review = reviewOf(res, block, decimalsFor, tr ?? opts.router);
+  return res;
+}
+
+function readPostStage(query: Record<string, string>, total: number): number {
+  const raw = query.stage ?? '0';
+  if (!/^\d+$/.test(raw)) throw new CallError('invalid stage');
+  return assertStageIndex(Number(raw), total);
+}
+
+export function toPostResponse(
+  blink: BlinkRow, query: Record<string, string>, account: `0x${string}`, opts: PostOpts,
+): CallPostResponse {
+  const params = parseParams(blink);
+  const nextHref = (index: number) => `${opts.baseUrl}/api/calls/${blink.shortId}?stage=${index + 1}`;
+
+  if (blink.template === 'flow') {
+    const stages = readStages(params);
+    const index = readPostStage(query, stages.length);
+    const stage = stages[index];
+    const res = buildForKind(stage.kind, stage.params, query, account, opts);
+    // The last stage ends the flow, so it deliberately carries no next link.
+    if (index + 1 >= stages.length) return res;
+    return { ...res, next: { href: nextHref(index) } };
+  }
+
+  if (blink.template === 'chain') {
+    const stages = readChainStages(params, opts.registry ?? blockRegistry);
+    const index = readPostStage(query, stages.length);
+    const { stage, block } = stages[index];
+    const res = buildForBlock(blink, block, stage, query, account, opts);
+    if (index + 1 >= stages.length) return res;
+    return { ...res, next: { href: nextHref(index) } };
+  }
+
+  if (isStageKind(blink.template)) return buildForKind(blink.template, params as KindParams, query, account, opts);
+  throw new CallError(`unknown template ${blink.template}`, 500);
+}
+
+// ---------------------------------------------------------------------------
+// Expected on-chain targets (points verification)
+// ---------------------------------------------------------------------------
+
+export interface StageTarget {
+  index: number;
+  chainId: number;
+  /** Lowercase address the direct call goes to. */
+  target: string;
+  /** True when the stage is built through a router (so `to` is the router). */
+  routed: boolean;
+  /** Lowercase router address for a token-routed stage; absent for a `route` / `pay` stage (opts.router). */
+  router?: string;
+}
+
+/** Where each stage's transaction is sent — used to verify a claimed execution. */
+export function stageTargets(blink: BlinkRow, opts: RegistryOpts = {}): StageTarget[] {
+  const params = parseParams(blink);
+  const legacy = (kind: StageKind, p: KindParams, index: number): StageTarget => {
+    const raw = kind === 'transfer' ? (p.token || p.recipient)
+      : kind === 'mint' ? p.nftContract
+        : kind === 'stamp' ? ADDRESSES.eas
+          : registrarOf(p);
+    return { index, chainId: CHAIN_ID, target: String(raw ?? '').toLowerCase(), routed: false };
+  };
+  if (blink.template === 'chain') {
+    return readChainStages(params, opts.registry ?? blockRegistry).map(({ stage, block }, index) => {
+      let target = '';
+      try { target = blockTarget(block, stage.params).toLowerCase(); } catch { /* broken stage: never matches */ }
+      const tr = tokenRouter(opts);
+      if (isTokenRouted(block, tr, stage.params)) {
+        return { index, chainId: block.chainId, target, routed: true, router: tr.address.toLowerCase() };
+      }
+      return { index, chainId: block.chainId, target, routed: isRouted(block, opts.router) };
+    });
+  }
+  if (blink.template === 'flow') return readStages(params).map((s, i) => legacy(s.kind, s.params ?? {}, i));
+  if (isStageKind(blink.template)) return [legacy(blink.template, (params ?? {}) as KindParams, 0)];
+  throw new CallError(`unknown template ${blink.template}`, 500);
+}

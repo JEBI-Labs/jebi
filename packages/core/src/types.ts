@@ -1,0 +1,132 @@
+// 'flow' chains several of the other kinds into one card — see CallPostResponse.next.
+// 'chain' is a card composed from registry blocks: 1–5 stages of { blockId, params, label? }.
+export type TemplateKind = 'transfer' | 'mint' | 'stamp' | 'name' | 'flow' | 'chain';
+
+/** One stage of a 'chain' card as stored in `params.stages`. */
+export interface ChainStage {
+  blockId: string;
+  /** Creator-filled params for the block (see blockCreatorParams). */
+  params: Record<string, string>;
+  /** Optional button label override. */
+  label?: string;
+}
+
+/** Stored `params` of a 'chain' card. */
+export interface ChainCardParams { stages: ChainStage[] }
+
+export const CHAIN_MIN_STAGES = 1;
+export const CHAIN_MAX_STAGES = 5;
+
+/** Per-stage summary exposed on card metadata and card listings. */
+export interface StageSummary {
+  index: number;
+  total: number;
+  /** Registry block id; null for a legacy stage whose contract is not a registry block. */
+  blockId: string | null;
+  blockName: string;
+  projectName: string;
+  projectVerified: boolean;
+  chainId: number;
+  label: string;
+  /** True when this stage's tx goes through JebiRouter. */
+  routed: boolean;
+  /** The contract the stage's call reaches (lowercase; the router forwards to it when routed). */
+  target?: `0x${string}`;
+  /**
+   * ERC-20 spenders the user approves for this stage: the JebiRouter when token-routed, otherwise
+   * the block's own approval spender(s). Absent when the stage needs no approval.
+   */
+  spenders?: `0x${string}`[];
+  /** JEBI_REGISTRY only: the block's JebiRegistry record (absent when the flag is unset). */
+  onchain?: import('./onchain').OnchainBlockInfo;
+  /** JEBI_RELAYER_KEY only: the JEBI relayer can pay this step's gas (ask /api/sponsor/eligibility). */
+  sponsorable?: boolean;
+  /**
+   * What the user's wallet will be asked to approve on this step, named: the token, and the
+   * spender ("JEBI router" when token-routed, else the block's project). Absent = no approval.
+   */
+  approve?: Array<{ token: `0x${string}`; symbol: string; spender: `0x${string}`; spenderName: string }>;
+}
+
+export interface CallParameter {
+  name: string;              // query param name, e.g. "amount"
+  label: string;             // input placeholder, e.g. "Amount (ETH)"
+  required?: boolean;
+}
+
+export interface LinkedCall {
+  href: string;              // POST path with {param} placeholders
+  label: string;             // button text
+  parameters?: CallParameter[];
+}
+
+export interface DojangStatus {
+  verified: boolean;
+  source: 'upbit' | 'giwa' | 'demo' | null;   // null when unverified or query failed
+}
+
+export interface CallGetResponse {
+  icon: string;              // absolute image URL
+  title: string;
+  description: string;
+  label: string;             // primary button label
+  links: { calls: LinkedCall[] };
+  creator: {
+    address: `0x${string}`; dojang: DojangStatus;
+    /** True when the creator signed the card at creation (web audit C-2); false for legacy cards. */
+    signed?: boolean;
+  };
+
+  // ---- additive fields (calls registry); older renderers ignore them ----
+  /** Every stage of the card, in order. A single-call card has one entry. */
+  stages?: StageSummary[];
+  /** Index of the stage this response renders. */
+  stage?: number;
+  /** Chain the current stage's transaction runs on (91342 unless a block says otherwise). */
+  chainId?: number;
+  /** Trust summary: creator DOJANG plus whether every stage's project is verified. */
+  trust?: { dojang: DojangStatus; blocksVerified: boolean };
+  /** Present when the current stage is routed through JebiRouter. */
+  commission?: {
+    bps: number; router: `0x${string}`;
+    /** Token-routed stage (JebiRouter routeToken): the ERC-20 the commission is taken in. */
+    token?: `0x${string}`; symbol?: string;
+  };
+}
+
+export interface TxPayload {
+  to: `0x${string}`;
+  data: `0x${string}`;       // "0x" for plain ETH transfer
+  value: string;             // wei as decimal string (JSON-safe)
+  chainId: number;           // 91342 (GIWA Sepolia) unless a block targets another chain
+}
+
+export interface CallPostResponse {
+  transaction: TxPayload;
+  message?: string;
+  /** Chaining: GET this href after the tx confirms to load the next stage of the flow. */
+  next?: { href: string };
+  /** ERC-20 approvals to send (in order, each confirmed) before `transaction`. Usually absent. */
+  approvals?: TxPayload[];
+  /** Present when `transaction` goes through JebiRouter. Amounts in wei, decimal strings. */
+  commission?: {
+    bps: number; router: `0x${string}`; fee: string; amount: string; total: string;
+    /** Token-routed stage (routeToken): amounts are raw units of this ERC-20, `fee` is the most
+     * charged (on what the target spends; the rest is refunded). Absent = wei. */
+    token?: `0x${string}`; symbol?: string; decimals?: number;
+  };
+  /**
+   * What the wallet is about to be asked for, in plain words, BEFORE it opens: every approval with
+   * its token, exact amount and named spender, the contract called and the ETH sent.
+   */
+  review?: {
+    summary: string;
+    approvals: Array<{ token: `0x${string}`; symbol: string; amount: string; spender: `0x${string}`; spenderName: string }>;
+    target: `0x${string}`;
+    targetName: string;
+    /** ETH sent with the call, formatted (e.g. "0.0101"). */
+    value: string;
+  };
+}
+
+export interface CallPostBody { account: `0x${string}` }

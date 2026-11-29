@@ -1,0 +1,130 @@
+{
+  "network": "giwaSepolia",
+  "chainId": 91342,
+  "compiler": {
+    "solc": "0.8.28",
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "viaIR": false,
+    "openzeppelin": "5.6.1"
+  },
+  "roles": {
+    "admin": "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d",
+    "treasury": "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d",
+    "paymasterSigner": "0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675",
+    "relayer": "0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D"
+  },
+  "external": {
+    "entryPoint": "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+    "dojangScroll": "0xd5077b67dcb56caC8b270C7788FC3E6ee03F17B9",
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "simple7702Account": "0xe6Cae83BdE06E4c305530e199D7217f42808555B"
+  },
+  "config": {
+    "feeBps": 100,
+    "creatorShareBps": 7000
+  },
+  "contracts": {
+    "JebiNFT": {
+      "address": "0xf91DF55310F03943E5aE8737D0F68Fe137819692",
+      "constructorArgs": [],
+      "deployTx": "0x8e5468e56fff198b9adefca2848e86607f220035ffa3af43ebdb0d6d3eff6166",
+      "block": 42618728,
+      "deployer": "0x0a1301df431cC9B855620149B865a3aC62d35A75",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0xf91DF55310F03943E5aE8737D0F68Fe137819692#code",
+      "artifact": "contracts/JebiNFT.sol:JebiNFT"
+    },
+    "JebiRouter": {
+      "address": "0x7E05B723abf92141474b7cF6d54c4447828c6f65",
+      "constructorArgs": [
+        "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d",
+        "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d",
+        100,
+        7000
+      ],
+      "deployTx": "0xfdd8eb8e3e8e0470c67d3b9e4e144f455e6e53e0fbebf5eb82b1c47798aeaae6",
+      "block": 42618732,
+      "deployer": "0x0a1301df431cC9B855620149B865a3aC62d35A75",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65#code",
+      "artifact": "contracts/JebiRouter.sol:JebiRouter"
+    },
+    "JebiFeeVault": {
+      "address": "0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58",
+      "constructorArgs": [],
+      "deployTx": "0xfdd8eb8e3e8e0470c67d3b9e4e144f455e6e53e0fbebf5eb82b1c47798aeaae6",
+      "block": 42618732,
+      "deployer": "0x7E05B723abf92141474b7cF6d54c4447828c6f65",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58#code",
+      "createdBy": "JebiRouter",
+      "artifact": "contracts/JebiRouter.sol:JebiFeeVault"
+    },
+    "JebiRegistry": {
+      "address": "0x4668a1dd990041Bc187ac50cb788B0882c3B7f12",
+      "constructorArgs": [
+        "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d"
+      ],
+      "deployTx": "0xac585c121f7f1e86238100310d76393a636c7152a2898035c153aa3b5fe566b7",
+      "block": 42618735,
+      "deployer": "0x0a1301df431cC9B855620149B865a3aC62d35A75",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x4668a1dd990041Bc187ac50cb788B0882c3B7f12#code",
+      "artifact": "contracts/JebiRegistry.sol:JebiRegistry"
+    },
+    "JebiNames": {
+      "address": "0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc",
+      "constructorArgs": [
+        "0xd5077b67dcb56caC8b270C7788FC3E6ee03F17B9",
+        "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d"
+      ],
+      "deployTx": "0x9d79da5211a4d765259ce43511644b653f75f0e17d06b86f13601d6f030e8494",
+      "block": 42618738,
+      "deployer": "0x0a1301df431cC9B855620149B865a3aC62d35A75",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc#code",
+      "artifact": "contracts/JebiNames.sol:JebiNames"
+    },
+    "VerifyingPaymaster": {
+      "address": "0x3bbd9429295340fE252F9ceAD9aAFa4763da144a",
+      "constructorArgs": [
+        "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+        "0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675"
+      ],
+      "deployTx": "0x3c2b5e69dff1c3b9bce3f3364e3b69da2058c68496ab16bfd9523e01bf028ee2",
+      "block": 42618743,
+      "deployer": "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x3bbd9429295340fE252F9ceAD9aAFa4763da144a#code",
+      "artifact": "contracts/vendor/account-abstraction/samples/VerifyingPaymaster.sol:VerifyingPaymaster"
+    }
+  },
+  "legacy": {
+    "JebiRouter (V1)": {
+      "address": "0x3842B4065D9aE77EC5A79Cd6A0B9437165BeE947",
+      "note": "ETH router, retired 2026-11-29; owner = public demo key"
+    },
+    "JebiRouterV2": {
+      "address": "0x752Ca93f6F5EfC7B9465322D5d167a4AEb96094b",
+      "note": "token router, retired 2026-11-29; owner = public demo key"
+    },
+    "JebiFeeVault (V2)": {
+      "address": "0xC6D8Ba1BA48d58e4ba9b46Fd801e1887b6453ddC",
+      "note": "fee vault of JebiRouterV2; creators can still withdrawToken through V2"
+    },
+    "JebiRegistry (V1)": {
+      "address": "0x0Ba200a06F1f4EB55344A6C7983BBdC9a36447ee",
+      "note": "left read-only; owner = public demo key, do not trust its marks"
+    },
+    "JebiNames (demo)": {
+      "address": "0x5Cd191D81F460D08247CD96722148C0D29D1BC91",
+      "note": "EAS-attestation registrar, gate bypassable (NAMES-01)"
+    },
+    "JebiNFT (V1)": {
+      "address": "0x0B21C2A18b935cD4Bd478852b5d76C76D9b14629",
+      "note": "_safeMint sample NFT (web audit S-1)"
+    },
+    "VerifyingPaymaster (V1)": {
+      "address": "0xaEA41Ae820ef9d1e93d37EDfD42467D1732199f7",
+      "note": "owner = public demo key; signer key exposed; deposit withdrawn"
+    }
+  }
+}

@@ -1,0 +1,442 @@
+/**
+ * The calls registry seed — every whitelisted block.
+ *
+ * Adding a partner contract is a pure data edit: append one object to SEED_BLOCKS. Each entry is
+ * validated at load (validateBlockDef), so a typo fails tests and the build rather than a card.
+ * Format reference: docs/registry.md. Rules of thumb:
+ *   - `id` is a permanent slug ('<project>.<thing>.<verb>'); stored cards refer to it. Never rename.
+ *   - `abi` is ONE human-readable signature; struct args use inline tuples `(address a, uint256 b)`.
+ *   - `args` are in ABI order; each says where its value comes from (fixed/creator/user/account/
+ *     creatorAddress/deadline, or tuple/array of nested specs).
+ *   - `routable: true` only if the call does NOT depend on msg.sender (the router becomes the sender).
+ *   - `project.verified` is the trust signal shown on cards; only JEBI curators set it to true.
+ */
+import type { BlockDef, BlockProject } from './blocks';
+import { ADDRESSES, CHAIN_ID } from './chain';
+import { JEBI_DEPLOYMENTS } from './deployments';
+
+/** JebiNFT, the sample collection behind the mint block (contracts/deployments/giwa-sepolia.json). */
+export const JEBI_NFT_ADDRESS = JEBI_DEPLOYMENTS.nft;
+/** JebiNames, the Dojang-gated .jebi registrar. */
+export const JEBI_NAMES_ADDRESS = JEBI_DEPLOYMENTS.names;
+
+const JEBI: BlockProject = { id: 'jebi', name: 'JEBI', verified: true };
+
+// Partner projects. `verified: true` = GIWA itself or a vetted cohort partner.
+const GIWA: BlockProject = { id: 'giwa', name: 'GIWA', url: 'https://giwa.io', verified: true };
+const AMMORA: BlockProject = { id: 'ammora', name: 'Ammora', url: 'https://app.ammora.org', verified: true };
+const SAE: BlockProject = { id: 'sae', name: 'SAE', url: 'https://sae.wtf', verified: true };
+const GIWATER: BlockProject = { id: 'giwater', name: 'Giwater Finance', url: 'https://giwater.finance', verified: true };
+const QUADRIX: BlockProject = { id: 'quadrix', name: 'Quadrix Finance', url: 'https://quadrix.finance', verified: true };
+
+/** Ethereum Sepolia — the L1 side of the GIWA bridge. */
+export const ETH_SEPOLIA_CHAIN_ID = 11155111 as const;
+
+/** Partner contract addresses used by the seed (all re-checked by live simulation). */
+export const PARTNER_ADDRESSES = {
+  giwaOptimismPortal: '0x956962C34687A954e611A83619ABaA37Ce6bC78A', // on Ethereum Sepolia
+  weth: '0x4200000000000000000000000000000000000006',
+  giwaFaucetExtension: '0x63CCe2b569A7bC35895ee24306c1512fefc06121',
+  upNameRegistry: '0x091D00004f21eb2Fc30964A8a4995692d9b49628',
+  giwaTestTokenFaucet: '0xfe4b4F5f2f8843dC9Ca75E563f2f7eB0f44Ae83e',
+  saeLaunchpad: '0xA238FeaC00c5C1e9fB62444A10c5eD353Ce49080',
+  saeTestEth: '0xb3BdcB95C640518aDbf19C7EC4C210486E8Bd44a',
+  giwaterEarnUsd: '0xBAC1354aF930D0721eb57c7DF2D5C9E8370f9f1A',
+  giwaterMockUsdc: '0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814',
+  quadrixQduoFaucet: '0x4a8AB6654809f6EAA4aCC69809E7E45a0F4e7add',
+  quadrixQduoVault: '0xa4DBAFfFbcbcFEaF5938640487Ddcb1Eff963162',
+  quadrixMockBtc: '0xF3A6ECBc5e37585ea0755FA0e68d21a0e241a5e1',
+  quadrixMockWc: '0x42dD1bc5ebd03da2dE0e0321CC45d378954B31B5',
+} as const;
+
+/**
+ * The Ammora curves a card creator may pick for `ammora.curve.buy` (a closed list, web audit
+ * C-2/C-3: the user approves WETH to the curve, so it must never be an arbitrary address). Each is
+ * an allowed call on JebiRouter, so the buy earns a token commission. To add a curve: check it on
+ * the explorer (an Ammora EIP-1167 clone of the curve implementation, WETH-quoted), add it here,
+ * run `configure`.
+ */
+export const AMMORA_CURVES = [
+  { value: '0x28ba204D436bEd962c97a14688137DA04d5451dE', label: 'DexGate (DXGT)' },
+] as const;
+/** @deprecated Same addresses as AMMORA_CURVES (every listed curve is routed). */
+export const AMMORA_ROUTED_CURVES = AMMORA_CURVES.map((c) => c.value as `0x${string}`);
+
+/** GIWAFaucetExtension.fee() at the time of listing (0.001 ETH). The contract rejects less. */
+export const DOJANG_VERIFY_FEE_WEI = '1000000000000000';
+
+/**
+ * One qDUO faucetAll() allotment (2 pulls of each mock), which is also a proportional creation
+ * basket: at listing both legs mint ~2,001.8 qDUO shares. Raw token units (mBTC 13 dp, mWC 9 dp).
+ */
+export const QDUO_BASKET = { mBTC: '138863172000', mWC: '799638954000' } as const;
+
+export const SEED_BLOCKS: BlockDef[] = [
+  {
+    id: 'jebi.eth.transfer',
+    project: JEBI,
+    name: 'Send ETH',
+    description: 'Send native ETH on GIWA Sepolia to a recipient chosen by the card creator.',
+    category: 'transfer',
+    chainId: CHAIN_ID,
+    target: { source: 'creator', param: 'recipient', label: 'Recipient address', unit: 'address' },
+    abi: '',
+    args: [],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    routable: true,
+    label: 'Send',
+    message: 'Sending {amount} ETH to {recipient}',
+  },
+  {
+    id: 'jebi.nft.mint',
+    project: JEBI,
+    name: 'Mint GOURD NFT',
+    description: 'Mint one free JEBI GOURD NFT to the executing wallet.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_NFT_ADDRESS,
+    abi: 'function mint(address to) returns (uint256)',
+    args: [{ source: 'account', name: 'to' }],
+    routable: true,
+    // Free, ownerless mint to an explicit `to`: the JEBI relayer can send it and pay the gas.
+    sponsorable: true,
+    label: 'Mint NFT',
+    message: 'Minting 1 GOURD',
+  },
+  {
+    id: 'jebi.eas.stamp',
+    project: JEBI,
+    name: 'Event stamp',
+    description: 'Write an EAS attendance attestation for an event, with the executing wallet as recipient.',
+    category: 'attest',
+    chainId: CHAIN_ID,
+    target: ADDRESSES.eas,
+    abi: 'function attest((bytes32 schema, (address recipient, uint64 expirationTime, bool revocable, bytes32 refUID, bytes data, uint256 value) data) request) payable returns (bytes32)',
+    args: [{ source: 'creator', param: 'eventId', label: 'Event ID', unit: 'string', maxLength: 256 }],
+    // The attester is msg.sender, so routing would make the router the attester.
+    routable: false,
+    label: 'Stamp it',
+    message: 'Stamping {eventId}',
+    builtin: 'stamp',
+  },
+  {
+    id: 'jebi.names.claim',
+    project: JEBI,
+    name: 'Claim a .jebi name',
+    description: 'Claim a soulbound *.jebi name. DOJANG-verified wallets only (checked on chain), one per wallet.',
+    category: 'identity',
+    chainId: CHAIN_ID,
+    target: JEBI_NAMES_ADDRESS,
+    abi: 'function claim(string name)',
+    args: [{
+      source: 'user', param: 'name', label: 'Your name (a-z, 0-9, -)', unit: 'string',
+      minLength: 3, maxLength: 32, pattern: '[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])',
+    }],
+    // The claimant is msg.sender.
+    routable: false,
+    label: 'Claim name',
+    message: 'Claiming {name}.jebi',
+    builtin: 'name',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // GIWA (official contracts)
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'giwa.bridge.deposit-eth',
+    project: GIWA,
+    name: 'Bridge ETH to GIWA',
+    description: 'Move ETH from Ethereum Sepolia to the same wallet on GIWA Sepolia through the official GIWA bridge. It arrives on GIWA in about 1–3 minutes.',
+    category: 'bridge',
+    chainId: ETH_SEPOLIA_CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaOptimismPortal,
+    abi: 'function depositTransaction(address _to, uint256 _value, uint64 _gasLimit, bool _isCreation, bytes _data) payable',
+    args: [
+      { source: 'account', name: '_to' },
+      { source: 'user', name: '_value', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+      { source: 'fixed', name: '_gasLimit', value: 100000 },
+      { source: 'fixed', name: '_isCreation', value: false },
+      { source: 'fixed', name: '_data', value: '0x' },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // L1 call; the portal credits the L2 address passed as _to, but it is not on GIWA so never routed.
+    routable: false,
+    label: 'Bridge to GIWA',
+    message: 'Bridging {amount} ETH to GIWA Sepolia (arrives in ~1–3 minutes)',
+  },
+  {
+    id: 'giwa.weth.wrap',
+    project: GIWA,
+    name: 'Wrap ETH into WETH',
+    description: 'Turn ETH into WETH, the token version of ETH that most GIWA apps trade with. 1 ETH always equals 1 WETH.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.weth,
+    abi: 'function deposit() payable',
+    args: [],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // WETH is credited to msg.sender.
+    routable: false,
+    label: 'Wrap ETH',
+    message: 'Wrapping {amount} ETH into WETH',
+  },
+  {
+    id: 'giwa.dojang.verify',
+    project: GIWA,
+    name: 'Get DOJANG verified (testnet)',
+    description: 'Get a 30-day GIWA testnet DOJANG verification for your wallet by paying the 0.001 ETH faucet fee. Many GIWA apps, names and faucets require it.',
+    category: 'identity',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaFaucetExtension,
+    abi: 'function payAndIssueEAS() payable returns (bytes32 uid)',
+    args: [],
+    // fee() on chain; the contract forwards the whole msg.value, so send exactly the fee.
+    value: { source: 'fixed', wei: DOJANG_VERIFY_FEE_WEI },
+    // The attestation recipient is msg.sender.
+    routable: false,
+    label: 'Get verified',
+    message: 'Getting DOJANG verified (0.001 ETH testnet fee)',
+  },
+  {
+    id: 'giwa.upname.register',
+    project: GIWA,
+    name: 'Register an Upbit Web3 name',
+    description: 'Register your Upbit Web3 name (UP name) on GIWA, one per wallet. Your wallet must be DOJANG verified first.',
+    category: 'identity',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.upNameRegistry,
+    abi: 'function register(string name)',
+    args: [{
+      source: 'user', name: 'name', param: 'name', label: 'Your name (a-z, 0-9, -)', unit: 'string',
+      minLength: 3, maxLength: 32, pattern: '[a-z0-9-]{3,32}',
+    }],
+    // The name is issued to msg.sender, who must be DOJANG verified.
+    routable: false,
+    label: 'Register name',
+    message: 'Registering the UP name {name}',
+  },
+  {
+    id: 'giwa.faucet.test-token',
+    project: GIWA,
+    name: 'Claim GIWA TEST tokens',
+    description: 'Claim 10 free TEST tokens from the GIWA faucet, once a day. Your wallet must be DOJANG verified first.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaTestTokenFaucet,
+    abi: 'function claim()',
+    args: [],
+    // Tokens go to msg.sender, who must be DOJANG verified.
+    routable: false,
+    label: 'Claim TEST',
+    message: 'Claiming 10 TEST tokens',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Ammora — launch tokens on bonding curves (WETH-quoted)
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'ammora.curve.buy',
+    project: AMMORA,
+    name: 'Buy an Ammora launch token',
+    description: 'Buy the launch token the card creator picked on its Ammora bonding curve, paying with WETH. The card creator is set as the referrer and earns Ammora\'s referral share of the trading fee.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    // The curve is per token, picked from a closed list (AMMORA_CURVES). The executor approves WETH
+    // to it (or to the router when routed); the card metadata names target and spender.
+    target: {
+      source: 'creator', param: 'curve', label: 'Ammora launch curve', unit: 'address',
+      options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label })),
+    },
+    abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
+    args: [
+      { source: 'user', name: 'includedAmountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
+      { source: 'fixed', name: 'minimumAmountOut', value: '1' },
+      { source: 'fixed', name: 'baseForQuote', value: false }, // false = spend WETH, receive the launch token
+      // Near graduation, fill what is left. Through the router the fee is charged only on what
+      // the curve actually took, and the unfilled WETH (with its fee) comes back.
+      { source: 'fixed', name: 'allowPartialFill', value: true },
+      { source: 'account', name: 'recipient' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+      { source: 'creatorAddress', name: 'referrer' }, // the card creator's revenue path
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.weth, spender: 'target', amountParam: 'amount' }],
+    // Pulls WETH from msg.sender (needs the sender's approval).
+    routable: false,
+    // JebiRouter routeToken: the router pulls WETH and the curve pays `recipient` (the user)
+    // directly, so nothing to sweep. Every listed curve is an allowed call; proven on chain.
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount', onlyTargets: [...AMMORA_ROUTED_CURVES] },
+    label: 'Buy token',
+    message: 'Buying with {amount} WETH on Ammora (card creator earns the referral fee)',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // SAE — launchpad paid in SAE test ETH (tETH)
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'sae.teth.claim',
+    project: SAE,
+    name: 'Claim SAE test ETH',
+    description: 'Claim 0.5 free tETH, the test currency used to buy tokens on the SAE launchpad.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.saeTestEth,
+    abi: 'function claim()',
+    args: [],
+    routable: false,
+    label: 'Claim tETH',
+    message: 'Claiming 0.5 tETH',
+  },
+  {
+    id: 'sae.launchpad.buy',
+    project: SAE,
+    name: 'Buy an SAE launchpad token',
+    description: 'Buy the SAE launchpad token the card creator picked, paying with SAE test ETH (tETH). No approval needed.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.saeLaunchpad,
+    abi: 'function buy(address token, uint256 amountIn, uint256 minTokensOut) payable',
+    args: [
+      { source: 'creator', name: 'token', param: 'token', label: 'SAE token address', unit: 'address' },
+      { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (tETH)', unit: 'ether' },
+      { source: 'fixed', name: 'minTokensOut', value: '1' },
+    ],
+    // Pays with the sender's tETH (pulled by the launchpad); no ETH value.
+    routable: false,
+    // JebiRouter routeToken: the launchpad pulls tETH from the router WITHOUT an allowance and pays
+    // the bought token to the router (msg.sender), which sweeps it to the user. tETH is therefore
+    // the launchpad's watched token on the router (audit V2-02). Proven by a live smoke tx.
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', amountParam: 'amount', sweep: [{ param: 'token' }], pullsWithoutAllowance: true },
+    label: 'Buy token',
+    message: 'Buying with {amount} tETH on SAE',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Giwater Finance — Earn vault (ERC-4626)
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'giwater.earn.deposit',
+    project: GIWATER,
+    name: 'Deposit USDC into Giwater Earn',
+    description: 'Put test USDC into the Giwater Earn vault and receive earnUSD shares that grow with the vault\'s yield.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaterEarnUsd,
+    abi: 'function deposit(uint256 assets, address receiver) returns (uint256 shares)',
+    args: [
+      { source: 'user', name: 'assets', param: 'amount', label: 'Amount (USDC)', unit: { decimals: 6 } },
+      { source: 'account', name: 'receiver' },
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.giwaterMockUsdc, spender: PARTNER_ADDRESSES.giwaterEarnUsd, amountParam: 'amount' }],
+    // Pulls USDC from msg.sender.
+    routable: false,
+    // JebiRouter routeToken: the router pulls USDC and the vault mints shares to `receiver` (the
+    // user). Only `deposit` is an allowed call on the vault: never redeem/withdraw (audit V2-01).
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC', amountParam: 'amount' },
+    label: 'Deposit',
+    message: 'Depositing {amount} USDC into Giwater Earn',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // Quadrix Finance — qDUO basket vault (testnet mocks: mBTC + mWC)
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'quadrix.qduo.faucet',
+    project: QUADRIX,
+    name: 'Get the qDUO test basket',
+    description: 'Get free test mBTC and mWC, the two assets in Quadrix\'s qDUO index basket.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.quadrixQduoFaucet,
+    abi: 'function faucetAll()',
+    args: [],
+    routable: false,
+    label: 'Get test assets',
+    message: 'Getting the qDUO test basket (mBTC + mWC)',
+  },
+  {
+    id: 'quadrix.qduo.create',
+    project: QUADRIX,
+    name: 'Join the qDUO index',
+    description: 'Deposit one faucet-sized basket of mBTC and mWC into Quadrix qDUO and receive about 2,000 qDUO index shares (a 0.1% creation fee applies).',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.quadrixQduoVault,
+    abi: 'function create(uint256[] amounts, address receiver) returns (uint256 shares)',
+    args: [
+      {
+        source: 'array', name: 'amounts', items: [
+          { source: 'fixed', value: QDUO_BASKET.mBTC },
+          { source: 'fixed', value: QDUO_BASKET.mWC },
+        ],
+      },
+      { source: 'account', name: 'receiver' },
+    ],
+    approvals: [
+      { token: PARTNER_ADDRESSES.quadrixMockBtc, spender: PARTNER_ADDRESSES.quadrixQduoVault, amount: QDUO_BASKET.mBTC },
+      { token: PARTNER_ADDRESSES.quadrixMockWc, spender: PARTNER_ADDRESSES.quadrixQduoVault, amount: QDUO_BASKET.mWC },
+    ],
+    // Pulls both assets from msg.sender.
+    routable: false,
+    label: 'Join qDUO',
+    message: 'Depositing one mBTC + mWC basket into qDUO',
+  },
+  {
+    id: 'quadrix.qduo.redeem',
+    project: QUADRIX,
+    name: 'Cash out qDUO shares',
+    description: 'Return qDUO index shares and get your share of the basket\'s mBTC and mWC back, with no fee.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.quadrixQduoVault,
+    abi: 'function redeem(uint256 shares, address receiver) returns (uint256[])',
+    args: [
+      { source: 'user', name: 'shares', param: 'shares', label: 'qDUO shares to cash out', unit: 'ether' },
+      { source: 'account', name: 'receiver' },
+    ],
+    // Burns msg.sender's shares.
+    routable: false,
+    label: 'Cash out',
+    message: 'Cashing out {shares} qDUO',
+  },
+
+  // ---------------------------------------------------------------------------------------------
+  // EXAMPLE ONLY — NOT LIVE. A struct-arg, swap-style partner block, to show the format.
+  // Addresses are placeholders; replace them with researched ones and uncomment to publish.
+  // (packages/core/test/blocks.test.ts exercises this exact shape with a made-up ABI.)
+  // ---------------------------------------------------------------------------------------------
+  // {
+  //   id: 'exampledex.swap.eth-for-token',
+  //   project: { id: 'exampledex', name: 'ExampleDEX', url: 'https://exampledex.invalid', verified: false },
+  //   name: 'Swap ETH for a token',
+  //   description: 'Swap an exact amount of ETH for the token chosen by the card creator.',
+  //   category: 'swap',
+  //   chainId: 91342,
+  //   target: '0x000000000000000000000000000000000000dEaD',       // the DEX router
+  //   abi: 'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 deadline, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)',
+  //   args: [{
+  //     source: 'tuple', name: 'params', components: [
+  //       { source: 'fixed', name: 'tokenIn', value: '0x4200000000000000000000000000000000000006' }, // WETH
+  //       { source: 'creator', name: 'tokenOut', param: 'tokenOut', label: 'Token to buy' },
+  //       { source: 'fixed', name: 'fee', value: 3000 },
+  //       { source: 'account', name: 'recipient' },
+  //       { source: 'deadline', name: 'deadline', seconds: 1200 },
+  //       { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+  //       { source: 'fixed', name: 'amountOutMinimum', value: '0' },
+  //       { source: 'fixed', name: 'sqrtPriceLimitX96', value: '0' },
+  //     ],
+  //   }],
+  //   value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+  //   routable: true,          // recipient is an explicit arg, so msg.sender does not matter
+  //   label: 'Swap',
+  //   message: 'Swapping {amount} ETH',
+  // },
+];
+
+/** Symbols of the ERC-20s the seed blocks approve or route (for "what you approve" lines). */
+export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
+  [PARTNER_ADDRESSES.weth.toLowerCase()]: 'WETH',
+  [PARTNER_ADDRESSES.saeTestEth.toLowerCase()]: 'tETH',
+  [PARTNER_ADDRESSES.giwaterMockUsdc.toLowerCase()]: 'USDC',
+  [PARTNER_ADDRESSES.quadrixMockBtc.toLowerCase()]: 'mBTC',
+  [PARTNER_ADDRESSES.quadrixMockWc.toLowerCase()]: 'mWC',
+};

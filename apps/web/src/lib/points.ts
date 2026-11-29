@@ -1,0 +1,540 @@
+/**
+ * MOI points — pure verification logic for POST /api/points/claim. No Prisma, no env: the RPC
+ * client and router config are injected so this is unit-testable with mocks. The ledger writes,
+ * the one-claim-per-transaction rule and the daily limits are in lib/points-ledger.ts.
+ *
+ * A claim is bound to the card (web audit M-2, M-3, V2-04):
+ *  - every claimed transaction succeeded and was mined AFTER the card was created;
+ *  - a ROUTED stage is evidenced only by the JebiRouter's own event (emitter = router) that names
+ *    this card's `cardId`, the stage's target, the stage's selector (CallRouted / TokenCallRouted,
+ *    with the block's tokenIn) or a `Paid` to the stage's recipient, sent by the executor, and —
+ *    where the stage moves value — `spent` (or `forwarded`) > 0. Nothing is weighted by an amount;
+ *  - a DIRECT stage is credited only for a transaction sent by the executor whose `to` and calldata
+ *    are what the card builds for that executor: selector, every fixed / creator / account argument
+ *    re-derived and compared; user-typed amounts must be > 0 where they move value; ETH sends
+ *    must carry value > 0;
+ *  - a BATCH (EIP-7702 self-call) credits a stage only for the router's card-bound event, or for a
+ *    log whose emitter, topic0 and indexed arguments are exactly what that block must emit for the
+ *    executor (mint Transfer, WETH Deposit, EAS Attested, NameClaimed). Anything else is not credited.
+ *  - a relayed (sponsored) transaction is credited to the account that signed it, recorded server-side.
+ */
+import {
+  decodeEventLog, decodeFunctionData, keccak256, parseAbi, slice, stringToBytes, zeroAddress,
+  type AbiFunction, type AbiParameter, type Hex,
+} from 'viem';
+import {
+  ADDRESSES, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
+  buildBlockTx, buildMintTx, cardIdOf,
+  type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
+} from '@jebi/core';
+import { stageTargets, CallError, type BlinkRow, type StageTarget } from './call-logic';
+
+export class PointsError extends Error {
+  constructor(msg: string, public status = 400) { super(msg); }
+}
+
+export interface Credit { account: string; reason: PointReason; points: number }
+
+type Log = { address: string; topics?: readonly string[]; data?: string };
+
+/** The subset of a viem PublicClient the claim needs. */
+export interface ReceiptClient {
+  getTransactionReceipt(args: { hash: `0x${string}` }): Promise<{
+    status: 'success' | 'reverted'; from: string; to: string | null;
+    blockNumber?: bigint;
+    logs?: ReadonlyArray<Log>;
+  }>;
+  getTransaction(args: { hash: `0x${string}` }): Promise<{ input: `0x${string}`; to: string | null; from?: string; value?: bigint }>;
+  getBlock?(args: { blockNumber: bigint }): Promise<{ timestamp: bigint }>;
+}
+
+export interface VerifiedExecution {
+  txHash: string;
+  executor: string;
+  stage: number;
+  chainId: number;
+  routed: boolean;
+  /** The step moved no value (nothing spent, no ETH sent): capped separately in the ledger. */
+  free: boolean;
+  credits: Credit[];
+}
+
+const TX_RE = /^0x[0-9a-fA-F]{64}$/;
+export const ACCOUNT_RE = /^0x[0-9a-fA-F]{40}$/;
+
+function isNotFound(e: unknown): boolean {
+  const name = (e as { name?: string })?.name ?? '';
+  const msg = (e as Error)?.message ?? '';
+  return /NotFound/.test(name) || /could not be found|not found/i.test(msg);
+}
+
+/** Card-creation bonus (+20 to the creator), credited once per card on its first verified run by someone else. */
+export function cardCreateCredit(creator: string): Credit {
+  return { account: creator.toLowerCase(), reason: POINT_REASONS.cardCreate, points: MOI_POINTS.cardCreate };
+}
+
+/** Executor +10 and creator +5 (the latter only when they differ). */
+export function executionCredits(executor: string, creator: string): Credit[] {
+  const ex = executor.toLowerCase();
+  const cr = creator.toLowerCase();
+  const credits: Credit[] = [{ account: ex, reason: POINT_REASONS.execute, points: MOI_POINTS.execute }];
+  if (cr !== ex) credits.push({ account: cr, reason: POINT_REASONS.creatorExecute, points: MOI_POINTS.creatorExecute });
+  return credits;
+}
+
+// ---------------------------------------------------------------------------
+// Stage model
+// ---------------------------------------------------------------------------
+
+/** What a stage is, for matching: the block (chain cards) or the legacy kind and its params. */
+interface StageModel {
+  t: StageTarget;
+  block?: BlockDef;
+  creatorParams: Record<string, unknown>;
+  legacy?: { kind: string; params: Record<string, unknown> };
+}
+
+function stageModels(blink: BlinkRow, opts: { router?: RouterConfig; routerV2?: RouterConfig; registry?: BlockRegistry }): StageModel[] {
+  let targets: StageTarget[];
+  try {
+    targets = stageTargets(blink, opts);
+  } catch (e) {
+    throw new PointsError((e as Error).message, e instanceof CallError ? e.status : 500);
+  }
+  let parsed: { stages?: { blockId?: string; kind?: string; params?: Record<string, unknown> }[] } & Record<string, unknown>;
+  try { parsed = JSON.parse(blink.params); } catch { throw new PointsError('invalid card definition', 500); }
+  const registry = opts.registry ?? blockRegistry;
+  return targets.map((t, i) => {
+    if (blink.template === 'chain') {
+      const s = parsed.stages![i];
+      return { t, block: registry.get(s.blockId!), creatorParams: s.params ?? {} };
+    }
+    if (blink.template === 'flow') {
+      const s = parsed.stages![i];
+      return { t, creatorParams: {}, legacy: { kind: s.kind!, params: s.params ?? {} } };
+    }
+    return { t, creatorParams: {}, legacy: { kind: blink.template, params: parsed ?? {} } };
+  });
+}
+
+/** Whether the stage moves value from the user (ETH or tokens). */
+export function stageMovesValue(m: { block?: BlockDef; legacy?: { kind: string } }): boolean {
+  if (m.block) return !!m.block.value || !!m.block.tokenRoute || !!m.block.approvals?.length || m.block.abi === '';
+  return m.legacy?.kind === 'transfer';
+}
+
+// ---------------------------------------------------------------------------
+// Router events (routed stages, single or batched)
+// ---------------------------------------------------------------------------
+
+const pad = (a: string) => `0x${a.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
+
+/** Index of the router log that evidences this routed stage for `executor`, or a reason. */
+function matchRouterEvent(m: StageModel, logs: Log[], used: Set<number>, cardId: string, router: string, executor: string): number | string {
+  const b = m.block;
+  if (!b) return 'legacy stages are never routed';
+  const valueMoving = stageMovesValue(m);
+  for (const [i, l] of logs.entries()) {
+    if (used.has(i) || l.address.toLowerCase() !== router) continue;
+    let ev: { eventName: string; args: Record<string, unknown> };
+    try {
+      ev = decodeEventLog({ abi: JEBI_ROUTER_ABI, topics: l.topics as [Hex, ...Hex[]], data: (l.data ?? '0x') as Hex }) as unknown as typeof ev;
+    } catch { continue; }
+    const a = ev.args;
+    if (String(a.cardId).toLowerCase() !== cardId || String(a.sender).toLowerCase() !== executor) continue;
+    if (b.abi === '') {
+      if (ev.eventName === 'Paid' && String(a.recipient).toLowerCase() === m.t.target && (a.forwarded as bigint) > 0n) return i;
+      continue;
+    }
+    if (String(a.target).toLowerCase() !== m.t.target) continue;
+    if (String(a.selector).toLowerCase() !== blockSelector(b)) continue;
+    if (b.tokenRoute && m.t.router) {
+      if (ev.eventName !== 'TokenCallRouted' || String(a.tokenIn).toLowerCase() !== b.tokenRoute.tokenIn.toLowerCase()) continue;
+      if ((a.spent as bigint) <= 0n) continue;
+      return i;
+    }
+    if (ev.eventName !== 'CallRouted') continue;
+    if (valueMoving && (a.spent as bigint) <= 0n) continue;
+    return i;
+  }
+  return 'no JebiRouter event for this card, target and selector from this account in the transaction';
+}
+
+// ---------------------------------------------------------------------------
+// Direct calls: re-derive and compare
+// ---------------------------------------------------------------------------
+
+const T_TRANSFER = keccak256(stringToBytes('Transfer(address,address,uint256)'));
+const T_DEPOSIT = keccak256(stringToBytes('Deposit(address,uint256)'));
+const T_ATTESTED = keccak256(stringToBytes('Attested(address,address,bytes32,bytes32)'));
+const T_NAME = keccak256(stringToBytes('NameClaimed(address,string)'));
+
+/** The exact log a block must emit for `account` when run directly (batch evidence), or null. */
+function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): { address: string; topics: (string | null)[]; positive?: boolean } | null {
+  const id = m.block?.id ?? (m.legacy ? `legacy.${m.legacy.kind}` : '');
+  switch (id) {
+    case 'jebi.nft.mint':
+    case 'legacy.mint':
+      return { address: m.t.target, topics: [T_TRANSFER, pad(zeroAddress), pad(account), null] };
+    case 'giwa.weth.wrap':
+      return { address: m.t.target, topics: [T_DEPOSIT, pad(account)], positive: true };
+    case 'jebi.eas.stamp':
+    case 'legacy.stamp':
+      if (!stampSchemaUid) return null;
+      return { address: ADDRESSES.eas.toLowerCase(), topics: [T_ATTESTED, pad(account), pad(account), stampSchemaUid.toLowerCase()] };
+    case 'jebi.names.claim':
+    case 'legacy.name':
+      return { address: JEBI_NAMES_ADDRESS.toLowerCase(), topics: [T_NAME, pad(account)] };
+    default:
+      return null;
+  }
+}
+
+function findLog(logs: Log[], used: Set<number>, want: NonNullable<ReturnType<typeof expectedLog>>): number {
+  return logs.findIndex((l, i) => {
+    if (used.has(i) || l.address.toLowerCase() !== want.address) return false;
+    const t = (l.topics ?? []).map((x) => x.toLowerCase());
+    if (t.length !== want.topics.length) return false;
+    if (!want.topics.every((w, k) => w === null || t[k] === w)) return false;
+    if (want.positive) {
+      try { return BigInt(slice((l.data ?? '0x') as Hex, 0, 32)) > 0n; } catch { return false; }
+    }
+    return true;
+  });
+}
+
+/** viem decodes named tuples as objects; make everything positional and lowercase for comparison. */
+function norm(p: AbiParameter, v: unknown): unknown {
+  const m = /^(.*)\[(\d*)\]$/.exec(p.type);
+  if (m) return (v as unknown[]).map((x) => norm({ ...p, type: m[1] } as AbiParameter, x));
+  if (p.type === 'tuple') {
+    const comps = (p as { components: readonly AbiParameter[] }).components;
+    return comps.map((c, i) => norm(c, Array.isArray(v) ? v[i] : (v as Record<string, unknown>)[c.name ?? String(i)]));
+  }
+  if (typeof v === 'string') return v.toLowerCase();
+  if (typeof v === 'bigint') return v.toString();
+  return v;
+}
+
+function compareArg(spec: ArgSpec, p: AbiParameter, got: unknown, exp: unknown, valueParams: Set<string>): string | null {
+  const name = spec.name ?? p.name ?? 'argument';
+  switch (spec.source) {
+    case 'deadline':
+      return null;
+    case 'user': {
+      if (valueParams.has(spec.param)) {
+        try { if (BigInt(String(got)) <= 0n) return `${name} must be positive`; } catch { return `${name} is not a number`; }
+      }
+      return null;
+    }
+    case 'tuple': {
+      const comps = (p as { components: readonly AbiParameter[] }).components;
+      for (const [i, c] of spec.components.entries()) {
+        const r = compareArg(c, comps[i], (got as unknown[])[i], (exp as unknown[])[i], valueParams);
+        if (r) return r;
+      }
+      return null;
+    }
+    case 'array': {
+      const inner = { ...p, type: p.type.replace(/\[\d*\]$/, '') } as AbiParameter;
+      const g = got as unknown[]; const e = exp as unknown[];
+      if (g.length !== e.length || g.length !== spec.items.length) return `${name} does not match`;
+      for (const [i, it] of spec.items.entries()) {
+        const r = compareArg(it, inner, g[i], e[i], valueParams);
+        if (r) return r;
+      }
+      return null;
+    }
+    default:
+      return JSON.stringify(got) === JSON.stringify(exp) ? null : `${name} does not match the card`;
+  }
+}
+
+/** Placeholder user values that pass validation, so the fixed parts can be built and compared. */
+function placeholderUserParams(block: BlockDef, account: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of blockUserParams(block)) {
+    if (f.options?.length) out[f.name] = f.options[0].value;
+    else if (f.default !== undefined) out[f.name] = f.default;
+    else if (f.kind === 'amount' || f.kind === 'integer') out[f.name] = '1';
+    else if (f.kind === 'address') out[f.name] = account;
+    else if (f.kind === 'bool') out[f.name] = 'false';
+    else if (f.kind === 'hex') out[f.name] = '0x';
+    else out[f.name] = 'a'.repeat(Math.max(3, f.minLength ?? 3));
+  }
+  return out;
+}
+
+/**
+ * Whether the transaction `tx` (sent by `account`) is what this stage builds for `account`.
+ * null = it matches; otherwise the reason.
+ */
+function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: string, creator: string, logs: Log[], stampSchemaUid?: string): string | null {
+  const input = (tx.input ?? '0x').toLowerCase() as Hex;
+  const value = tx.value ?? 0n;
+  if (m.legacy) {
+    const p = m.legacy.params as Record<string, string>;
+    switch (m.legacy.kind) {
+      case 'transfer':
+        if (p.token) return 'legacy token-transfer cards are retired (web audit C-4)';
+        return input === '0x' && value > 0n ? null : 'a transfer step must send ETH to the recipient';
+      case 'mint':
+        try { return input === buildMintTx({ nftContract: p.nftContract, account }).data.toLowerCase() && value === 0n ? null : 'the call is not this card’s mint'; } catch { return 'the card cannot be verified'; }
+      case 'stamp':
+      case 'name': {
+        const want = expectedLog(m, account, stampSchemaUid);
+        return want && findLog(logs, new Set(), want) >= 0 ? null : `no ${m.legacy.kind} event for this account`;
+      }
+      default:
+        return 'unknown stage';
+    }
+  }
+  const b = m.block;
+  if (!b) return 'unknown block';
+  // Value rule first.
+  if (b.value?.source === 'fixed') { if (value !== BigInt(b.value.wei)) return 'the ETH sent does not match the card'; }
+  else if (b.value) { if (value <= 0n) return 'this step must send ETH'; }
+  else if (value !== 0n) return 'this step sends no ETH';
+  if (b.abi === '') return input === '0x' ? null : 'a plain send carries no calldata';
+  if (input.length < 10 || slice(input, 0, 4) !== blockSelector(b)) return 'the function called is not this step’s';
+  if (b.builtin) {
+    const want = expectedLog(m, account, stampSchemaUid);
+    return want && findLog(logs, new Set(), want) >= 0 ? null : `no ${b.builtin} event for this account`;
+  }
+  const fn = parseAbi([b.abi])[0] as AbiFunction;
+  let expected: Hex;
+  try {
+    expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n }).data;
+  } catch {
+    return 'this step cannot be verified';
+  }
+  let got: readonly unknown[], exp: readonly unknown[];
+  try {
+    got = decodeFunctionData({ abi: [fn], data: input }).args ?? [];
+    exp = decodeFunctionData({ abi: [fn], data: expected }).args ?? [];
+  } catch {
+    return 'the calldata does not decode as this step';
+  }
+  const valueParams = new Set<string>([
+    ...(b.approvals ?? []).map((a) => a.amountParam).filter((x): x is string => !!x),
+    ...(b.tokenRoute?.amountParam ? [b.tokenRoute.amountParam] : []),
+  ]);
+  for (const [i, spec] of b.args.entries()) {
+    const r = compareArg(spec, fn.inputs[i], norm(fn.inputs[i], got[i]), norm(fn.inputs[i], exp[i]), valueParams);
+    if (r) return r;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Receipts
+// ---------------------------------------------------------------------------
+
+async function fetchReceipt(client: ReceiptClient, hash: `0x${string}`) {
+  try {
+    return await client.getTransactionReceipt({ hash });
+  } catch (e) {
+    if (isNotFound(e)) throw new PointsError('transaction receipt not available yet — retry shortly', 409);
+    throw new PointsError('rpc error reading the receipt', 502);
+  }
+}
+
+/** The transaction must be mined after the card existed (no claiming old transactions). */
+async function assertAfterCreation(client: ReceiptClient, receipt: { blockNumber?: bigint }, createdAt: Date | undefined) {
+  if (!createdAt) return;
+  if (receipt.blockNumber === undefined || !client.getBlock) throw new PointsError('cannot tell when the transaction was mined', 502);
+  let ts: bigint;
+  try { ts = (await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })).timestamp; } catch { throw new PointsError('rpc error reading the block', 502); }
+  if (Number(ts) * 1000 < createdAt.getTime()) throw new PointsError('this transaction was mined before the card was created');
+}
+
+export interface VerifyArgs {
+  blink: BlinkRow & { createdAt?: Date };
+  txHash: string;
+  stage?: number;
+  clientFor: (chainId: number) => ReceiptClient | undefined;
+  router?: RouterConfig;
+  /** @deprecated Same contract as `router` (one JebiRouter); when given, token stages match it. */
+  routerV2?: RouterConfig;
+  registry?: BlockRegistry;
+  /** Card creation time: transactions mined earlier are refused (pass blink.createdAt). */
+  createdAt?: Date;
+  /** STAMP_SCHEMA_UID: the schema a stamp stage's Attested event must carry. */
+  stampSchemaUid?: string;
+  /**
+   * JEBI_RELAYER_KEY: a tx sent by the relayer is a sponsored call. It is credited to the account
+   * that signed it (recorded server-side against this card and stage), never to the relayer.
+   */
+  sponsor?: { relayer: string; lookup: (txHash: string) => Promise<{ account: string; shortId: string; stage: number } | null> };
+}
+
+/**
+ * Verifies that `txHash` executed (one stage of) this card and returns the credits to write.
+ * Throws PointsError: 400 bad input / mismatch / revert, 409 receipt not yet available, 502 RPC failure.
+ */
+export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecution> {
+  const { blink } = args;
+  if (typeof args.txHash !== 'string' || !TX_RE.test(args.txHash)) throw new PointsError('invalid txHash');
+  const hash = args.txHash.toLowerCase() as `0x${string}`;
+  let models = stageModels(blink, args);
+  if (args.stage !== undefined) {
+    if (!Number.isInteger(args.stage) || args.stage < 0 || args.stage >= models.length) throw new PointsError('invalid stage');
+    models = [models[args.stage]];
+  }
+
+  const chainIds = [...new Set(models.map((m) => m.t.chainId))];
+  if (!chainIds.some((id) => args.clientFor(id))) throw new PointsError(`unsupported chain ${chainIds.join(', ')}`);
+  let receipt: Awaited<ReturnType<ReceiptClient['getTransactionReceipt']>> | undefined;
+  let client: ReceiptClient | undefined;
+  let chainId = chainIds[0];
+  let pending = false;
+  for (const id of chainIds) {
+    const c = args.clientFor(id);
+    if (!c) continue;
+    try {
+      receipt = await fetchReceipt(c, hash);
+      client = c;
+      chainId = id;
+      break;
+    } catch (e) {
+      if ((e as PointsError).status === 409) { pending = true; continue; }
+      throw e;
+    }
+  }
+  if (!receipt || !client) throw new PointsError(pending ? 'transaction receipt not available yet — retry shortly' : 'transaction not found', 409);
+  if (receipt.status !== 'success') throw new PointsError('transaction reverted');
+  await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+
+  const to = (receipt.to ?? '').toLowerCase();
+  const from = receipt.from.toLowerCase();
+  const logs = (receipt.logs ?? []) as Log[];
+  const onChain = models.filter((m) => m.t.chainId === chainId);
+  const cardId = cardIdOf(blink.shortId).toLowerCase();
+  const routerAddr = (args.routerV2 ?? args.router)?.address.toLowerCase();
+
+  // Routed: the router's card-bound event decides, never the calldata.
+  if (routerAddr && to === routerAddr) {
+    const reasons: string[] = [];
+    for (const m of onChain.filter((x) => x.t.routed)) {
+      const r = matchRouterEvent(m, logs, new Set(), cardId, (m.t.router ?? routerAddr), from);
+      if (typeof r === 'number') {
+        return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), credits: executionCredits(from, blink.creator) };
+      }
+      reasons.push(r);
+    }
+    throw new PointsError(reasons[0] ?? 'transaction does not match this card');
+  }
+
+  // Direct (possibly relayed for a sponsored step).
+  let executor = from;
+  let only: number | undefined;
+  if (args.sponsor && from === args.sponsor.relayer.toLowerCase()) {
+    const rec = await args.sponsor.lookup(hash);
+    if (!rec || rec.shortId !== blink.shortId) throw new PointsError('sponsored transaction is not recorded for this card');
+    executor = rec.account.toLowerCase();
+    only = rec.stage;
+  }
+  // A direct call to the stage target counts even for a routable stage (the relayer always sends direct).
+  const candidates = onChain.filter((m) => m.t.target === to && (only === undefined || m.t.index === only));
+  if (only !== undefined && !candidates.length) throw new PointsError('sponsored transaction belongs to another stage');
+  if (!candidates.length) throw new PointsError('transaction does not match this card');
+  let tx: Awaited<ReturnType<ReceiptClient['getTransaction']>>;
+  try { tx = await client.getTransaction({ hash }); } catch { throw new PointsError('rpc error reading the transaction', 502); }
+  if (tx.from && tx.from.toLowerCase() !== from) throw new PointsError('transaction sender mismatch');
+  let reason = 'transaction does not match this card';
+  for (const m of candidates) {
+    const r = matchDirect(m, { input: tx.input, value: tx.value ?? 0n }, executor, blink.creator.toLowerCase(), logs, args.stampSchemaUid);
+    if (r === null) {
+      return { txHash: hash, executor, stage: m.t.index, chainId, routed: false, free: !stageMovesValue(m), credits: executionCredits(executor, blink.creator) };
+    }
+    reason = r;
+  }
+  throw new PointsError(reason);
+}
+
+// ---------------------------------------------------------------------------
+// One-confirmation batches (EIP-5792 over an EIP-7702 smart account)
+// ---------------------------------------------------------------------------
+
+/** Per-stage outcome of a batch claim. */
+export interface BatchStageResult {
+  stage: number;
+  credited: boolean;
+  /** Why the stage was not credited, in plain words. */
+  reason?: string;
+}
+
+export interface VerifiedBatch {
+  txHash: string;
+  executor: string;
+  chainId: number;
+  /** One entry per claimed stage, in the order claimed. */
+  stages: BatchStageResult[];
+  /** Every credited stage moved no value. */
+  free: boolean;
+  /** Summed credits for the evidenced stages (one row per account and reason). */
+  credits: Credit[];
+}
+
+/** Thrown when the transaction is an ordinary call, so the caller can use the single-stage path. */
+export class NotABatchError extends PointsError {}
+
+/**
+ * Verifies a batched run: one transaction the user sent to their own (EIP-7702) account that
+ * executed several stages of this card. Each claimed stage needs its own evidence log (each log
+ * evidences one stage): the router's card-bound event for a routed stage, or the exact event the
+ * block must emit for the executor for a direct one (see the module comment). Stages that cannot
+ * be evidenced that strictly are not credited, and the result says so.
+ */
+export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'sponsor'> & { stages: number[] }): Promise<VerifiedBatch> {
+  const { blink } = args;
+  if (typeof args.txHash !== 'string' || !TX_RE.test(args.txHash)) throw new PointsError('invalid txHash');
+  const hash = args.txHash.toLowerCase() as `0x${string}`;
+  const all = stageModels(blink, args);
+  const wanted = args.stages;
+  if (!Array.isArray(wanted) || wanted.length === 0 || wanted.length > all.length
+    || wanted.some((n) => !Number.isInteger(n) || n < 0 || n >= all.length)
+    || new Set(wanted).size !== wanted.length) throw new PointsError('invalid stages');
+  const models = wanted.map((n) => all[n]);
+  const chainId = models[0].t.chainId;
+  if (models.some((m) => m.t.chainId !== chainId)) throw new PointsError('a batch covers stages on one chain');
+
+  const client = args.clientFor(chainId);
+  if (!client) throw new PointsError(`unsupported chain ${chainId}`);
+  const receipt = await fetchReceipt(client, hash);
+  if (receipt.status !== 'success') throw new PointsError('transaction reverted');
+  const executor = receipt.from.toLowerCase();
+  if ((receipt.to ?? '').toLowerCase() !== executor) throw new NotABatchError('transaction is not a batch sent to the sender’s own account');
+  await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+
+  const logs = (receipt.logs ?? []) as Log[];
+  const used = new Set<number>();
+  const cardId = cardIdOf(blink.shortId).toLowerCase();
+  const routerAddr = (args.routerV2 ?? args.router)?.address.toLowerCase();
+
+  const stages: BatchStageResult[] = models.map((m) => {
+    if (!m.t.target) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
+    if (m.t.routed) {
+      const r = m.t.router ?? routerAddr;
+      if (!r) return { stage: m.t.index, credited: false, reason: 'no router is configured' };
+      const hit = matchRouterEvent(m, logs, used, cardId, r, executor);
+      if (typeof hit === 'number') { used.add(hit); return { stage: m.t.index, credited: true }; }
+      return { stage: m.t.index, credited: false, reason: hit };
+    }
+    if (m.legacy?.kind === 'transfer' || m.block?.abi === '') {
+      return { stage: m.t.index, credited: false, reason: 'a plain ETH send cannot be evidenced in a batch' };
+    }
+    const want = expectedLog(m, executor, args.stampSchemaUid);
+    if (!want) return { stage: m.t.index, credited: false, reason: 'this step cannot be evidenced strictly in a batch; run it on its own to earn points' };
+    const i = findLog(logs, used, want);
+    if (i < 0) return { stage: m.t.index, credited: false, reason: 'the event this step must emit for your account is not in the transaction' };
+    used.add(i);
+    return { stage: m.t.index, credited: true };
+  });
+
+  const credited = stages.filter((s) => s.credited);
+  if (credited.length === 0) throw new PointsError('no claimed stage is evidenced by the transaction');
+  const free = credited.every((s) => !stageMovesValue(all[s.stage]));
+  const credits = executionCredits(executor, blink.creator).map((c) => ({ ...c, points: c.points * credited.length }));
+  return { txHash: hash, executor, chainId, stages, free, credits };
+}

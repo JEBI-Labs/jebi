@@ -1,0 +1,9 @@
+{
+  "name": "jebi",
+  "private": true,
+  "scripts": {
+    "test": "pnpm -r test",
+    "build": "pnpm -r build"
+  },
+  "packageManager": "pnpm@10.33.0"
+}

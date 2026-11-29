@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>JEBI — cards</title>
+<link rel="icon" href="../logo/favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../ui.css">
+<style>
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+#app{user-select:none;-webkit-user-select:none;position:relative;height:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;overflow:hidden;touch-action:none}
+header{display:flex;align-items:center;padding:12px 20px 4px}
+header .btn.sm{height:44px}
+header img{height:24px}
+header .btn{margin-left:auto}
+.tabs{display:flex;gap:4px;padding:0 8px 8px;font-size:15px;color:var(--jebi-text-3)}
+.tabs span{display:flex;align-items:center;height:44px;padding:0 12px}
+.tabs .on{color:var(--jebi-text)}
+#stack{position:relative;flex:1;margin:0 28px}
+.jc{position:absolute;left:0;right:0;top:0;bottom:28px;width:auto;transform-origin:50% 70%;will-change:transform;
+  transition:transform calc(.45s * var(--slow,1)) var(--ease),opacity calc(.3s * var(--slow,1)) var(--ease),filter calc(.45s * var(--slow,1)) var(--ease)}
+.jc .pic{aspect-ratio:auto;flex:1;min-height:160px}
+.jc .body{flex:none}
+.jc.peek{transform:translate(8px,6px) rotate(5deg);filter:brightness(.55);pointer-events:none}
+.jc.peek2{transform:translate(-8px,10px) rotate(-6deg);filter:brightness(.34);pointer-events:none}
+.jc.drag{transition:none}
+.jc.morph{transform:scale(.16) !important;opacity:0}
+.jc.gone{display:none}
+footer{display:flex;justify-content:center;gap:8px;padding:12px 20px calc(16px + env(safe-area-inset-bottom))}
+footer i{width:6px;height:6px;border-radius:3px;background:var(--line);transition:width .3s var(--ease),background-color .3s var(--ease)}
+footer i.on{width:20px;background:var(--jebi-text)}
+.bird{position:absolute;left:0;top:0;pointer-events:none;z-index:5}
+.bird svg{display:block;transform:scaleX(-1)}
+.seed{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--jebi-seed);pointer-events:none;z-index:6}
+/* short phones: drop the sentence before the picture gets squeezed */
+@media (max-height:700px){.jc p{display:none}.jc .meta{margin:8px 0 12px}}
+@media (max-height:600px){.jc .meta{display:none}.jc .body{padding-top:12px}.jc .head{margin-bottom:12px}.jc h3{font-size:20px}}
+@media (prefers-reduced-motion:reduce){.jc{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><img src="../logo/jebi-lockup-dark.svg" alt="JEBI"><button class="btn quiet sm">Connect</button></header>
+  <nav class="tabs"><span class="on">For you</span><span>Chain calls</span><span>Mint</span><span>Tips</span></nav>
+  <div id="stack"></div>
+  <footer id="dots"></footer>
+</div>
+<script src="../cards.js"></script>
+<script src="mobile.js"></script>
+</body>
+</html>

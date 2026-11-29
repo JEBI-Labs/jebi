@@ -1,0 +1,290 @@
+# Operations: running JEBI with the registry, sponsored gas and the paymaster
+
+Everything an operator needs to run the JEBI web service on Render (or anywhere), including the
+optional pieces added in November 2026: the on-chain block registry, sponsored calls through a
+JEBI relayer, the ERC-4337 paymaster with its ERC-7677 endpoint, and the bundlers. Each optional
+piece is **off when its variable is unset**.
+
+## Contracts (GIWA Sepolia, chain 91342)
+
+Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deployments/giwa-sepolia.json)
+(details and proofs in [contracts.md](contracts.md)).
+
+| Contract | Address | Owner / control | Notes |
+| --- | --- | --- | --- |
+| JebiRouter | `0x7E05B723abf92141474b7cF6d54c4447828c6f65` | owner + treasury: **admin** | The one commission router (ETH `route`/`pay`, tokens `routeToken`); fee vault `0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58` |
+| JebiRegistry | `0x4668a1dd990041Bc187ac50cb788B0882c3B7f12` | owner: **admin** | Curated blocks; verifies / rejects / removes proposals |
+| JebiNames | `0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc` | owner: **admin** (attester ids only) | Dojang-gated on chain |
+| JebiNFT | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | none (ownerless sample) | The sponsorable mint |
+| JebiPaymaster (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | owner: **admin**; `verifyingSigner` `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Deposit lives in EntryPoint v0.8 |
+| EntryPoint v0.8 (canonical) | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | — | |
+| Simple7702Account v0.8 (canonical) | `0xe6Cae83BdE06E4c305530e199D7217f42808555B` | — | What EOAs delegate to |
+
+Keys (none of them is in the repository; they are in the operator hand-off file
+`secrets/jebi-ops-v2.env`, mode 600, outside the repo):
+
+| Key | Address | Where it is used |
+| --- | --- | --- |
+| `JEBI_ADMIN_KEY` | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Owner of router, registry, names, paymaster; treasury. Used only by `configure` and owner operations — never on the web service. |
+| `JEBI_PAYMASTER_SIGNER_KEY` | `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Web service secret (signs paymaster data). |
+| `JEBI_RELAYER_KEY` | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | Web service secret (sponsored calls, private bundler). |
+
+The demo wallet `0x0a1301df431cC9B855620149B865a3aC62d35A75` (public key, [wallets.md](wallets.md))
+only paid deployment gas; it owns nothing current. It still owns the **retired** contracts
+(legacy table in [contracts.md](contracts.md#legacy)), which the app no longer reads. The previous
+relayer `0x445e725Faa4473605b717f537ed5f948fCEeDDE7` holds about 0.003 ETH that only the founder can
+sweep (its key is not in this hand-off).
+
+## Environment variables (web service)
+
+"Secret" = never commit, set in Render as `sync: false`. "Unset" = what happens without it.
+
+| Variable | Secret | Default | What it does | Unset |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | yes | — | PostgreSQL connection string | app does not start |
+| `NEXT_PUBLIC_BASE_URL` | no | `http://localhost:3000` | Public origin in card links (build time) | links point at localhost |
+| `GIWA_RPC`, `NEXT_PUBLIC_GIWA_RPC` | no | public RPC | Server / browser RPC for GIWA Sepolia | viem default |
+| `GIWA_RPC_FALLBACK` | no | — | Second server RPC, used when `GIWA_RPC` fails or times out | single RPC |
+| `JEBI_RPC_TIMEOUT_MS` | no | `8000` | Timeout of every server RPC call (one retry) | 8 s |
+| `SEPOLIA_RPC`, `NEXT_PUBLIC_SEPOLIA_RPC` | no | public | Ethereum Sepolia (bridge stage) | viem default |
+| `STAMP_SCHEMA_UID`, `NEXT_PUBLIC_JEBI_NFT`, `NEXT_PUBLIC_JEBI_NAMES` | no | | Existing card features | see [web.md](web.md) |
+| `DEMO_ATTESTATIONS_JSON` | no | `{}` | Extra "demo" source for the creator's Dojang trust badge and sponsorship eligibility. **No longer used for names** (JebiNames checks Dojang on chain). Keep `{}` | real Dojang only |
+| `JEBI_ROUTER` | no | — | **The** commission router: ETH `route`/`pay` and token `routeToken` | calls built directly |
+| `JEBI_FEE_BPS` | no | `100` | Commission bps quoted and sent as `maxFeeBps` (must match on-chain `feeBps`, or routed transactions revert `FeeAboveMax`) | 1% |
+| `JEBI_ROUTER_V2` | — | — | **Removed.** Ignored with a logged warning if still set | — |
+| `NEXT_PUBLIC_GITHUB_URL` | no | — | Repository link in the site footer (build time) | no GitHub link shown |
+| `NEXT_PUBLIC_FLASHBLOCKS_RPC` | no | — | ~200 ms "confirmed" ticks (build time) | canonical receipts only |
+| `JEBI_REGISTRY` | no | — | On-chain registry: `onchain` facts, on-chain verification gate (fails closed to `unverifiable` when unreadable), "List your contract" form | seed file only |
+| `JEBI_RELAYER_KEY` | **yes** | — | Relayer private key: turns on `/api/sponsor*` and the "Gas free · sponsored" path; sender of the private bundler | sponsorship off (cards unchanged) |
+| `JEBI_SPONSOR_DAILY_PER_WALLET` | no | `3` | Relayer-sponsored calls per wallet per rolling 24 h (failed attempts count) | 3 |
+| `JEBI_SPONSOR_DAILY_GLOBAL` | no | `200` | Relayer-sponsored calls overall per rolling 24 h | 200 |
+| `JEBI_SPONSOR_COOLDOWN_SECONDS` | no | `30` | Seconds between two sponsored calls of one wallet | 30 s |
+| `JEBI_SPONSOR_GAS_LIMIT` | no | `150000` | Fixed gas limit of every relayed call; a call estimating more is refused | 150k |
+| `JEBI_SPONSOR_REQUIRE_DOJANG` | no | `true` | Only DOJANG-verified wallets/accounts are sponsored (relayer and paymaster) | required |
+| `JEBI_RELAYER_MIN_BALANCE_WEI` | no | `500000000000000` (0.0005 ETH) | Below this the relayer refuses: "sponsorship is paused" | 0.0005 ETH |
+| `JEBI_RELAYER_MAX_FEE_WEI` | no | `20000000` (0.02 gwei) | Highest `maxFeePerGas` the relayer pays (replacements ≤ 2×) | 0.02 gwei |
+| `JEBI_RELAYER_TIP_WEI` | no | `1000000` (0.001 gwei) | Priority fee of relayer transactions | 0.001 gwei |
+| `JEBI_RELAYER_MAX_PENDING` | no | `4` | Unmined relayer transactions at which sponsorship pauses | 4 |
+| `JEBI_RELAYER_STUCK_SECONDS` | no | `90` | Unmined for this long → replaced with +25% fees (3×), then "stuck" (pauses sponsorship) | 90 s |
+| `JEBI_PAYMASTER` | no | — | Paymaster address for `/api/paymaster` and `/api/bundler` | both off |
+| `JEBI_PAYMASTER_SIGNER_KEY` | **yes** | — | The paymaster's `verifyingSigner` key | both off |
+| `JEBI_PAYMASTER_DAILY_PER_WALLET` | no | `2` | Signed UserOperations per sender per rolling 24 h | 2 |
+| `JEBI_PAYMASTER_DAILY_GLOBAL` | no | `50` | Signed UserOperations overall per rolling 24 h | 50 |
+| `JEBI_PAYMASTER_TIP_CAP_WEI` | no | `2000000` (0.002 gwei) | Highest `maxPriorityFeePerGas` signed; `maxFeePerGas` ≤ 2 × basefee + this | 0.002 gwei |
+| `JEBI_PAYMASTER_MAX_FEE_WEI` | no | `20000000` (0.02 gwei) | Absolute ceiling on a signed `maxFeePerGas` | 0.02 gwei |
+| `JEBI_PAYMASTER_MAX_OP_COST_WEI` | no | `10000000000000` (0.00001 ETH) | Worst-case charge of one op to the deposit (all gas limits × maxFeePerGas) | 0.00001 ETH |
+| `JEBI_PAYMASTER_TTL_SECONDS` | no | `120` | Lifetime of a paymaster signature (≥ 30) | 2 min |
+| `JEBI_PAYMASTER_MIN_DEPOSIT_WEI` | no | `500000000000000` (0.0005 ETH) | Below this EntryPoint deposit nothing is signed | 0.0005 ETH |
+| `JEBI_BUNDLER` | no | `true` | `false` turns off `/api/bundler` while keeping `/api/paymaster` | on with both keys |
+| `JEBI_POINTS_DAILY_PER_ACCOUNT` | no | `20` | Credited stages per executor per rolling 24 h | 20 |
+| `JEBI_POINTS_DAILY_PER_ACCOUNT_PER_CARD` | no | `2` | Credited stages per executor on one card per 24 h | 2 |
+| `JEBI_POINTS_FREE_DAILY_PER_ACCOUNT` | no | `5` | Credited free steps (no value moved) per executor per 24 h | 5 |
+| `JEBI_POINTS_DAILY_PER_CARD` | no | `20` | Creator credits per card per 24 h | 20 |
+| `JEBI_POINTS_DAILY_PER_CREATOR` | no | `50` | Creator credits per creator per 24 h, all cards | 50 |
+| `JEBI_RATE_LIMIT` | no | `true` | `false` disables the in-memory per-IP / per-wallet limiter (not recommended) | on |
+| `JEBI_RATE_LIMIT_WRITE_PER_MIN` | no | `20` | POST requests per IP per minute, per endpoint | 20 |
+| `JEBI_RATE_LIMIT_READ_PER_MIN` | no | `120` | RPC-backed GETs per IP per minute, per endpoint | 120 |
+| `JEBI_RATE_LIMIT_ACCOUNT_PER_MIN` | no | `10` | Writes per wallet per minute, per endpoint | 10 |
+| `JEBI_MAX_BODY_BYTES` | no | `32768` | Hard request-body limit of JSON endpoints (413 above) | 32 KB |
+| `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` | no | — | ERC-7677 URL the card runner passes in `wallet_sendCalls` when a wallet advertises `paymasterService` for GIWA (build time). Set it only once `/api/paymaster` answers. | never passed |
+| `JEBI_IMAGE_UPLOADS` | no | `true` | Creator picture uploads (`POST /api/images`); presets work either way ([images.md](images.md)) | uploads on |
+| `JEBI_IMAGE_DAILY_PER_WALLET` | no | `10` | Uploads per wallet per UTC day | 10 |
+| `JEBI_IMAGE_DAILY_GLOBAL` | no | `500` | Uploads overall per UTC day | 500 |
+| `JEBI_IMAGE_COOLDOWN_SECONDS` | no | `3` | Seconds between two uploads from one wallet | 3 |
+| `JEBI_ADMIN_TOKEN` | **yes** | — | Bearer token for the picture takedown `DELETE /api/images/{id}` (≥ 16 characters) | takedown off |
+
+Every value is validated once at boot (`apps/web/src/lib/config.ts`). A malformed value turns **its
+feature off** and is logged as an `{"event":"config_problem"}` line (and listed by name in
+`GET /api/health` → `problems`); it never crashes card pages or unrelated routes.
+
+Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;
+paymaster endpoint = `JEBI_PAYMASTER` + `JEBI_PAYMASTER_SIGNER_KEY`; built-in private bundler = all
+three; wallet paymaster capability = `NEXT_PUBLIC_PAYMASTER_SERVICE_URL`. `render.yaml` carries the
+non-secret values and declares the two secrets with `sync: false`, so the sponsorship pieces stay
+off until an operator pastes the secrets in the Render dashboard.
+
+## Running the web service
+
+Render (`render.yaml`, service `jebi`): build = `pnpm install … && prisma generate && prisma migrate
+deploy && pnpm --filter web build`; start = `pnpm --filter web start`. The build applies the
+migrations, all additive: `20261129150000_sponsored_call` (`SponsoredCall`),
+`20261129180000_uploaded_image`, and `20261130100000_security_hardening` (web audit fixes: card
+proof columns on `Blink` with every existing card marked `legacy`; `SponsoredCall.kind`; the
+`PointClaim` table, back-filled from existing execute credits; a partial unique index making the
+creation bonus once per card; the `RelayerTx` table). Locally:
+
+```bash
+pnpm install
+cp apps/web/.env.example apps/web/.env      # fill DATABASE_URL etc.
+pnpm --filter web exec prisma migrate deploy
+pnpm --filter web dev                        # or: build && start
+```
+
+Endpoints added: `GET /api/health`, `GET /api/registry/{slug}`, `GET /api/sponsor/eligibility`, `POST /api/sponsor`,
+`POST /api/paymaster` (JSON-RPC: `pm_getPaymasterStubData`, `pm_getPaymasterData`),
+`POST /api/bundler` (JSON-RPC: `eth_chainId`, `eth_supportedEntryPoints`,
+`eth_estimateUserOperationGas`, `eth_sendUserOperation`, `eth_getUserOperationReceipt`). Each
+answers 404 (`… is not enabled`) when its variables are unset.
+
+## Bundler
+
+Two options; JEBI itself needs neither for relayer sponsorship.
+
+1. **Built in, restricted: `POST /api/bundler`.** On when `JEBI_RELAYER_KEY`, `JEBI_PAYMASTER` and
+   `JEBI_PAYMASTER_SIGNER_KEY` are set (and `JEBI_BUNDLER` is not `false`). It is **not a general
+   bundler**: it accepts only UserOperations this service signed (the `SponsoredCall` row written at
+   signing) whose live JEBI paymaster signature covers exactly the op, re-runs the full policy (sender
+   code, call re-derivation, fees ≥ the current basefee so the relayer is refunded), claims the row
+   with its `userOpHash` atomically (no duplicates, one op in flight per sender), simulates
+   `handleOps` with `eth_call`, and sends it from the relayer through the nonce manager with an
+   explicit gas limit (the op's limits + 60k) and the op's own fees. `eth_estimateUserOperationGas`
+   answers fixed limits for the sponsorable call (no `eth_estimateGas`). Proven on chain through the
+   app before the hardening (see [contracts.md](contracts.md#jebipaymaster)).
+2. **General: Pimlico Alto as its own Render service** — `render.bundler.yaml` (build Alto's
+   Dockerfile from its repository; configure with `ALTO_*` variables: RPC, EntryPoint v0.8,
+   `op-stack`, safe mode, executor and utility keys as secrets). What was and was not verified
+   against Alto's sources is written at the top of that file; test it before pointing wallets at
+   it. Wallets/SDKs then use its URL as their bundler and `/api/paymaster` as their paymaster.
+
+## Funding and monitoring
+
+`GET /api/health` (no secrets, no amounts, cached 15 s, 30/min per IP) is the monitoring endpoint:
+
+```json
+{ "ok": true, "features": { "router": true, "registry": true, "sponsorship": true, "paymaster": false, "bundler": false, "rateLimit": true, "rpcFallback": false },
+  "problems": [], "database": "ok",
+  "relayer": { "balance": "ok|low|paused|unknown|off", "queue": "ok|busy|stuck|unknown|off", "pending": 0, "oldestPendingSeconds": 0 },
+  "paymaster": { "deposit": "ok|low|paused|unknown|off" }, "sponsorship": "on|paused|off" }
+```
+
+Bands: `ok` ≥ 4 × the floor, `low` ≥ the floor, `paused` below it (`JEBI_RELAYER_MIN_BALANCE_WEI`,
+`JEBI_PAYMASTER_MIN_DEPOSIT_WEI`). Point an uptime monitor at it and alert when `ok` is false or a
+band leaves `ok`. Reading it also reconciles up to ten pending relayer transactions.
+
+| What | How to read it | Top up |
+| --- | --- | --- |
+| Relayer gas | The explorer page of `0xe9C7…aF8D`, or `eth_getBalance` on the RPC. Below `JEBI_RELAYER_MIN_BALANCE_WEI` the site says "sponsorship is paused" and cards fall back to paid. | Send ETH to the relayer address. Funded with 0.003 ETH at setup. |
+| Paymaster deposit | `EntryPoint.balanceOf(0x3bbd…144a)` or `VerifyingPaymaster.getDeposit()`. When empty, `handleOps` fails with `AA31 paymaster deposit too low`. | `VerifyingPaymaster.deposit()` with value (anyone), or `PAYMASTER_DEPOSIT=0.01 … pnpm --filter @jebi/contracts deploy:all` (tops up to that amount). The admin can `withdrawTo`. |
+| Usage | `SponsoredCall` (`kind` relay / userop; `status` pending → submitted → mined / reverted, or failed; userop rows signed → sending → submitted), `RelayerTx` (one row per relayer nonce: sent / mined / reverted / failed / stuck), `PointClaim` (one row per credited transaction). | — |
+
+Costs on GIWA Sepolia today: a sponsored JebiNFT mint ≈ 0.0000002 ETH of relayer gas; a sponsored
+UserOperation ≈ 0.0000002 ETH from the paymaster deposit plus the bundler's own gas.
+
+## Sponsorship policy
+
+Relayer calls (`apps/web/src/lib/sponsor.ts`) and paymaster signatures (`apps/web/src/lib/userop.ts`,
+`erc7677.ts`) share the block set and the DOJANG rule; their caps are separate (`SponsoredCall.kind`).
+
+- **What**: only `sponsorable` blocks (today the JebiNFT mint), re-derived server-side from the card.
+- **Who**: DOJANG-verified wallets (`JEBI_SPONSOR_REQUIRE_DOJANG`); for the relayer, an EOA or an EOA
+  delegated to Simple7702Account (any other code is refused); for the paymaster, an EOA delegated to
+  Simple7702Account only.
+- **How much**: per-wallet and global rolling-24 h caps and a per-wallet cool-down, **reserved
+  atomically before any send or signature** (`lib/reservation.ts`: count → decide → insert under a
+  PostgreSQL advisory lock); failed attempts count. Relayer balance floor; relayer queue health.
+- **Relayer transactions**: fixed gas limit (`JEBI_SPONSOR_GAS_LIMIT`), fees 2 × basefee + tip capped
+  by `JEBI_RELAYER_MAX_FEE_WEI`, explicit nonce from the single-writer manager (`lib/relayer-tx.ts`,
+  table `RelayerTx`), receipts reconciled, a stuck transaction replaced (+25%, up to 3×) then marked
+  `stuck`, which pauses sponsorship. EIP-712 signatures at most 1 hour, nonce single use, domain bound
+  to this deployment (version 2, `verifyingContract` = JebiRouter, `salt` from the site origin).
+- **Change**: edit the environment variables and redeploy (no code change).
+
+### Paymaster and bundler policy
+
+A UserOperation is signed only if it provably does one sponsorable JEBI call:
+
+| Check | Rule |
+| --- | --- |
+| EntryPoint / chain | v0.8 `0x4337…f108`, chain 91342; no `factory`/`initCode`, no in-op 7702 authorization |
+| Sender | on-chain code (canonical RPC, read now, fail closed) exactly `0xef0100 ‖ 0xe6Ca…555B` |
+| Call | `callData` exactly `execute(target, value, data)` (no batch, no trailing bytes); equal to the call the card in the ERC-7677 `context` `{ card, stage }` derives for the sender |
+| Gas limits | `callGasLimit` ≤ 200k, `verificationGasLimit` ≤ 150k, `preVerificationGas` 45k–100k, `paymasterVerificationGasLimit` ≤ 100k, `paymasterPostOpGasLimit` = 0 |
+| Fees | `maxPriorityFeePerGas` ≤ tip cap; 1.25 × basefee < `maxFeePerGas` ≤ min(2 × basefee + tip cap, ceiling) |
+| Cost | (all gas limits) × `maxFeePerGas` ≤ `JEBI_PAYMASTER_MAX_OP_COST_WEI`; deposit ≥ `JEBI_PAYMASTER_MIN_DEPOSIT_WEI` |
+| Who / how many | DOJANG; per-sender and global daily caps reserved atomically before signing |
+| Validity | `validUntil` = now + `JEBI_PAYMASTER_TTL_SECONDS` (120 s) |
+
+At today's prices (basefee ≈ 323 wei, tip ≈ 0.001 gwei) one signed op can cost the deposit at most
+550k × 2.0e6 wei ≈ 0.0000011 ETH; at the ceilings, 0.00001 ETH (0.5% of a 0.002 ETH deposit).
+Batches (`executeBatch`) and router calls are not sponsored by the paymaster.
+
+## Which features are safe to enable, and with what limits
+
+| Feature | Safe to enable? | Settings |
+| --- | --- | --- |
+| Card creation | yes | defaults; set `JEBI_ADMIN_TOKEN` for picture takedowns |
+| MOI points | yes, as a capped counter (still not a currency) | `JEBI_POINTS_*` defaults |
+| Relayer sponsorship (`JEBI_RELAYER_KEY`) | yes | per wallet 1–3, global ≤ 100, `JEBI_RELAYER_MIN_BALANCE_WEI` = what you are prepared to lose subtracted from the funded balance, DOJANG on, `DEMO_ATTESTATIONS_JSON={}` |
+| Paymaster (`JEBI_PAYMASTER_SIGNER_KEY`) | yes, on the test service, with a small deposit | per wallet 2, global ≤ 50, defaults for fees/cost/TTL, deposit ≤ 0.002 ETH; keep `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` unset until a wallet sends `context` |
+| Private bundler | yes, together with the paymaster | relayer funded ≥ 4 × its floor; `JEBI_BUNDLER=false` to keep only the ERC-7677 endpoint |
+
+**Recommended production posture for the paymaster:** re-enabling `JEBI_PAYMASTER_SIGNER_KEY` on the
+public test service is acceptable after these fixes: the worst case is bounded and small (≤ 50 ops/day
+× ≤ 0.00001 ETH = 0.0005 ETH/day at the ceilings, ≈ 0.00006 ETH/day at today's prices), every signed
+op performs the sponsored mint from a Simple7702 account, and the caps cannot be raced. Keep the
+deposit small (the admin can `withdrawTo` at any time), keep DOJANG required and the demo addresses
+out of `DEMO_ATTESTATIONS_JSON`. No known wallet sends the ERC-7677 `context` yet, so the endpoint
+mainly serves JEBI's own scripts until then. For mainnet, still: an external audit, the admin on a
+multisig, and an alert on the deposit band.
+
+## What to watch, and how to respond to abuse
+
+Every decision is a JSON log line: `sponsor_decision`, `paymaster_decision`, `bundler_decision`
+(`decision` = sent / signed / refused / failed, with `reason`, account, card), `relayer_sent`,
+`relayer_settled`, `relayer_replaced`, `relayer_stuck` (error), `points_claim` (with `capped`),
+`card_created`, `card_refused`, `config_problem` (error), `error` (unexpected exceptions; clients get
+only "internal error"). No key, signature or request body is ever logged.
+
+| Symptom | Response |
+| --- | --- |
+| `/api/health` relayer `paused` / deposit `paused` | Top up, or leave it paused: the site falls back to paid steps. |
+| `relayer.queue` = `stuck` | A relayer transaction could not be mined after 3 replacements. Check it on the explorer; once it is mined or its nonce is used, the next reconcile clears it. If it is truly dropped, set its `RelayerTx.status` to `failed` (SQL) to resume. |
+| Many `refused` with `account`/`global` for few accounts | Expected cap hits; lower `JEBI_SPONSOR_DAILY_GLOBAL` / `JEBI_PAYMASTER_DAILY_GLOBAL` if the budget burns faster than planned. |
+| A wallet or IP hammering endpoints | 429s are automatic; add a Cloudflare rule for that IP; for a wallet, lower the per-wallet caps or remove its DOJANG demo attestation. |
+| Paymaster deposit falling faster than `signed` lines × cost | Unset `JEBI_PAYMASTER_SIGNER_KEY` (both endpoints go off), `withdrawTo` the deposit with the admin key, investigate. |
+| Points farming suspicion | `PointClaim` shows executor, card and `free` per transaction; delete the offending `PointEvent` rows; tighten `JEBI_POINTS_*`. |
+
+## Key rotation
+
+- **Relayer** (`JEBI_RELAYER_KEY`): generate a new key, fund it, replace the secret, redeploy, then
+  sweep the old relayer's ETH. Nothing on chain references the relayer.
+- **Paymaster signer** (`JEBI_PAYMASTER_SIGNER_KEY`): `verifyingSigner` is immutable, so rotation =
+  a new paymaster: remove `VerifyingPaymaster` from the manifest's `contracts`, run `deploy:all` with
+  the new `PAYMASTER_SIGNER` (it is deployed from `JEBI_ADMIN_KEY`, so the admin owns it), set
+  `JEBI_PAYMASTER` and the secret, redeploy the web service, and `withdrawTo` the old deposit with the
+  admin key. Rotate immediately if the signer key may have leaked.
+- **Admin** (`JEBI_ADMIN_KEY`): every owned contract is Ownable2Step. From the old admin call
+  `transferOwnership(newAdmin)` on JebiRouter, JebiRegistry, JebiNames and the VerifyingPaymaster, then
+  from the new admin `acceptOwnership()` on each; check `owner()`. Move the treasury with
+  `JebiRouter.setTreasury(new)` and withdraw the old treasury's balances (`withdraw`, `withdrawToken`).
+  Update `roles` in the manifest. `renounceOwnership` is disabled everywhere.
+
+The 2026-11-29 keys were generated for this setup and written only to the operator hand-off file
+`secrets/jebi-ops-v2.env` (mode 600, outside the repository); no key is in any committed file, log or
+document. The previous session's `jebi-ops.env` (old relayer and signer) is superseded.
+
+## Pre-launch checklist
+
+- [x] Ownership of router, registry, names and paymaster on a fresh key (the admin) from deployment;
+      treasury = admin. Old routers retired, old paymaster deposit withdrawn.
+- [x] Relayer key and paymaster signer rotated (new paymaster).
+- [ ] Move the admin to a multisig (Safe) and put `setCall(s)` / `setFee` behind a timelock before
+      mainnet; keep the admin key offline (it is never needed on the web service).
+- [x] Server hardening (web audit, 2026-11-30): paymaster policy and atomic caps (PM-01/02/03,
+      P-1…P-5), private bundler (B-1…B-3), relayer gas limit, code check, nonce manager (S-1/S-2/S-4),
+      points bound to cards and router events (M-1…M-4, V2-04), signed card creation and strict
+      validation (C-1/C-2/C-4), rate limits, body limits, generic errors, boot validation, RPC fallback,
+      `/api/health` (O-1/O-2). Regression tests in `apps/web/test/regression/`.
+- [ ] Re-sign the showcase cards with the demo wallet (`scripts/resign-showcase.mjs`) so they show
+      "Dojang verified" again.
+- [ ] Set `JEBI_SPONSOR_DAILY_PER_WALLET`, `JEBI_SPONSOR_DAILY_GLOBAL`, `JEBI_RELAYER_MIN_BALANCE_WEI`
+      for the expected traffic; keep `JEBI_SPONSOR_REQUIRE_DOJANG=true`; keep `DEMO_ATTESTATIONS_JSON={}`.
+- [ ] Fund the relayer and the paymaster deposit; point a monitor at `GET /api/health` and alert on
+      `ok: false` and on any band other than `ok`.
+- [ ] Set the secret `JEBI_ADMIN_TOKEN` so uploaded pictures can be taken down ([images.md](images.md)),
+      and watch the size of the `UploadedImage` table.
+- [ ] Run `pnpm --filter @jebi/contracts check-registry` after every seed change, then `configure`.
+- [ ] Review pending proposals (`/registry` → "Proposed, awaiting review"); `verify`, `reject` or `remove`.
+- [ ] Only then set `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` and rebuild.
+- [ ] External audit of JebiRouter, JebiRegistry and JebiNames (unaudited by a third party); the
+      paymaster is the eth-infinitism sample.

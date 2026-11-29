@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.next/
+.output/
+.env
+.env.local
+*.tsbuildinfo
+apps/web/prisma/dev.db
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/deployments.local.json

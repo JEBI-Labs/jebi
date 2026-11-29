@@ -1,0 +1,37 @@
+# Optional: a general ERC-4337 bundler for GIWA Sepolia (Pimlico Alto), as its own Render service.
+# JEBI does not need it: the web app ships a restricted private bundler at /api/bundler for
+# JEBI-sponsored operations. Run this only to serve smart-account wallets that bring their own
+# UserOperations. See docs/operations.md#bundler.
+#
+# Verified against Alto's repository (main branch, Nov 2026): the Dockerfile at the repo root
+# (ENTRYPOINT `pnpm start` = `node src/esm/cli/alto.js run`), CLI options read from ALTO_*
+# environment variables (yargs .env("ALTO")), `--chain-type op-stack`, `--port` (default 3000),
+# `--v8-executor-private-keys`, `--utility-private-key`, `--eip-7702-support`, `--safe-mode`
+# (needs debug_traceCall, which the public GIWA RPC answers), and the `/health` route. NOT verified: a published image tag (ghcr.io requires a token
+# to check), resource needs, and behaviour of every flag on GIWA — test before relying on it.
+services:
+  - type: web
+    name: jebi-bundler
+    runtime: docker
+    repo: https://github.com/pimlicolabs/alto
+    branch: main            # pin a release tag or commit once you have tested one
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: ALTO_RPC_URL
+        value: https://sepolia-rpc.giwa.io/
+      - key: ALTO_ENTRYPOINTS
+        value: "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108"   # EntryPoint v0.8 (Simple7702Account's)
+      - key: ALTO_CHAIN_TYPE
+        value: op-stack
+      - key: ALTO_PORT
+        value: "10000"      # Render's default web port
+      - key: ALTO_SAFE_MODE
+        value: "true"
+      - key: ALTO_EIP_7702_SUPPORT
+        value: "true"
+      - key: ALTO_V8_EXECUTOR_PRIVATE_KEYS   # funded keys that send handleOps; a secret
+        sync: false
+      - key: ALTO_UTILITY_PRIVATE_KEY        # refills the executors; a secret
+        sync: false

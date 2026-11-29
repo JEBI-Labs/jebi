@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Blink {
+  id          String   @id @default(cuid())
+  shortId     String   @unique
+  template    String   // 'transfer' | 'mint' | 'stamp' | 'name' | 'flow' | 'chain'
+  creator     String   // 0x address
+  title       String
+  description String
+  icon        String   // absolute image URL
+  params      String   // template-specific JSON, see Shared Protocol
+  createdAt   DateTime @default(now())
+  /// Creator proof (web audit C-2): keccak256 of the canonical content the creator signed
+  /// (@jebi/core cardContentHash), the EIP-712 PublishCard signature, and when it was issued.
+  contentHash String?  @unique
+  signature   String?
+  signedAt    DateTime?
+  /// True for cards created before signatures were required: they still read and run, but carry
+  /// no creator trust mark (scripts/resign-showcase.ts re-signs the demo wallet's cards).
+  legacy      Boolean  @default(false)
+
+  @@index([createdAt])
+  @@index([creator])
+}
+
+/// MOI points ledger: one row per credited event. Values live in @jebi/core MOI_POINTS.
+model PointEvent {
+  id        String   @id @default(cuid())
+  account   String   // lowercase 0x address credited
+  reason    String   // 'execute' | 'creator_execute' | 'card_create'
+  points    Int
+  txHash    String?  // lowercase tx hash; null for card_create
+  shortId   String?  // the card the event belongs to
+  stage     Int?
+  chainId   Int?
+  createdAt DateTime @default(now())
+
+  // Also (migration 20261130100000_security_hardening, not expressible here): a partial unique index
+  // "PointEvent_card_create_once" on (shortId) WHERE reason = 'card_create' — one creation bonus per card.
+  @@unique([txHash, account, reason])
+  @@index([account, createdAt])
+  @@index([shortId, reason])
+}
+
+/// One row per transaction ever credited (web audit M-4): the primary key makes "one transaction
+/// credits exactly one card" a database fact. Written first, inside the locked claim transaction.
+model PointClaim {
+  txHash         String   @id // lowercase
+  shortId        String
+  executor       String   // lowercase account credited as executor
+  chainId        Int
+  /// The claimed step(s) moved no value (a free mint, a faucet): capped separately.
+  free           Boolean  @default(false)
+  /// Points actually credited to the executor (0 when a daily limit applied).
+  executorPoints Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  @@index([executor, createdAt])
+  @@index([shortId, createdAt])
+}
+
+/// The relayer key's transactions (sponsored calls and bundles), one row per nonce: the
+/// single-writer nonce manager, receipt reconciliation and stuck-transaction replacement
+/// (lib/relayer-tx.ts). `txHash` is the latest broadcast; earlier ones are in `prevHashes`.
+model RelayerTx {
+  id                   String   @id @default(cuid())
+  sender               String   // lowercase relayer address
+  nonce                Int
+  kind                 String   // 'relay' | 'bundle'
+  refId                String?  // SponsoredCall.id
+  to                   String
+  data                 String
+  value                String
+  gas                  String
+  maxFeePerGas         String
+  maxPriorityFeePerGas String
+  txHash               String   @unique
+  prevHashes           String   @default("")
+  status               String   // 'sending' | 'sent' | 'mined' | 'reverted' | 'failed' | 'stuck'
+  attempts             Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([sender, nonce])
+  @@index([status, createdAt])
+}
+
+/// Sponsored calls (JEBI_RELAYER_KEY): one row per signed request the relayer accepted. The
+/// (account, nonce) pair is single use; txHash links the relayed transaction back to the signer so
+/// the points claim credits them, not the relayer.
+model SponsoredCall {
+  id        String   @id @default(cuid())
+  account   String   // lowercase signer address
+  nonce     String   // decimal uint256 from the signed message
+  shortId   String
+  stage     Int
+  target    String   // lowercase
+  txHash    String?  @unique // lowercase; null until submitted
+  /// ERC-4337 path (JEBI_PAYMASTER): the UserOperation hash; nonce is then "uop:<hex nonce>".
+  userOpHash String? @unique
+  status    String   // 'pending' | 'submitted' | 'mined' | 'reverted' | 'failed' | 'signed' | 'sending'
+  /// 'relay' (relayer call) or 'userop' (paymaster signature / bundled operation): separate caps.
+  kind      String   @default("relay")
+  createdAt DateTime @default(now())
+
+  @@unique([account, nonce])
+  @@index([kind, createdAt])
+  @@index([kind, account, createdAt])
+  @@index([account, createdAt])
+  @@index([createdAt])
+}
+
+/// Uploaded card pictures (docs/images.md): the image server stores the bytes here because the host
+/// has no persistent disk. Rows are inserted only after the bytes validate, inside the locked
+/// transaction that checks the daily caps. A takedown (DELETE /api/images/{id}, JEBI_ADMIN_TOKEN)
+/// clears the bytes and sets removedAt; the row, and who uploaded it, stay on record.
+model UploadedImage {
+  id         String    @id // random url-safe slug, also the public URL: /api/images/{id}
+  creator    String    // lowercase wallet address that signed the image session
+  mime       String    // sniffed from the bytes: 'image/webp' | 'image/jpeg' | 'image/png'
+  bytes      Bytes?    // null once taken down
+  size       Int
+  width      Int
+  height     Int
+  usedByCard String?   // shortId of the first card published with this picture; null = unused
+  removedAt  DateTime? // takedown time
+  createdAt  DateTime  @default(now())
+
+  @@index([creator, createdAt])
+  @@index([createdAt])
+}

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JEBI — identity directions</title>
+<meta name="viewport" content="width=1600">
+<link rel="stylesheet" href="directions.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- JEBI tag: swallow-tail notch on the right, seed dot on the left. 40x20 box -->
+    <symbol id="tag" viewBox="0 0 40 20">
+      <path d="M3.2 0H37.6a1.6 1.6 0 0 1 1.3 2.5L33.6 10l5.3 7.5a1.6 1.6 0 0 1-1.3 2.5H3.2A3.2 3.2 0 0 1 0 16.8V3.2A3.2 3.2 0 0 1 3.2 0Z" fill="var(--tag, currentColor)"/>
+      <circle cx="7.4" cy="10" r="2.7" fill="var(--dot, #E0A339)"/>
+    </symbol>
+    <symbol id="mark" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="15" fill="var(--sq, #17140F)"/>
+      <use href="#tag" x="12" y="22" width="40" height="20"/>
+    </symbol>
+    <symbol id="seal" viewBox="0 0 24 24">
+      <rect x="1" y="1" width="22" height="22" rx="3.5" fill="var(--seal)"/>
+      <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.6" fill="none" stroke="var(--seal-fg)" stroke-width="1.1"/>
+      <path d="M7.6 9h8.4l-2.2 3 2.2 3H7.6a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8Z" fill="var(--seal-fg)"/>
+    </symbol>
+    <symbol id="check" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="warn" viewBox="0 0 16 16"><path d="M8 2.2 14.3 13H1.7L8 2.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.4v3.2M8 11.4v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="arrow" viewBox="0 0 16 16"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div id="root"></div>
+
+<template id="tpl-card">
+  <article class="card">
+    <header class="card-head">
+      <svg class="tagglyph" width="26" height="13"><use href="#tag"/></svg>
+      <span class="label">Chain call · 2 blocks</span>
+      <span class="net label">GIWA Sepolia</span>
+    </header>
+    <div class="card-body">
+      <h4 class="card-title">Bridge 0.05 ETH, swap to USDC</h4>
+      <div class="byline">
+        <span class="by">by <b>mina.jebi</b></span>
+        <span class="dojang"><svg width="18" height="18"><use href="#seal"/></svg><span class="label">Dojang verified</span></span>
+        <span class="unver label"><svg width="13" height="13"><use href="#warn"/></svg>Unverified</span>
+      </div>
+      <ol class="blocks">
+        <li class="b1"><span class="idx">1</span><span class="bn">Bridge<small>GIWA Bridge</small></span><span class="st"></span></li>
+        <li class="b2"><span class="idx">2</span><span class="bn">Swap<small class="addr">Partner DEX</small></span><span class="st"></span></li>
+      </ol>
+      <div class="alert"><svg width="15" height="15"><use href="#warn"/></svg><p><b>Block 2 is not in the JEBI registry.</b> Check the contract address before you sign.</p></div>
+      <dl class="rows">
+        <div><dt>You pay</dt><dd>0.0500 ETH</dd></div>
+        <div><dt>Commission</dt><dd>1% · 0.0005 ETH</dd></div>
+      </dl>
+      <div class="result"><span class="ok"><svg width="14" height="14"><use href="#check"/></svg>Executed</span><span class="tx">0x8f2c…a41e ↗</span><span class="moi">+10 MOI</span></div>
+      <button class="btn primary full act"></button>
+    </div>
+  </article>
+</template>
+
+<script src="directions.js"></script>
+</body>
+</html>

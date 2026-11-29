@@ -1,0 +1,112 @@
+/**
+ * The MOI ledger write for a verified claim (web audit M-1, M-4, self-dealing limits). Everything
+ * happens in ONE transaction under the advisory lock "points": the PointClaim row (primary key =
+ * txHash, so one transaction credits exactly one card) is written first, then the credits that fit
+ * the daily limits, then — once per card — the creation bonus.
+ *
+ * Limits (rolling 24 h, lib/config.ts PointsLimits), counted in "units" = credited stages:
+ *  - executor: at most perAccountDaily units, perAccountPerCardDaily units on one card, and
+ *    freePerAccountDaily units of steps that move no value (free mints, faucets, sponsored steps);
+ *  - creator: at most perCardDaily units per card and perCreatorDaily units over all their cards.
+ * So a creator running their own card through many fresh wallets earns at most perCardDaily × 5 per
+ * card per day, and the leaderboard cannot be filled by free actions.
+ */
+import type { PrismaClient } from '@prisma/client';
+import { MOI_POINTS, POINT_REASONS } from '@jebi/core';
+import type { PointsLimits } from './config';
+import { cardCreateCredit, type Credit } from './points';
+import { withLock, type Tx } from './reservation';
+
+export interface ClaimInput {
+  txHash: string;
+  shortId: string;
+  creator: string;
+  executor: string;
+  chainId: number;
+  stage: number;
+  /** Credited stages in this claim (1 for a single step). */
+  units: number;
+  free: boolean;
+  /** Legacy cards were paid their creation bonus at creation time already. */
+  legacyCard: boolean;
+}
+
+export interface Usage {
+  executorUnits: number;
+  executorCardUnits: number;
+  executorFreeUnits: number;
+  cardCreatorUnits: number;
+  creatorUnits: number;
+  cardBonusPaid: boolean;
+}
+
+export interface Decided { credits: Credit[]; capped: string[] }
+
+/** Pure: which credits fit the limits, given today's usage. */
+export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits): Decided {
+  const capped: string[] = [];
+  const exec = c.executor.toLowerCase();
+  const creator = c.creator.toLowerCase();
+  let execUnits = Math.min(c.units, l.perAccountDaily - u.executorUnits, l.perAccountPerCardDaily - u.executorCardUnits);
+  if (c.free) execUnits = Math.min(execUnits, l.freePerAccountDaily - u.executorFreeUnits);
+  execUnits = Math.max(0, execUnits);
+  if (execUnits < c.units) capped.push('executor daily limit reached');
+  const credits: Credit[] = [];
+  if (execUnits > 0) credits.push({ account: exec, reason: POINT_REASONS.execute, points: MOI_POINTS.execute * execUnits });
+  if (creator !== exec) {
+    // The creator earns only for runs that earned their executor something (no farming through capped wallets).
+    let cu = Math.min(execUnits, l.perCardDaily - u.cardCreatorUnits, l.perCreatorDaily - u.creatorUnits);
+    cu = Math.max(0, cu);
+    if (cu < execUnits) capped.push('creator daily limit reached');
+    if (cu > 0) credits.push({ account: creator, reason: POINT_REASONS.creatorExecute, points: MOI_POINTS.creatorExecute * cu });
+    // M-1: the creation bonus, once per card, on its first verified run by someone else.
+    if (!c.legacyCard && !u.cardBonusPaid && execUnits > 0) credits.push(cardCreateCredit(creator));
+  }
+  return { credits, capped };
+}
+
+export type LedgerResult =
+  | { status: 'credited'; credits: Credit[]; capped: string[] }
+  | { status: 'already'; shortId: string; credits: Credit[] };
+
+const DAY_MS = 86_400_000;
+
+async function usage(tx: Tx, c: ClaimInput, now: Date): Promise<Usage> {
+  const since = new Date(now.getTime() - DAY_MS);
+  const exec = c.executor.toLowerCase();
+  const creator = c.creator.toLowerCase();
+  const sum = async (where: Parameters<Tx['pointClaim']['aggregate']>[0]['where']) =>
+    ((await tx.pointClaim.aggregate({ where, _sum: { executorPoints: true } }))._sum.executorPoints ?? 0) / MOI_POINTS.execute;
+  const creatorSum = async (where: Parameters<Tx['pointEvent']['aggregate']>[0]['where']) =>
+    ((await tx.pointEvent.aggregate({ where, _sum: { points: true } }))._sum.points ?? 0) / MOI_POINTS.creatorExecute;
+  const [executorUnits, executorCardUnits, executorFreeUnits, cardCreatorUnits, creatorUnits, bonus] = await Promise.all([
+    sum({ executor: exec, createdAt: { gte: since } }),
+    sum({ executor: exec, shortId: c.shortId, createdAt: { gte: since } }),
+    sum({ executor: exec, free: true, createdAt: { gte: since } }),
+    creatorSum({ shortId: c.shortId, reason: POINT_REASONS.creatorExecute, createdAt: { gte: since } }),
+    creatorSum({ account: creator, reason: POINT_REASONS.creatorExecute, createdAt: { gte: since } }),
+    tx.pointEvent.findFirst({ where: { shortId: c.shortId, reason: POINT_REASONS.cardCreate }, select: { id: true } }),
+  ]);
+  return { executorUnits, executorCardUnits, executorFreeUnits, cardCreatorUnits, creatorUnits, cardBonusPaid: !!bonus };
+}
+
+/** Writes the claim and its credits atomically; a transaction already claimed (for any card) is 'already'. */
+export async function recordClaim(db: PrismaClient, c: ClaimInput, limits: PointsLimits, now = new Date()): Promise<LedgerResult> {
+  const txHash = c.txHash.toLowerCase();
+  return withLock(db, 'points', async (tx) => {
+    const prior = await tx.pointClaim.findUnique({ where: { txHash } });
+    if (prior) {
+      const rows = await tx.pointEvent.findMany({ where: { txHash } });
+      return { status: 'already' as const, shortId: prior.shortId, credits: rows.map((r) => ({ account: r.account, reason: r.reason as Credit['reason'], points: r.points })) };
+    }
+    const d = decideCredits(c, await usage(tx, c, now), limits);
+    const execPoints = d.credits.find((x) => x.reason === POINT_REASONS.execute)?.points ?? 0;
+    await tx.pointClaim.create({ data: { txHash, shortId: c.shortId, executor: c.executor.toLowerCase(), chainId: c.chainId, free: c.free, executorPoints: execPoints, createdAt: now } });
+    for (const cr of d.credits) {
+      await tx.pointEvent.create({
+        data: { ...cr, txHash: cr.reason === POINT_REASONS.cardCreate ? null : txHash, shortId: c.shortId, stage: c.stage, chainId: c.chainId, createdAt: now },
+      });
+    }
+    return { status: 'credited' as const, credits: d.credits, capped: d.capped };
+  });
+}

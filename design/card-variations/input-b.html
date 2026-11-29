@@ -1,0 +1,70 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Card amount input — B with chips</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Bricolage+Grotesque:opsz,wght@12..96,600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0c0b0a;color:#f5f2ea;font-family:Geist,system-ui,sans-serif;padding:40px}
+.row{display:flex;gap:36px;justify-content:center;align-items:flex-start}
+.col{width:340px}
+.lab{font:500 13px/18px 'Geist Mono',monospace;color:#a9a399;margin:0 0 12px 4px;height:36px}
+.lab b{color:#f5f2ea;font-weight:500}
+.card{position:relative;height:520px;border-radius:28px;overflow:hidden;background:#121010;box-shadow:inset 0 0 0 1px rgba(245,242,234,.12)}
+.card img{position:absolute;inset:0 0 auto 0;width:100%;height:330px;object-fit:cover;object-position:60% 50%}
+.card:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,11,10,.35) 0,rgba(12,11,10,0) 20%,rgba(18,16,15,.85) 46%,#121010 60%)}
+.in{position:absolute;inset:auto 16px 16px 16px;z-index:1}
+.kind{position:absolute;top:16px;left:16px;z-index:1;padding:7px 12px;border-radius:99px;background:rgba(20,18,17,.55);font:600 13px/16px Geist;box-shadow:inset 0 0 0 1px rgba(245,242,234,.16)}
+h3{font:600 25px/29px 'Bricolage Grotesque';margin:0 0 5px;letter-spacing:-.01em}
+p{margin:0 0 7px;font-size:14px;line-height:20px;color:#bdb7ac;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{font-size:12.5px;color:#a9a399;margin-bottom:16px}.meta b{color:#f5f2ea;font-weight:600}
+.mono{font-family:'Geist Mono',monospace}
+.amt{display:flex;align-items:baseline;justify-content:space-between;padding:0 6px 9px;border-bottom:1px solid rgba(245,242,234,.16)}
+.amt.focus{border-bottom-color:#f5f2ea}
+.v{font:600 34px/38px 'Bricolage Grotesque';letter-spacing:-.02em}
+.v i{font-style:normal;color:#5f5a53}.v .caret{display:inline-block;width:2px;height:30px;background:#f5f2ea;vertical-align:-4px;margin-right:2px}
+.u{font:500 13px 'Geist Mono';color:#a9a399;margin-left:6px;letter-spacing:0}
+.bal{font:400 12px 'Geist Mono';color:#8f897f}
+.chips{display:flex;gap:6px;margin:10px 0 12px}
+.chips span{padding:0 12px;height:28px;border-radius:99px;font:500 12px/28px 'Geist Mono';color:#cfc9be;box-shadow:inset 0 0 0 1px rgba(245,242,234,.18)}
+.chips span.on{background:rgba(245,242,234,.16);color:#f5f2ea;box-shadow:inset 0 0 0 1px rgba(245,242,234,.5)}
+.pill{display:flex;align-items:center;justify-content:space-between;height:52px;border-radius:99px;background:#f5f2ea;color:#12100f;padding:0 8px 0 22px;font:600 15.5px Geist}
+.pill.off{background:rgba(245,242,234,.14);color:#8f897f}
+.cap{font:500 12.5px 'Geist Mono';background:rgba(18,16,15,.09);padding:7px 11px;border-radius:99px}
+.pill.off .cap{background:rgba(245,242,234,.08)}
+/* compact (X timeline) */
+.tw{width:340px;border:1px solid #2a2725;border-radius:16px;padding:14px;background:#000}
+.tw .who{font-size:14px;margin-bottom:4px}.tw .who b{font-weight:600}.tw .who span{color:#71767b}
+.tw .txt{font-size:14.5px;line-height:20px;margin-bottom:10px}
+.cc{position:relative;border-radius:20px;overflow:hidden;background:#121010;box-shadow:inset 0 0 0 1px rgba(245,242,234,.12);padding:96px 14px 14px}
+.cc img{position:absolute;inset:0 0 auto 0;width:100%;height:120px;object-fit:cover;object-position:60% 55%}
+.cc:before{content:"";position:absolute;inset:0 0 auto 0;height:124px;background:linear-gradient(180deg,rgba(18,16,15,.2),#121010);z-index:1}
+.cc>*:not(img){position:relative;z-index:2}
+.cc h3{font-size:20px;line-height:24px}.cc .v{font-size:28px;line-height:32px}.cc .pill{height:46px}.cc .meta{margin-bottom:12px}
+</style></head><body>
+<div class="row">
+<div class="col"><div class="lab"><b>1</b> · Before typing: the button waits, chips offer a start</div>
+<div class="card"><img src="../../apps/web/public/img/cards/seed.jpg"><div class="kind">Stake</div><div class="in">
+<h3>Earn with Giwater</h3><p>Deposit test USDC and receive earnUSD shares.</p>
+<div class="meta"><b>Dojang verified</b> · 1 block · <span class="mono">0x0a13…5A75</span></div>
+<div class="amt"><div class="v"><i>0</i><span class="u">USDC</span></div><div class="bal">Balance 240</div></div>
+<div class="chips"><span>10</span><span>50</span><span>100</span><span>Max</span></div>
+<div class="pill off">Enter an amount<span class="cap">+1% fee</span></div>
+</div></div></div>
+
+<div class="col"><div class="lab"><b>2</b> · Amount set: total with the fee sits in the button</div>
+<div class="card"><img src="../../apps/web/public/img/cards/seed.jpg"><div class="kind">Stake</div><div class="in">
+<h3>Earn with Giwater</h3><p>Deposit test USDC and receive earnUSD shares.</p>
+<div class="meta"><b>Dojang verified</b> · 1 block · <span class="mono">0x0a13…5A75</span></div>
+<div class="amt focus"><div class="v">50<span class="caret"></span><span class="u">USDC</span></div><div class="bal">Balance 240</div></div>
+<div class="chips"><span>10</span><span class="on">50</span><span>100</span><span>Max</span></div>
+<div class="pill">Deposit<span class="cap">50.5 USDC</span></div>
+</div></div></div>
+
+<div class="col"><div class="lab"><b>3</b> · Inside the X timeline (compact card)</div>
+<div class="tw"><div class="who"><b>James Kim</b> <span>@jameskim_cp · 2m</span></div>
+<div class="txt">Put idle test USDC to work on GIWA. One tap.</div>
+<div class="cc"><img src="../../apps/web/public/img/cards/seed.jpg">
+<h3>Earn with Giwater</h3>
+<div class="meta"><b>Dojang verified</b> · 1 block · <span class="mono">0x0a13…5A75</span></div>
+<div class="amt focus"><div class="v">50<span class="u">USDC</span></div><div class="bal">Balance 240</div></div>
+<div class="chips"><span>10</span><span class="on">50</span><span>100</span><span>Max</span></div>
+<div class="pill">Deposit<span class="cap">50.5 USDC</span></div>
+</div></div></div>
+</div></body></html>

@@ -1,0 +1,110 @@
+/**
+ * Owner-only configuration of the deployed contracts, derived from the @jebi/core seed and sent
+ * from the ADMIN key. Idempotent: reads the chain first and only sends what is missing.
+ *
+ *   JEBI_ADMIN_KEY=0x… pnpm --filter @jebi/contracts configure [--dry-run]
+ *
+ *  1. JebiRouter: `setCalls` for every (target, selector) the seed routes (routerCallsFor), and
+ *     `setWatchToken` for targets that pull their payment token without an allowance.
+ *  2. JebiRegistry: `registerMany` for seed blocks with no curated record (or a Revoked one), in
+ *     chunks; `setSpec` for Verified blocks whose spec hash changed.
+ *  3. JebiNames: `setAttesterId(id, true)` for the Dojang attester ids JEBI accepts.
+ * Addresses come from packages/core/src/deployments.ts (generated from the deployments manifest).
+ * Env: GIWA_RPC, JEBI_URI_BASE (registry entry uris; default https://jebi-app.onrender.com).
+ */
+import {
+  createPublicClient, createWalletClient, http, parseAbi, formatEther, zeroAddress, type Hex, type Address,
+} from '../../packages/core/node_modules/viem';
+import { privateKeyToAccount } from '../../packages/core/node_modules/viem/accounts';
+import {
+  giwaSepolia, JEBI_DEPLOYMENTS, JEBI_ROUTER_ABI, JEBI_REGISTRY_ABI, DOJANG_ATTESTER_IDS, blockRegistry,
+  routerCallsFor, registryEntryOf, registryBlockId,
+} from '../../packages/core/src/index';
+
+const RPC = process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/';
+const URI_BASE = process.env.JEBI_URI_BASE ?? 'https://jebi-app.onrender.com';
+const DRY = process.argv.includes('--dry-run');
+const CHUNK = 6;
+const NAMES_ABI = parseAbi([
+  'function attesterIds() view returns (bytes32[])',
+  'function setAttesterId(bytes32 attesterId, bool accepted)',
+  'function owner() view returns (address)',
+]);
+const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  const key = process.env.JEBI_ADMIN_KEY as Hex | undefined;
+  if (!key) throw new Error('JEBI_ADMIN_KEY is required (configuration is owner-only)');
+  const admin = privateKeyToAccount(key);
+  const pub = createPublicClient({ chain: giwaSepolia, transport: http(RPC) });
+  const wallet = createWalletClient({ account: admin, chain: giwaSepolia, transport: http(RPC) });
+  const router = JEBI_DEPLOYMENTS.router as Address;
+  const registry = JEBI_DEPLOYMENTS.registry as Address;
+  const names = JEBI_DEPLOYMENTS.names as Address;
+  for (const [n, a] of [['JebiRouter', router], ['JebiRegistry', registry], ['JebiNames', names]] as const) {
+    const owner = await pub.readContract({ address: a, abi: OWNER_ABI, functionName: 'owner' });
+    if (owner.toLowerCase() !== admin.address.toLowerCase()) throw new Error(`${n} is owned by ${owner}, not by this key`);
+  }
+  console.log(`admin ${admin.address}, balance ${formatEther(await pub.getBalance({ address: admin.address }))} ETH${DRY ? ' (dry run)' : ''}`);
+  const sent: string[] = [];
+  const send = async (label: string, args: Parameters<typeof wallet.writeContract>[0]) => {
+    if (DRY) return console.log(`[dry-run] ${label}`);
+    const hash = await wallet.writeContract(args);
+    const rc = await pub.waitForTransactionReceipt({ hash });
+    console.log(`${label}: ${hash} (${rc.status}, gas ${rc.gasUsed})`);
+    if (rc.status !== 'success') throw new Error(`${label} reverted`);
+    sent.push(hash);
+    while ((await pub.getBlockNumber()) < rc.blockNumber) await sleep(1000);
+  };
+
+  // 1. Router allowlist.
+  const calls = routerCallsFor(blockRegistry.blocks);
+  const missing = [];
+  for (const c of calls) {
+    const ok = await pub.readContract({ address: router, abi: JEBI_ROUTER_ABI, functionName: 'allowedCall', args: [c.target, c.selector] });
+    console.log(`router ${ok ? 'ok     ' : 'MISSING'} ${c.target} ${c.selector} (${c.blocks.join(', ')})`);
+    if (!ok) missing.push(c);
+  }
+  if (missing.length) {
+    await send(`router setCalls(${missing.length})`, {
+      address: router, abi: JEBI_ROUTER_ABI, functionName: 'setCalls',
+      args: [missing.map((c) => c.target), missing.map((c) => c.selector), true],
+    } as never);
+  }
+  for (const c of calls) {
+    const want = c.watchToken ?? zeroAddress;
+    const got = await pub.readContract({ address: router, abi: JEBI_ROUTER_ABI, functionName: 'watchToken', args: [c.target] });
+    if (got.toLowerCase() !== want.toLowerCase() && c.watchToken) {
+      await send(`router setWatchToken(${c.target}, ${want})`, { address: router, abi: JEBI_ROUTER_ABI, functionName: 'setWatchToken', args: [c.target, want] } as never);
+    }
+  }
+
+  // 2. Registry entries.
+  const toRegister = [];
+  for (const b of blockRegistry.blocks) {
+    const want = registryEntryOf(b, URI_BASE);
+    const rec = (await pub.readContract({ address: registry, abi: JEBI_REGISTRY_ABI, functionName: 'getBlock', args: [registryBlockId(b.id)] })) as { status: number; specHash: Hex };
+    if (rec.status === 0 || rec.status === 3) toRegister.push(want);
+    else if (rec.status === 2 && rec.specHash.toLowerCase() !== want.specHash.toLowerCase()) {
+      await send(`registry setSpec(${b.id})`, { address: registry, abi: JEBI_REGISTRY_ABI, functionName: 'setSpec', args: [registryBlockId(b.id), want.specHash, want.uri] } as never);
+    }
+  }
+  console.log(`registry: ${blockRegistry.blocks.length - toRegister.length} of ${blockRegistry.blocks.length} seed blocks already current`);
+  for (let i = 0; i < toRegister.length; i += CHUNK) {
+    const chunk = toRegister.slice(i, i + CHUNK);
+    await send(`registry registerMany(${chunk.map((e) => e.slug).join(', ')})`, { address: registry, abi: JEBI_REGISTRY_ABI, functionName: 'registerMany', args: [chunk] } as never);
+  }
+
+  // 3. Names attester ids.
+  const have = ((await pub.readContract({ address: names, abi: NAMES_ABI, functionName: 'attesterIds' })) as Hex[]).map((x) => x.toLowerCase());
+  for (const id of DOJANG_ATTESTER_IDS) {
+    if (!have.includes(id.toLowerCase())) await send(`names setAttesterId(${id.slice(0, 10)}…, true)`, { address: names, abi: NAMES_ABI, functionName: 'setAttesterId', args: [id, true] } as never);
+  }
+  console.log(`done: ${sent.length} transaction(s); admin balance ${formatEther(await pub.getBalance({ address: admin.address }))} ETH`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
