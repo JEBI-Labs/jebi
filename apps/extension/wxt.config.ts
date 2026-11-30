@@ -43,7 +43,6 @@ export default defineConfig({
           'https://x.com/*',
           'https://twitter.com/*',
           'https://t.co/*',
-          'http://localhost/*',
           // Every card host: the API base plus WXT_EXTRA_HOSTS.
           ...hostPermissionPatterns(hosts),
           // Receipt polling, balances and MOI name resolution, per chain.

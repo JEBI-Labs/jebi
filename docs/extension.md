@@ -99,7 +99,7 @@ From [`wxt.config.ts`](../apps/extension/wxt.config.ts):
 | --- | --- |
 | `https://x.com/*`, `https://twitter.com/*` | The timeline the content script runs in |
 | `https://t.co/*` | Unwrapping X's link redirects |
-| `http://localhost/*` | Local dev server (any port) |
+| `http://localhost/*` | Local dev server, included when configured as a card host |
 | `https://{host}/*` for each card host | The `WXT_API_BASE` host plus every `WXT_EXTRA_HOSTS` entry. Production: `jebi.app`, `www.jebi.app`, `api.jebi.app`, `jebi-app.onrender.com` |
 | `https://sepolia-rpc.giwa.io/*` | GIWA Sepolia reads: receipts, balances, JebiNames resolution |
 | `https://ethereum-sepolia-rpc.publicnode.com/*`, `https://11155111.rpc.thirdweb.com/*` | Ethereum Sepolia reads for L1-side stages (receipts, balances), primary and fallback |
@@ -107,9 +107,8 @@ From [`wxt.config.ts`](../apps/extension/wxt.config.ts):
 
 - **`web_accessible_resources`**: `injected.js`, exposed only to `x.com` and `twitter.com`.
 
-Before a Chrome Web Store submission, review this list (drop `http://localhost/*`, keep only the
-production card hosts). The internal handover runbook (`docs/handover/04-deployment.md`, step 11, not
-in the public export) has the build and publishing steps.
+Chrome Web Store packages use the production card hosts. See [Chrome Web Store packaging](#chrome-web-store-packaging)
+and the [HEUNGBU privacy policy](./extension-privacy.md).
 
 ## The detection pipeline
 
@@ -768,6 +767,25 @@ cd apps/extension/.output && zip -qr -X /path/to/jebi-extension-render-test.zip 
 Build (a) last, so `.output` ends on production. Check
 `grep -o 'https://jebi.app' chrome-mv3/background.js` in the production zip before shipping: a
 dev build would point people at localhost.
+
+### Chrome Web Store packaging
+
+From the repository root, load the public production variables and build the Chrome MV3 package:
+
+```bash
+(
+  set -a
+  . ./deploy/env/extension.production.env.example
+  pnpm --filter extension exec wxt zip --browser chrome --mv3
+)
+```
+
+Upload `apps/extension/.output/extension-<version>-chrome.zip` in the
+[Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole/).
+Check that `manifest.json` is at the archive root, the API base is `https://jebi.app`, and all
+manifest host permissions are HTTPS. Include a screenshot of HEUNGBU on X and use the
+[HEUNGBU privacy policy](./extension-privacy.md) as the listing’s privacy-policy URL. Increment
+`apps/extension/package.json`’s version for subsequent store uploads.
 
 ## Maintenance surface: X DOM assumptions
 
