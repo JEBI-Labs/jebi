@@ -106,7 +106,9 @@ Next, WXT or a DOM.
 
 The two reference runners: `apps/web/src/app/_components/useCardRunner.ts` (wagmi, Flashblocks race,
 sponsored path, EIP-5792 batches) and `apps/extension/entrypoints/x.content/runner.tsx` (page-world
-wallet bridge, worker RPC, receipt polling). Keep `apps/web/src/app/_lib/batch.ts` and
+wallet bridge, worker RPC, receipt polling). Both send a step's transactions through
+`runStepSends` in `packages/core/src/txflow.ts` (skip a covered approval, wait for the allowance on
+their own RPC after an approval, pass their own gas estimate +25%); reuse it in a new runner. Keep `apps/web/src/app/_lib/batch.ts` and
 `apps/extension/utils/wallets.ts` in step when either changes.
 
 | Surface | Notes |
@@ -145,12 +147,12 @@ Directions the current code leaves room for. The live/roadmap split is in
 | Thread | Where it starts |
 | --- | --- |
 | Composable community blocks | Load Verified proposals from `JebiRegistry` into the registry at runtime instead of a seed edit (`packages/core/src/registry.ts`, `apps/web/src/lib/onchain-registry.ts`). Needs a safe way to decide argument sources and routing. |
-| Creator earnings UI | Show `claimable` / `claimableToken` and offer `withdraw` / `withdrawToken`; today creators call the router directly. |
+| Creator earnings | Built: `/points` shows `claimable` / `claimableToken` with Withdraw buttons and the lifetime share per card (`apps/web/src/app/points/Earnings.tsx`, `GET /api/stats/creators/{account}`). Next: withdrawals history (`Withdrawn` / `TokenWithdrawn` events) and earnings in the extension's Me tab. |
 | Permit2 in cards | `routeTokenPermit2` is deployed and tested; the runner would ask for a signature instead of an approve transaction. |
-| Extension composer parity | Picture presets and uploads (uploads are same-origin only today), option pickers for closed-list params, the `review` line on timeline cards. |
+| Extension composer parity | Picture presets and the `review` line on timeline cards are done; left: uploads (same-origin only today) and option pickers for closed-list params. |
 | A server-side execution indexer | Credit points without relying on the client's claim, and power `mockOnchainStats` replacement stats. |
 | Bridge arrival detection | Watch the L2 deposit instead of the 1–3 minute notice. |
 | Commit-reveal names | `JebiNames.claim` is first-come, first-served and front-runnable; a commit/reveal pair becomes a two-stage chain call with no protocol change. |
 | `tokenURI` on JebiNFT | Empty today, so the GOURD has no artwork. |
-| Security headers on HTML pages | JSON responses carry them; pages do not (`next.config.ts` is empty). |
+| A script CSP on HTML pages | Pages already carry HSTS, frame denial, `nosniff`, referrer and permissions policies (`next.config.ts`); a full `script-src` would need per-request nonces and must not break injected wallets. |
 | Cache the calls `GET` | Every unfurl costs a database read plus Dojang and registry reads (the registry is cached for 60 s). |

@@ -39,7 +39,7 @@ export function CardDetails({
     )],
   ];
   if (executions !== undefined) rows.push(["Runs", <span key="r" className="num">{executions.toLocaleString("en-US")}</span>]);
-  if (meta?.commission) rows.push(["Commission", <span key="c"><span className="num">{meta.commission.bps / 100}%</span> on top of {meta.commission.symbol ? `the ${meta.commission.symbol} spent` : "ETH sent"}, 70% of it to the creator</span>]);
+  if (meta?.commission) rows.push(["Commission", <span key="c"><span className="num">{meta.commission.bps / 100}%</span> {meta.commission.inclusive === false ? "on top of the" : "included in the"} {meta.commission.symbol ? `${meta.commission.symbol} spent` : "ETH sent"}, 70% of it to the creator</span>]);
   if (createdAt) rows.push(["Published", new Date(createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })]);
 
   return (

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { PARTNER_ADDRESSES, type CallGetResponse } from '@jebi/core';
 import {
-  amountFieldOf, amountPresets, formatAmount, formatBalance, formatTotal, gasHeadroom, labelUnit, maxAmount, parseAmount, totalOf,
+  amountFieldOf, amountPresets, formatAmount, formatBalance, formatTotal, gasHeadroom, includedFeeOf, labelUnit, maxAmount, parseAmount, totalOf,
 } from '../src/amount';
 
 const base = {
@@ -23,7 +23,7 @@ function metaOf(blockId: string | null, extra: Partial<CallGetResponse> = {}, la
 }
 
 describe('amountFieldOf', () => {
-  it('reads a token-routed amount from the block: unit, decimals, token and the fee on top', () => {
+  it('reads a token-routed amount from the block: unit, decimals, token and the included fee', () => {
     const meta = metaOf('giwater.earn.deposit', {
       commission: { bps: 100, router, token: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC' },
     });
@@ -86,11 +86,13 @@ describe('amount parsing and formatting', () => {
     expect(formatAmount(0n, 6)).toBe('0');
   });
 
-  it('adds the commission the way the router charges it', () => {
-    expect(totalOf(50_000_000n, { fee: { bps: 100, mode: 'token' } })).toBe(50_500_000n);
-    expect(totalOf(1n, { fee: { bps: 100, mode: 'token' } })).toBe(2n); // tokens: fee rounded up
-    expect(totalOf(1n, { fee: { bps: 100, mode: 'eth' } })).toBe(1n); // ETH: fee rounded down
+  it('the typed amount is the total: the commission is included, with the router rounding', () => {
+    expect(totalOf(50_000_000n, { fee: { bps: 100, mode: 'token' } })).toBe(50_000_000n);
     expect(totalOf(7n, {})).toBe(7n);
+    expect(includedFeeOf(50_000_000n, { fee: { bps: 100, mode: 'token' } })).toBe(495_050n);
+    expect(includedFeeOf(1n, { fee: { bps: 100, mode: 'token' } })).toBe(0n); // too small to carry a fee
+    expect(includedFeeOf(1_000_000_000_000_000n, { fee: { bps: 100, mode: 'eth' } })).toBe(9_900_990_099_009n);
+    expect(includedFeeOf(7n, {})).toBe(0n);
   });
 
   it('reads the unit from a label', () => {
@@ -119,23 +121,19 @@ describe('maxAmount', () => {
     expect(maxAmount(240_123_456n, { decimals: 6, native: false })).toBe(240_123_456n);
   });
 
-  it('a token with the commission on top: amount + fee never exceeds the balance', () => {
+  it('a token with a commission: still the whole balance (the fee comes out of it)', () => {
     const field = { decimals: 6, native: false, fee: { bps: 100, mode: 'token' as const } };
-    for (const balance of [240_000_000n, 1n, 101n, 999_999n, 123_456_789n]) {
-      const max = maxAmount(balance, field);
-      if (max === null) continue;
-      expect(totalOf(max, field)).toBeLessThanOrEqual(balance);
-    }
-    expect(maxAmount(240_000_000n, field)).toBe(237_623_700n);
+    for (const balance of [240_000_000n, 1n, 101n, 999_999n, 123_456_789n]) expect(maxAmount(balance, field)).toBe(balance);
+    expect(maxAmount(1_000_000_000_000_000n, { decimals: 18, native: false, fee: { bps: 100, mode: 'token' } })).toBe(1_000_000_000_000_000n);
   });
 
-  it('native ETH leaves gas headroom and room for the commission, cut to 4 decimals', () => {
+  it('native ETH leaves gas headroom only (the commission is included), cut to 4 decimals', () => {
     const field = { decimals: 18, native: true, asset: { chainId: 91342 }, fee: { bps: 100, mode: 'eth' as const } };
     const balance = 10_000_000_000_000_000n; // 0.01
     const max = maxAmount(balance, field)!;
     expect(totalOf(max, field) + gasHeadroom(91342)).toBeLessThanOrEqual(balance);
     expect(max % 100_000_000_000_000n).toBe(0n);
-    expect(formatAmount(max, 18)).toBe('0.0097');
+    expect(formatAmount(max, 18)).toBe('0.0098');
   });
 
   it('nothing to spend: no Max', () => {

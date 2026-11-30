@@ -77,7 +77,7 @@ describe('composer block facts', () => {
   });
   it('explains commission and referral earnings', () => {
     const lines = earningLines([transfer, buy]);
-    expect(lines[0]).toMatch(/Commission on Send ETH: runners pay 1% on top.*0.7% of the amount is yours/);
+    expect(lines[0]).toMatch(/Commission on Send ETH: a 1% commission is included in what runners spend.*0.7% of the amount is yours/);
     expect(lines[1]).toMatch(/Referral on Buy.*Ammora/);
     expect(earningLines([mint].map((b) => ({ ...b, routed: false })))).toEqual([]);
   });

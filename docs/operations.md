@@ -2,8 +2,24 @@
 
 Everything an operator needs to run the JEBI web service on Render (or anywhere), including the
 optional pieces added in November 2026: the on-chain block registry, sponsored calls through a
-JEBI relayer, the ERC-4337 paymaster with its ERC-7677 endpoint, and the bundlers. Each optional
-piece is **off when its variable is unset**.
+JEBI relayer, the ERC-4337 paymaster with its ERC-7677 endpoint, the bundlers, and the block
+performance dashboard. Each optional piece is **off when its variable is unset**. The step-by-step
+production runbook (Korean) is in the developer handover package, `docs/handover/04-deployment.md`
+(not part of the public repository).
+
+## Hosts
+
+| Host | Role |
+| --- | --- |
+| `https://jebi.app` | **Canonical.** The site and every card link. Build with `NEXT_PUBLIC_BASE_URL=https://jebi.app`. |
+| `https://api.jebi.app` | Alias of the same service for API use (`https://api.jebi.app/api/...`), no redirect. DNS live and answering (checked 2026-11-29). Do not use it as `NEXT_PUBLIC_BASE_URL`. |
+| `https://www.jebi.app` | `301` to `https://jebi.app` (path and query kept). Not an API base: CORS preflights do not follow redirects. |
+| `https://jebi-app.onrender.com` | The Render service `jebi-app` itself. |
+
+All four are accepted as JEBI picture origins and recognised by the extension. The production extension
+build uses `WXT_API_BASE=https://jebi.app` and `WXT_EXTRA_HOSTS=www.jebi.app,api.jebi.app,jebi-app.onrender.com`.
+The card links a build produces follow `NEXT_PUBLIC_BASE_URL`, so check one after every deploy
+(`curl -s https://jebi.app/b/cqkd3ecv | grep -o 'og:url" content="[^"]*'` should show `https://jebi.app/b/…`).
 
 ## Contracts (GIWA Sepolia, chain 91342)
 
@@ -42,22 +58,23 @@ sweep (its key is not in this hand-off).
 | Variable | Secret | Default | What it does | Unset |
 | --- | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | — | PostgreSQL connection string | app does not start |
-| `NEXT_PUBLIC_BASE_URL` | no | `http://localhost:3000` | Public origin in card links (build time) | links point at localhost |
+| `NEXT_PUBLIC_BASE_URL` | no | `http://localhost:3000` | Public origin in card links (build time); production `https://jebi.app` | links point at localhost |
 | `GIWA_RPC`, `NEXT_PUBLIC_GIWA_RPC` | no | public RPC | Server / browser RPC for GIWA Sepolia | viem default |
 | `GIWA_RPC_FALLBACK` | no | — | Second server RPC, used when `GIWA_RPC` fails or times out | single RPC |
 | `JEBI_RPC_TIMEOUT_MS` | no | `8000` | Timeout of every server RPC call (one retry) | 8 s |
 | `SEPOLIA_RPC`, `NEXT_PUBLIC_SEPOLIA_RPC` | no | public | Ethereum Sepolia (bridge stage) | viem default |
-| `STAMP_SCHEMA_UID`, `NEXT_PUBLIC_JEBI_NFT`, `NEXT_PUBLIC_JEBI_NAMES` | no | | Existing card features | see [web.md](web.md) |
+| `STAMP_SCHEMA_UID` | no | | The event stamp block's EAS schema | see [web.md](web.md) |
 | `DEMO_ATTESTATIONS_JSON` | no | `{}` | Extra "demo" source for the creator's Dojang trust badge and sponsorship eligibility. **No longer used for names** (JebiNames checks Dojang on chain). Keep `{}` | real Dojang only |
 | `JEBI_ROUTER` | no | — | **The** commission router: ETH `route`/`pay` and token `routeToken` | calls built directly |
 | `JEBI_FEE_BPS` | no | `100` | Commission bps quoted and sent as `maxFeeBps` (must match on-chain `feeBps`, or routed transactions revert `FeeAboveMax`) | 1% |
 | `JEBI_ROUTER_V2` | — | — | **Removed.** Ignored with a logged warning if still set | — |
-| `NEXT_PUBLIC_GITHUB_URL` | no | — | Repository link in the site footer (build time) | no GitHub link shown |
+| `JEBI_STATS_FROM_BLOCK` | no | — | First block the block performance dashboard (`/api/stats*`) scans for router events, used only when `JEBI_ROUTER` is not the router in `contracts/deployments/giwa-sepolia.json` (whose deployment block is built in). Set it to the deployment block of a redeployed router | manifest router: built-in block; other router: no router figures (`source.problem: "unscannable"`) |
+| `NEXT_PUBLIC_GITHUB_URL` | no | — | Repository link in the site footer (build time). The organisation is `https://github.com/JEBI-Labs`; set the repository URL once it exists | no GitHub link shown |
 | `NEXT_PUBLIC_FLASHBLOCKS_RPC` | no | — | ~200 ms "confirmed" ticks (build time) | canonical receipts only |
 | `JEBI_REGISTRY` | no | — | On-chain registry: `onchain` facts, on-chain verification gate (fails closed to `unverifiable` when unreadable), "List your contract" form | seed file only |
 | `JEBI_RELAYER_KEY` | **yes** | — | Relayer private key: turns on `/api/sponsor*` and the "Gas free · sponsored" path; sender of the private bundler | sponsorship off (cards unchanged) |
-| `JEBI_SPONSOR_DAILY_PER_WALLET` | no | `3` | Relayer-sponsored calls per wallet per rolling 24 h (failed attempts count) | 3 |
-| `JEBI_SPONSOR_DAILY_GLOBAL` | no | `200` | Relayer-sponsored calls overall per rolling 24 h | 200 |
+| `JEBI_SPONSOR_DAILY_PER_WALLET` | no | `3` | Relayer-sponsored calls per wallet per rolling 24 h (failed attempts count). The live test site runs `10` since 2026-11-30 (raised from 1 for recording day); choose the production value | 3 |
+| `JEBI_SPONSOR_DAILY_GLOBAL` | no | `200` | Relayer-sponsored calls overall per rolling 24 h. The live test site runs `100` since 2026-11-30 (was 30) | 200 |
 | `JEBI_SPONSOR_COOLDOWN_SECONDS` | no | `30` | Seconds between two sponsored calls of one wallet | 30 s |
 | `JEBI_SPONSOR_GAS_LIMIT` | no | `150000` | Fixed gas limit of every relayed call; a call estimating more is refused | 150k |
 | `JEBI_SPONSOR_REQUIRE_DOJANG` | no | `true` | Only DOJANG-verified wallets/accounts are sponsored (relayer and paymaster) | required |
@@ -105,7 +122,7 @@ off until an operator pastes the secrets in the Render dashboard.
 
 ## Running the web service
 
-Render (`render.yaml`, service `jebi`): build = `pnpm install … && prisma generate && prisma migrate
+Render (`render.yaml`, service `jebi-app`): build = `pnpm install … && prisma generate && prisma migrate
 deploy && pnpm --filter web build`; start = `pnpm --filter web start`. The build applies the
 migrations, all additive: `20261129150000_sponsored_call` (`SponsoredCall`),
 `20261129180000_uploaded_image`, and `20261130100000_security_hardening` (web audit fixes: card
@@ -124,7 +141,24 @@ Endpoints added: `GET /api/health`, `GET /api/registry/{slug}`, `GET /api/sponso
 `POST /api/paymaster` (JSON-RPC: `pm_getPaymasterStubData`, `pm_getPaymasterData`),
 `POST /api/bundler` (JSON-RPC: `eth_chainId`, `eth_supportedEntryPoints`,
 `eth_estimateUserOperationGas`, `eth_sendUserOperation`, `eth_getUserOperationReceipt`). Each
-answers 404 (`… is not enabled`) when its variables are unset.
+answers 404 (`… is not enabled`) when its variables are unset. Also: `GET /api/stats`,
+`/api/stats/blocks`, `/api/stats/blocks/{id}`, `/api/stats/creators/{account}` (block performance and
+creator earnings; [protocol.md](protocol.md#block-statistics-apistats)). They need no secret; without
+`JEBI_ROUTER` they report only the verified-runs ledger. The first request after a start scans the router's
+logs from its deployment block (a few seconds); the snapshot is then refreshed at most every 30 s per
+instance, and an RPC failure serves the last events with `stale: true`.
+
+### Security headers
+
+`apps/web/next.config.ts` sets, for every page and static file: `Strict-Transport-Security:
+max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`
+and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()`.
+`/api/*` gets only the HSTS header there; its own headers (open CORS, `nosniff`, no framing,
+`default-src 'none'`) come from `apps/web/src/lib/cors.ts`. There is no full script CSP on pages on
+purpose (Next's inline bootstrap would need per-request nonces; wallets inject scripts). Because HSTS
+includes subdomains, every host under `jebi.app` must serve HTTPS. Checked on `https://jebi.app` on
+2026-11-29.
 
 ## Bundler
 
@@ -139,7 +173,7 @@ Two options; JEBI itself needs neither for relayer sponsorship.
    `handleOps` with `eth_call`, and sends it from the relayer through the nonce manager with an
    explicit gas limit (the op's limits + 60k) and the op's own fees. `eth_estimateUserOperationGas`
    answers fixed limits for the sponsorable call (no `eth_estimateGas`). Proven on chain through the
-   app before the hardening (see [contracts.md](contracts.md#jebipaymaster)).
+   app before the hardening (see [contracts.md](contracts.md#jebipaymaster-verifyingpaymaster)).
 2. **General: Pimlico Alto as its own Render service** — `render.bundler.yaml` (build Alto's
    Dockerfile from its repository; configure with `ALTO_*` variables: RPC, EntryPoint v0.8,
    `op-stack`, safe mode, executor and utility keys as secrets). What was and was not verified
@@ -214,7 +248,7 @@ Batches (`executeBatch`) and router calls are not sponsored by the paymaster.
 | --- | --- | --- |
 | Card creation | yes | defaults; set `JEBI_ADMIN_TOKEN` for picture takedowns |
 | MOI points | yes, as a capped counter (still not a currency) | `JEBI_POINTS_*` defaults |
-| Relayer sponsorship (`JEBI_RELAYER_KEY`) | yes | per wallet 1–3, global ≤ 100, `JEBI_RELAYER_MIN_BALANCE_WEI` = what you are prepared to lose subtracted from the funded balance, DOJANG on, `DEMO_ATTESTATIONS_JSON={}` |
+| Relayer sponsorship (`JEBI_RELAYER_KEY`) | yes | per wallet 1–3, global ≤ 100 (the test site runs 10 / 100 since 2026-11-30 for recording; a wallet past its cap sees "Gas only" on the mint card), `JEBI_RELAYER_MIN_BALANCE_WEI` = what you are prepared to lose subtracted from the funded balance, DOJANG on, `DEMO_ATTESTATIONS_JSON={}` |
 | Paymaster (`JEBI_PAYMASTER_SIGNER_KEY`) | yes, on the test service, with a small deposit | per wallet 2, global ≤ 50, defaults for fees/cost/TTL, deposit ≤ 0.002 ETH; keep `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` unset until a wallet sends `context` |
 | Private bundler | yes, together with the paymaster | relayer funded ≥ 4 × its floor; `JEBI_BUNDLER=false` to keep only the ERC-7677 endpoint |
 
@@ -257,7 +291,10 @@ only "internal error"). No key, signature or request body is ever logged.
   `transferOwnership(newAdmin)` on JebiRouter, JebiRegistry, JebiNames and the VerifyingPaymaster, then
   from the new admin `acceptOwnership()` on each; check `owner()`. Move the treasury with
   `JebiRouter.setTreasury(new)` and withdraw the old treasury's balances (`withdraw`, `withdrawToken`).
-  Update `roles` in the manifest. `renounceOwnership` is disabled everywhere.
+  Update `roles` in the manifest. `renounceOwnership` is disabled on JebiRouter, JebiRegistry and
+  JebiNames, but **not on the VerifyingPaymaster** (the vendored eth-infinitism `BasePaymaster`, plain
+  Ownable2Step): never call it there. Without an owner nobody can `withdrawTo` the EntryPoint deposit or
+  `unlockStake`/`withdrawStake`, so the deposit would be locked for good.
 
 The 2026-11-29 keys were generated for this setup and written only to the operator hand-off file
 `secrets/jebi-ops-v2.env` (mode 600, outside the repository); no key is in any committed file, log or
@@ -275,12 +312,15 @@ document. The previous session's `jebi-ops.env` (old relayer and signer) is supe
       points bound to cards and router events (M-1…M-4, V2-04), signed card creation and strict
       validation (C-1/C-2/C-4), rate limits, body limits, generic errors, boot validation, RPC fallback,
       `/api/health` (O-1/O-2). Regression tests in `apps/web/test/regression/`.
-- [ ] Re-sign the showcase cards with the demo wallet (`scripts/resign-showcase.mjs`) so they show
-      "Dojang verified" again.
+- [x] Showcase cards signed by the demo wallet (all seven `creator.signed: true`, 2026-11-29).
+- [x] Canonical hosts: `jebi.app` (site), `api.jebi.app` (API alias), `www.jebi.app` → apex; page
+      security headers in `next.config.ts`. After every deploy, check that card links use `https://jebi.app`.
 - [ ] Set `JEBI_SPONSOR_DAILY_PER_WALLET`, `JEBI_SPONSOR_DAILY_GLOBAL`, `JEBI_RELAYER_MIN_BALANCE_WEI`
       for the expected traffic; keep `JEBI_SPONSOR_REQUIRE_DOJANG=true`; keep `DEMO_ATTESTATIONS_JSON={}`.
 - [ ] Fund the relayer and the paymaster deposit; point a monitor at `GET /api/health` and alert on
       `ok: false` and on any band other than `ok`.
+- [ ] `GET /api/stats` answers with `source.problem: null`; after a router redeploy set
+      `JEBI_STATS_FROM_BLOCK` (or update the manifest and `ROUTER_DEPLOY_BLOCK`).
 - [ ] Set the secret `JEBI_ADMIN_TOKEN` so uploaded pictures can be taken down ([images.md](images.md)),
       and watch the size of the `UploadedImage` table.
 - [ ] Run `pnpm --filter @jebi/contracts check-registry` after every seed change, then `configure`.

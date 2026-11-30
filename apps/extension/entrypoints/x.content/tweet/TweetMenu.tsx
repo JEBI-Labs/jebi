@@ -21,6 +21,7 @@ import { SendMoi } from './SendMoi';
 import { closeMenu, useOpenMenu, type TweetContext } from './store';
 import { TWEET_CSS } from './styles';
 import { Icon, PendingStrip, toast } from '../ui/kit';
+import { ISLAND_ATTR } from '../../../utils/keyguard';
 
 type View = 'menu' | 'send' | 'reply' | 'compose';
 
@@ -272,6 +273,7 @@ export function mountTweetMenu(): void {
   if (hostEl) return;
   hostEl = document.createElement('div');
   hostEl.dataset.jebiTweetMenu = '1';
+  hostEl.setAttribute(ISLAND_ATTR, '');
   const shadow = hostEl.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = TOKENS + UI_CSS + NOTICE_CSS + PANEL_CSS + TWEET_CSS;

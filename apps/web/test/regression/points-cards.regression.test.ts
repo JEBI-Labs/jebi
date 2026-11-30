@@ -220,9 +220,10 @@ describe('REGRESSION card creation (web audit C-1…C-4)', () => {
     const post = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n });
     expect(post.review).toMatchObject({ approvals: [{ token: WETH, symbol: 'WETH', amount: '5', spender: curve, spenderName: 'Ammora' }], targetName: 'Ammora' });
     expect(post.review!.summary).toMatch(/^Approve 5 WETH for Ammora \(0x/);
-    // Routed: the router is the named spender, with the exact total (amount + fee).
+    // Routed: the router is the named spender, with the exact total (amount + fee), which is the
+    // typed figure (the commission is included in it).
     const routed = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n, router: ROUTER });
-    expect(routed.review!.approvals[0]).toMatchObject({ spenderName: 'JEBI router', amount: '5.05', spender: ROUTER.address });
+    expect(routed.review!.approvals[0]).toMatchObject({ spenderName: 'JEBI router', amount: '5', spender: ROUTER.address });
     expect(routed.review!.targetName).toBe('JEBI router → Ammora');
     const approve = decodeFunctionData({ abi: parseAbi(['function approve(address,uint256)']), data: routed.approvals![0].data });
     expect((approve.args[0] as string).toLowerCase()).toBe(ROUTER.address);

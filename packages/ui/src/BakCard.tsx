@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LinkedCall, CallGetResponse, CallParameter } from '@jebi/core';
-import { explorerTxUrl } from '@jebi/core';
+import { explorerTxUrl, textRuleError, textRuleHint, textRuleLowercase, type TextRule } from '@jebi/core';
 import { CSS } from './styles';
 import { THUMBS } from './thumbs';
 import { batchAmount, cardAmount, cardKind, isDefaultIcon, shortHex } from './kind';
@@ -76,7 +76,7 @@ export interface BakCardProps {
   /**
    * Origins whose preset (`/img/cards/<name>.jpg`) and upload (`/api/images/<id>`) URLs are card
    * pictures (docs/images.md). When `meta.icon` is one, it is the full-bleed photograph instead of
-   * the small icon. The page's own origin and www.jebi.app, jebi.app and jebi-app.onrender.com are
+   * the small icon. The page's own origin and jebi.app, www.jebi.app, api.jebi.app and jebi-app.onrender.com are
    * always allowed.
    */
   imageOrigins?: readonly string[];
@@ -114,6 +114,26 @@ type AmountStatus = {
   raw: string; parsed: bigint | null; balance: bigint | null; total: bigint | null;
   invalid: boolean; over: boolean; max: bigint | null;
 };
+
+/** A text input with a rule the server enforces (pattern and/or length bounds). */
+const hasTextRule = (p: CallParameter) => p.pattern !== undefined || p.minLength !== undefined || p.maxLength !== undefined;
+const ruleOf = (p: CallParameter): TextRule => ({ label: p.label, pattern: p.pattern, minLength: p.minLength, maxLength: p.maxLength });
+
+/** Why a typed text value would be refused, in plain words; null when it is fine (or empty). */
+function textProblem(p: CallParameter, value: string): string | null {
+  if (!hasTextRule(p)) return null;
+  const rule = ruleOf(p);
+  const msg = textRuleError(rule, value);
+  // The server may know words for a pattern this card cannot put in words itself.
+  if (msg && p.hint && !textRuleHint(rule)) return p.hint;
+  return msg;
+}
+
+/** "Your name (a-z, 0-9, -)" → "your name"; "Event ID" → "event ID"; "URL" stays. */
+function fieldName(label: string): string {
+  const s = label.replace(/\s*\([^)]*\)\s*$/, '').trim() || label;
+  return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+}
 
 /** "0,5" → "0.5" (a decimal comma), spaces dropped; anything else is kept and shown as invalid. */
 function normaliseAmount(v: string): string {
@@ -179,21 +199,44 @@ export function BakCard({
   const sponsoredView = !!sponsored || /\bsponsored\b/i.test(amount ?? '');
   const action = meta.links.calls[0];
   const parameters = action?.parameters ?? [];
+  // Typed values, always keyed `${stage}:${name}` (single step or batch alike), so the runner's
+  // batch plan arriving or being withdrawn while idle never drops what was typed.
   const [values, setValues] = useState<Record<string, string>>({});
   const [iconFailed, setIconFailed] = useState(false);
   // 0: the chosen picture; 1: it failed, the call-type photograph instead; 2: that failed too.
   const [photoFailed, setPhotoFailed] = useState(0);
-
-  const handleChange = (name: string, value: string) => {
-    setValues((prev) => ({ ...prev, [name]: value }));
-  };
+  /**
+   * Set once the runner typed into the single-step form: a batch plan that arrives later does not
+   * swap the form under their fingers (it would re-render the fields mid-typing and drop focus).
+   * The step then runs on its own; the next stage mounts a fresh card.
+   */
+  const [pinnedSingle, setPinnedSingle] = useState(false);
 
   const stages = meta.stages ?? [];
   const current = meta.stage ?? 0;
   const multi = stages.length > 1;
   // A batch needs at least two stages and a handler; otherwise the card behaves as before.
-  const batching = !!batch && batch.stages.length > 1 && !!onExecuteBatch && !preview;
+  const batchOffered = !!batch && batch.stages.length > 1 && !!onExecuteBatch && !preview;
+  const batching = batchOffered && !pinnedSingle;
   const batchKey = (stage: number, name: string) => `${stage}:${name}`;
+
+  /** Every input by field key, so a press on the blocked button can focus the one that needs it. */
+  const amountInputs = useRef(new Map<string, HTMLInputElement>());
+  const keepInput = (key: string) => (el: HTMLInputElement | null) => {
+    if (el) amountInputs.current.set(key, el); else amountInputs.current.delete(key);
+  };
+  /** A brief attention pulse on the amount row the runner is sent to (n alternates the animation). */
+  const [pulse, setPulse] = useState<{ key: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!pulse) return;
+    const t = setTimeout(() => setPulse(null), 900);
+    return () => clearTimeout(t);
+  }, [pulse]);
+
+  const handleChange = (key: string, value: string) => {
+    if (!batching) setPinnedSingle(true);
+    setValues((prev) => ({ ...prev, [key]: value }));
+  };
 
   const handleExecute = () => {
     if (batching) {
@@ -208,7 +251,7 @@ export function BakCard({
     if (!action) return;
     const collected: Record<string, string> = {};
     for (const param of parameters) {
-      collected[param.name] = values[param.name] ?? '';
+      collected[param.name] = values[batchKey(current, param.name)] ?? '';
     }
     onExecute(action, collected);
   };
@@ -283,7 +326,7 @@ export function BakCard({
       // Later steps may spend what an earlier one produces, so only the first step's balance is real.
       for (const g of batch!.inputs) for (const p of g.parameters) add(batchKey(g.stage, p.name), g.stage, p, g.stage === current);
     } else {
-      for (const p of parameters) add(p.name, current, p, true);
+      for (const p of parameters) add(batchKey(current, p.name), current, p, true);
     }
     return out;
   }, [meta, batching, batch, parameters, current]);
@@ -326,19 +369,55 @@ export function BakCard({
     };
   };
   const statuses = new Map(slots.map((sl) => [sl.key, statusOf(sl)]));
+  // Every field on the form, in the order it is shown (single step or batch alike).
+  const formFields: Array<{ key: string; param: CallParameter }> = batching
+    ? batch!.inputs.flatMap((g) => g.parameters.map((p) => ({ key: batchKey(g.stage, p.name), param: p })))
+    : parameters.map((p) => ({ key: batchKey(current, p.name), param: p }));
+  // Text inputs whose typed value breaks the rule the server checks (pattern, length).
+  const textErrors = new Map<string, string>();
+  for (const { key, param } of formFields) {
+    if (slotByKey.has(key)) continue;
+    const problem = textProblem(param, values[key] ?? '');
+    if (problem) textErrors.set(key, problem);
+  }
   // Without a wallet (buttonLabel "Connect wallet") the action connects first, as before.
   const gated = showInputs && !buttonLabel;
-  const missing = gated && slots.some((sl) => { const st = statuses.get(sl.key)!; return st.invalid || (st.parsed === null && sl.field.required); });
+  const amountMissing = (sl: AmountSlot) => { const st = statuses.get(sl.key)!; return st.invalid || (st.parsed === null && sl.field.required); };
+  // The first field that still needs the runner (an amount to enter, a text to fix): the button
+  // says so, and a press on it sends focus there.
+  const needs = gated
+    ? formFields.find(({ key }) => { const sl = slotByKey.get(key); return sl ? amountMissing(sl) : textErrors.has(key); })
+    : undefined;
+  const missing = !!needs;
+  const needsText = needs && !slotByKey.has(needs.key) ? fieldName(needs.param.label) : null;
   const short = gated && !missing ? slots.find((sl) => statuses.get(sl.key)!.over) : undefined;
-  const blocked = missing ? 'Enter an amount' : short ? `Not enough ${short.field.unit ?? 'balance'}` : null;
+  const blocked = missing ? (needsText ? `Check ${needsText}` : 'Enter an amount') : short ? `Not enough ${short.field.unit ?? 'balance'}` : null;
   const actionLabel = blocked ?? idleLabel;
+  const missingKey = needs?.key;
+  /** Blocked by a missing amount or a text to fix: the press focuses that field (and never runs the call). */
+  const focusMissing = () => {
+    if (!missingKey) return;
+    const el = amountInputs.current.get(missingKey);
+    if (el) {
+      el.focus();
+      el.select();
+    }
+    setPulse((p) => ({ key: missingKey, n: (p?.n ?? 0) + 1 }));
+  };
   const primary = !batching ? slots[0] : undefined;
   const primaryStatus = primary ? statuses.get(primary.key)! : undefined;
   const capsule = amount === undefined && primary && primaryStatus && showInputs
     ? primaryStatus.total !== null && primary.field.unit
       ? formatTotal(primaryStatus.total, primary.field)
-      : primary.field.fee ? `+${formatBps(primary.field.fee.bps)} fee` : cost
+      : primary.field.fee ? `incl. ${formatBps(primary.field.fee.bps)} fee` : cost
     : cost;
+
+  // The row is the field: a click anywhere on it that is not a chip focuses the figure.
+  const focusRow = (key: string) => (e: { target: EventTarget | null }) => {
+    const t = e.target as HTMLElement | null;
+    if (t && typeof t.closest === 'function' && t.closest('button, input, a')) return;
+    amountInputs.current.get(key)?.focus();
+  };
 
   const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
     const st = statuses.get(sl.key)!;
@@ -367,12 +446,16 @@ export function BakCard({
         key={sl.key}
         className={`jebi-bak__amount${small ? ' jebi-bak__amount--small' : ''}`}
         data-tone={error ? 'error' : undefined}
+        data-empty={st.raw === '' || undefined}
+        data-pulse={pulse?.key === sl.key ? (pulse.n % 2 ? 'a' : 'b') : undefined}
         data-testid="bak-amount"
+        onClick={focusRow(sl.key)}
       >
         <label className="jebi-bak__figure">
           {/* The box sizes itself to the typed figure (a hidden copy of it), so the unit sits right after. */}
           <span className="jebi-bak__figure-box" data-value={st.raw || '0'}>
             <input
+              ref={keepInput(sl.key)}
               className="jebi-bak__figure-input"
               type="text"
               inputMode="decimal"
@@ -405,26 +488,59 @@ export function BakCard({
   const field = (key: string, param: CallParameter, label?: string) => {
     const sl = slotByKey.get(key);
     if (sl) return figure(sl, label, !!label);
+    const ruled = hasTextRule(param);
+    // A pattern with a-z but no capitals: what is typed is lowercased, never otherwise rewritten.
+    const lower = ruled && textRuleLowercase(param.pattern);
+    const problem = textErrors.get(key);
+    const errorId = `jebi-bak-err-${key.replace(/[^\w-]/g, '_')}`;
     const input = (
       <input
         key={key}
+        ref={keepInput(key)}
         className="jebi-bak__input"
         type="text"
         // In a batch the step label sits above the group, so the field names itself inside.
         placeholder={label ? param.label : undefined}
         aria-label={label ? `${label}: ${param.label}` : param.label}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? errorId : undefined}
         value={values[key] ?? ''}
         disabled={isBusy}
         autoComplete="off"
-        onChange={(e) => handleChange(key, e.target.value)}
+        {...(ruled ? { spellCheck: false } : {})}
+        {...(lower ? { autoCapitalize: 'none', autoCorrect: 'off' } : {})}
+        onChange={(e) => {
+          const el = e.target;
+          let v = el.value;
+          if (lower && v !== v.toLowerCase()) {
+            // Rewrite the field in place so the caret stays where the runner is typing.
+            const [start, end] = [el.selectionStart, el.selectionEnd];
+            v = v.toLowerCase();
+            el.value = v;
+            if (start !== null && end !== null) { try { el.setSelectionRange(start, end); } catch { /* not focusable */ } }
+          }
+          handleChange(key, v);
+        }}
       />
     );
-    if (label) return input;
-    return (
+    const box = label ? input : (
       <label className="jebi-bak__field" key={key}>
         <span className="jebi-bak__field-label" aria-hidden="true">{param.label}</span>
         {input}
       </label>
+    );
+    if (!ruled) return box;
+    return (
+      <div
+        className="jebi-bak__text"
+        key={key}
+        data-pulse={pulse?.key === key ? (pulse.n % 2 ? 'a' : 'b') : undefined}
+      >
+        {box}
+        {problem && (
+          <p className="jebi-bak__field-error" id={errorId} data-testid="bak-field-error" aria-live="polite">{problem}</p>
+        )}
+      </div>
     );
   };
   const batchInputs = batching ? batch!.inputs.filter((g) => g.parameters.length > 0) : [];
@@ -452,6 +568,11 @@ export function BakCard({
           loading={lazy ? 'lazy' : undefined}
           decoding="async"
           onError={() => setPhotoFailed((n) => (own && n === 0 ? 1 : 2))}
+          // A server-rendered picture can fail before hydration attaches onError (a taken-down
+          // upload answers 410 at once): catch that case when the element is committed.
+          ref={(el) => {
+            if (el && el.complete && el.naturalWidth === 0) setPhotoFailed((n) => (own && n === 0 ? 1 : 2));
+          }}
         />
       )}
 
@@ -576,7 +697,7 @@ export function BakCard({
 
         {showInputs && !batching && parameters.length > 0 && (
           <div className="jebi-bak__inputs">
-            {parameters.map((param) => field(param.name, param))}
+            {parameters.map((param) => field(batchKey(current, param.name), param))}
           </div>
         )}
 
@@ -593,9 +714,12 @@ export function BakCard({
 
         {showCommission && meta.commission && !sponsoredView && (
           <p className="jebi-bak__commission" data-testid="bak-commission">
-            {meta.commission.symbol
-              ? <>The {meta.commission.symbol} you spend carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>
-              : <>Any ETH sent carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>}
+            {meta.commission.inclusive === false
+              // A fixed or creator-set price: the app must receive it in full, so the commission is added.
+              ? meta.commission.symbol
+                ? <>A {formatBps(meta.commission.bps)} JEBI commission is added on top of the {meta.commission.symbol} price, shared with the card creator.</>
+                : <>Any ETH this step sends carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>
+              : <>A {formatBps(meta.commission.bps)} JEBI commission is included in the {meta.commission.symbol ? `${meta.commission.symbol} ` : ''}amount, shared with the card creator.</>}
           </p>
         )}
 
@@ -604,16 +728,32 @@ export function BakCard({
         <div className="jebi-bak__foot">
           {state.phase === 'idle' && (
             <>
-              <button
-                type="button"
-                className={`jebi-bak__button${warn ? ' jebi-bak__button--review' : ''}${blocked ? ' jebi-bak__button--wait' : ''}`}
-                onClick={handleExecute}
-                disabled={(!action && !batching) || preview || !!blocked}
-                aria-label={`${actionLabel} (${capsule})`}
-              >
-                <span className="jebi-bak__button-label">{actionLabel}</span>
-                <span className="jebi-bak__cost" data-testid="bak-cost">{capsule}</span>
-              </button>
+              {missing ? (
+                // Not a disabled box that reads like a text field: a plain prompt that points up at
+                // the figure and, when pressed, focuses it. It never runs the call.
+                <button
+                  type="button"
+                  className="jebi-bak__button jebi-bak__button--prompt"
+                  onClick={focusMissing}
+                  aria-label={`${blocked} above`}
+                  data-testid={needsText ? 'bak-check-field' : 'bak-enter-amount'}
+                >
+                  <span className="jebi-bak__button-label">{blocked} <span aria-hidden="true">↑</span></span>
+                  {/* "Any amount" / the fee would only repeat the prompt; an explicit cost stays. */}
+                  {amount !== undefined && <span className="jebi-bak__cost" data-testid="bak-cost">{amount}</span>}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`jebi-bak__button${warn ? ' jebi-bak__button--review' : ''}${blocked ? ' jebi-bak__button--wait' : ''}`}
+                  onClick={handleExecute}
+                  disabled={(!action && !batching) || preview || !!blocked}
+                  aria-label={`${actionLabel} (${capsule})`}
+                >
+                  <span className="jebi-bak__button-label">{actionLabel}</span>
+                  <span className="jebi-bak__cost" data-testid="bak-cost">{capsule}</span>
+                </button>
+              )}
               {batching && !inert && (
                 <p className="jebi-bak__line" data-testid="bak-batch-line">
                   One confirmation in {batch!.walletName || 'your wallet'}

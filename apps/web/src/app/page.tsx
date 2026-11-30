@@ -53,6 +53,7 @@ export default async function Home() {
   return (
     <>
       <PageFx />
+      <BlocksMarquee blocks={blocks} />
       <HeroStage>
         <div className="hero-scene">
           <Image src="/img/hero.jpg" alt="" fill preload sizes="100vw" quality={75} />
@@ -101,7 +102,7 @@ export default async function Home() {
           <div className="reveal land-head" data-stagger="">
             <h2 id="earn-title" className="h-section">What a creator earns</h2>
             <p className="lede mt-3">
-              ETH that a card step sends through JebiRouter carries a {commission.feeBps / 100}% commission on top.
+              ETH or tokens that a card step spends through JebiRouter include a {commission.feeBps / 100}% commission, taken out of the amount the runner enters.
               {" "}{commission.creatorShareBps / 100}% of it goes to whoever made the card. Testnet amounts, real terms.
             </p>
           </div>
@@ -130,12 +131,10 @@ export default async function Home() {
           <div className="mt-10">
             <LiveNumbers />
           </div>
-          <h3 className="label reveal mb-4 mt-14">Blocks you can compose with today</h3>
+          <p className="mt-10 text-[13px] text-text-subtle">
+            Public testnet contracts on GIWA Sepolia and Ethereum Sepolia. A block in the registry is not a partnership.
+          </p>
         </div>
-        <BlocksMarquee blocks={blocks} />
-        <p className="container-page mt-4 text-[13px] text-text-subtle" style={{ maxWidth: 1280 }}>
-          Public testnet contracts on GIWA Sepolia and Ethereum Sepolia. A block in the registry is not a partnership.
-        </p>
       </section>
 
       <section id="surfaces" aria-labelledby="surfaces-title" className="container-page land-section" style={{ maxWidth: 1280 }}>

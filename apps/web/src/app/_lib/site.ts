@@ -78,5 +78,5 @@ export const CATEGORY_LABELS: Record<string, string> = {
 export const POINT_REASON_LABELS: Record<string, string> = {
   execute: 'You ran a card',
   creator_execute: 'Someone ran your card',
-  card_create: 'You published a card',
+  card_create: 'First run of your card by someone else',
 };

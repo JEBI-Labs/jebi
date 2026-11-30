@@ -9,9 +9,12 @@ unsigned transaction, and defines the rest itself: Dojang trust metadata, regist
 every block, stage chaining, ERC-20 approvals, the commission router and a plain-words review of
 what the wallet will be asked.
 
-This page is the protocol-level spec. The in-site API reference (being added under `/guide`)
-documents every endpoint of the JEBI server request by request; where the two overlap they describe
-the same handlers.
+This page is the protocol-level spec. The in-site API reference at `/guide/api` (for example
+<https://jebi.app/guide/api>) documents every endpoint of the JEBI server request by request, with
+examples; where the two overlap they describe the same handlers. The API is served by the site itself:
+`https://jebi.app/api/...`, or the alias `https://api.jebi.app/api/...` (same service). Absolute `href`s
+in responses use the server's `NEXT_PUBLIC_BASE_URL`, so the host in the captured examples below is
+whatever that build used.
 
 Reference implementation: [`apps/web/src/lib/call-logic.ts`](../apps/web/src/lib/call-logic.ts)
 (protocol core) and [`apps/web/src/app/api/calls/[shortId]/route.ts`](../apps/web/src/app/api/calls/[shortId]/route.ts)
@@ -44,7 +47,7 @@ are names only.
 
 Server-specific endpoints that a renderer typically also uses are summarised at the end:
 [publishing a card](#publishing-a-card-signed), [MOI points](#points-claim),
-[sponsored calls](#sponsored-calls).
+[block statistics](#block-statistics-apistats), [sponsored calls](#sponsored-calls).
 
 ---
 
@@ -95,7 +98,7 @@ Live response for the single-stage showcase card `qpanskaf` (a tip routed throug
   "stage": 0,
   "chainId": 91342,
   "trust": { "dojang": { "verified": true, "source": "giwa" }, "blocksVerified": true },
-  "commission": { "bps": 100, "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65" }
+  "commission": { "bps": 100, "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65", "inclusive": true }
 }
 ```
 
@@ -106,7 +109,7 @@ Live response for the single-stage showcase card `qpanskaf` (a tip routed throug
 | `label` | string | Primary button text. Multi-stage: `Stage {n}/{total} — {stage label}`. |
 | `links.calls` | array | The buttons. The server always emits exactly one; read `links.calls[0]` and tolerate more. |
 | `links.calls[].href` | string | Absolute URL to `POST`, built from the server's `NEXT_PUBLIC_BASE_URL`. May contain `{param}` placeholders. |
-| `links.calls[].parameters` | array | Inputs to collect. **Key absent** when the stage takes no input. Each: `name` (query name and placeholder), `label`, `required?`. |
+| `links.calls[].parameters` | array | Inputs to collect. **Key absent** when the stage takes no input. Each: `name` (query name and placeholder), `label`, `required?`; a text input with a rule adds `pattern?` (regex the whole trimmed value must match), `minLength?`, `maxLength?` and `hint?` (the rule in plain words). Renderers should check these before `POST`; the server checks them again. |
 | `creator.address` | address | The card's creator, the subject of the Dojang lookup. |
 | `creator.dojang` | `{ verified, source }` | See [Dojang](#the-dojang-field). |
 | `creator.signed` | boolean | `true` when the creator signed the card at creation (every card created through the current API). `false` for legacy unsigned cards, which never show a Dojang mark. |
@@ -114,7 +117,7 @@ Live response for the single-stage showcase card `qpanskaf` (a tip routed throug
 | `stage` | number | Index this response renders. |
 | `chainId` | number | Chain of the current stage: `91342` (GIWA Sepolia), or `11155111` (Ethereum Sepolia) for the bridge deposit block. |
 | `trust` | `{ dojang, blocksVerified }` | `blocksVerified` is true when every stage's `projectVerified` is true. |
-| `commission` | object, optional | Present when the **current** stage goes through the JEBI router: `{ bps, router }`, plus `token` and `symbol` for a token-routed stage. |
+| `commission` | object, optional | Present when the **current** stage goes through the JEBI router: `{ bps, router, inclusive }`, plus `token` and `symbol` for a token-routed stage. `inclusive: true`: the runner types the amount and the commission is included in it (the typed figure is the total spent). `inclusive: false`: a fixed or creator-set price that the target receives in full, so the commission is on top (no routed block works this way today). Absent from older servers. |
 
 `StageSummary`:
 
@@ -208,19 +211,20 @@ Live response for the token-routed card `xkwsp2mc` (Giwater Earn deposit in USDC
   },
   "approvals": [{
     "to": "0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814",
-    "data": "0x095ea7b3…0000000f6950",
+    "data": "0x095ea7b3…0000000f4240",
     "value": "0",
     "chainId": 91342
   }],
-  "message": "Depositing 1 USDC into Giwater Earn. Includes a 1% JEBI commission: 0.01 USDC on top of 1 USDC (1.01 USDC total). You approve the JEBI router for 1.01 USDC instead of the app; the commission is charged only on what the app actually spends, the rest comes back.",
+  "message": "Depositing 1 USDC into Giwater Earn. Includes a 1% JEBI commission: at most 0.009901 USDC of the 1 USDC you spend (the app gets up to 0.990099 USDC). You approve the JEBI router for 1 USDC instead of the app; the commission is charged only on what the app actually spends, the rest comes back.",
   "commission": {
     "bps": 100, "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65",
-    "fee": "10000", "amount": "1000000", "total": "1010000",
-    "token": "0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814", "symbol": "USDC", "decimals": 6
+    "fee": "9901", "amount": "990099", "total": "1000000",
+    "token": "0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814", "symbol": "USDC", "decimals": 6,
+    "inclusive": true
   },
   "review": {
-    "summary": "Approve 1.01 USDC for JEBI router (0x7e05…6f65), then call JEBI router → Giwater Finance (0x7e05…6f65).",
-    "approvals": [{ "token": "0xc7aa29e2fcb71c6396650f8cc76dda20714a5814", "symbol": "USDC", "amount": "1.01",
+    "summary": "Approve 1 USDC for JEBI router (0x7e05…6f65), then call JEBI router → Giwater Finance (0x7e05…6f65).",
+    "approvals": [{ "token": "0xc7aa29e2fcb71c6396650f8cc76dda20714a5814", "symbol": "USDC", "amount": "1",
                     "spender": "0x7e05b723abf92141474b7cf6d54c4447828c6f65", "spenderName": "JEBI router" }],
     "target": "0x7e05b723abf92141474b7cf6d54c4447828c6f65",
     "targetName": "JEBI router → Giwater Finance",
@@ -234,7 +238,7 @@ Live response for the token-routed card `xkwsp2mc` (Giwater Earn deposit in USDC
 | `transaction` | yes | `TxPayload`, below. |
 | `approvals` | no | ERC-20 `approve` transactions to send **before** `transaction`, in order, each confirmed. Absent when none. |
 | `message` | no | Plain-words summary, including the commission when routed. |
-| `commission` | no | Present when `transaction` goes through the JEBI router: `{ bps, router, fee, amount, total }` as decimal strings in wei, or, for a token-routed stage, in raw units of `token` with `symbol` and `decimals`. For tokens `fee` is the most that can be charged: on chain the fee is taken on what the target actually spends and the rest is refunded. |
+| `commission` | no | Present when `transaction` goes through the JEBI router: `{ bps, router, fee, amount, total, inclusive }`, amounts as decimal strings in wei, or, for a token-routed stage, in raw units of `token` with `symbol` and `decimals`. With `inclusive: true` the commission came out of the typed amount: `total` (what is sent or approved) is at most the typed figure and `amount` is what the target gets. With `inclusive: false`, `amount` is a fixed price and `fee` is on top of it. For tokens `fee` is the most that can be charged: on chain the fee is taken on what the target actually spends and the rest is refunded. |
 | `review` | no | Present for every registry (`chain`) stage: what the wallet is about to be asked, **before it opens**. `summary` is one sentence; `approvals[]` names each token, exact amount and spender; `target`/`targetName` the contract called (`JEBI router → {project}` when routed); `value` the ETH sent, formatted. Legacy templates do not return it. |
 | `next` | no | `{ href }` of the next stage. Present on every stage but the last. See [chaining](#chaining-stages). |
 
@@ -244,10 +248,12 @@ Live response for the token-routed card `xkwsp2mc` (Giwater Earn deposit in USDC
 | --- | --- | --- |
 | `to` | address | Contract, router or recipient. |
 | `data` | hex | Calldata; `"0x"` only for a plain ETH send built directly (a legacy `transfer` card, or `jebi.eth.transfer` on a server without the router; with the router it is a `pay` call). |
-| `value` | **decimal string, wei** | Convert before signing: `'0x' + BigInt(value).toString(16)`. Includes the commission when routed (`0.01` ETH tip → `"10100000000000000"`). |
+| `value` | **decimal string, wei** | Convert before signing: `'0x' + BigInt(value).toString(16)`. Includes the commission when routed. A typed amount already includes it: a `0.01` ETH tip → `"10000000000000000"` (the router forwards `9900990099009901` wei and keeps `99009900990099` as the fee). |
 | `chainId` | number | `91342`, or `11155111` for the bridge stage. Switch the wallet to it before signing. |
 
-No `from`, `gas`, `nonce` or fee fields: the wallet supplies them.
+No `from`, `gas`, `nonce` or fee fields: the wallet supplies them. JEBI's own runners (site and
+extension, `packages/core/src/txflow.ts` `runStepSends`) still estimate the call's gas through their
+own RPC after any approve, add 25% and pass it as `gas`; see the renderer checklist.
 
 ### Commission routing
 
@@ -261,6 +267,16 @@ call instead of a direct call if its block allows it ([registry.md](./registry.m
 - **Token** (`sae.launchpad.buy`, `ammora.curve.buy` on the listed curve, `giwater.earn.deposit`):
   `routeToken(target, data, tokenIn, amount, sweep, creator, cardId, maxFeeBps)`, and `approvals` is
   replaced by one `tokenIn.approve(router, amount + fee)` with the fee rounded up.
+
+**Fee-inclusive typed amounts.** On chain the router always charges the fee on top of the routed
+`amount` and forwards `amount` in full to the target. When the runner types the amount (a `user`
+param), the server treats the typed figure as the total: it builds the call with the largest
+`amount` such that `amount + fee(amount) <= typed`, using the router's own rounding (fee rounded down
+for ETH, up for tokens; `amountBeforeFee` / `applyFeeInclusive` in `packages/core/src/router.ts`).
+So `value` (ETH) or the approval (tokens) is at most what was typed, and `commission.inclusive` is
+`true`. A fixed or creator-set price keeps `amount` exact for the target and the commission on top
+(`inclusive: false`); no routed block uses one today. A typed amount too small to carry the
+commission answers `400` (`The amount is too small to cover the 1% JEBI commission.`).
 
 `cardId = keccak256(utf8(shortId))`. `maxFeeBps` is the fee the server quoted, so the transaction
 reverts (`FeeAboveMax`) rather than charge more if the on-chain fee were raised. The fee is split on
@@ -318,8 +334,8 @@ Every non-2xx response is JSON with one `error` key and carries the CORS and sec
 | `400` | `invalid stage` | `stage` is not 1–2 digits (`GET`), not pure digits (`POST`), or out of range. |
 | `400` | `invalid account` | `POST` body `account` missing or malformed. |
 | `400` | `invalid json body` | `POST` body is not JSON. |
-| `400` | Block input errors, for example `missing amount (Amount (ETH))`, `invalid amount: abc`, `amount must be positive`, `invalid amount: at most 6 decimal places`, `invalid name: must be 3-32 characters`, `invalid curve: 0x… is not one of the allowed values` | A placeholder value (or a stored creator value) fails the block's rules ([registry.md](./registry.md#units)). |
-| `400` | `invalid amount: …`, `invalid name: 3-32 chars of a-z, 0-9, hyphen`, `invalid … address: …` | The same for legacy templates (their own builders). |
+| `400` | Block input errors, for example `missing amount (Amount (ETH))`, `invalid amount: abc`, `amount must be positive`, `invalid amount: at most 6 decimal places`, `Your name: use lowercase letters, numbers and hyphens, 3–32 characters.` (text inputs: the field, then its rule in plain words), `invalid curve: 0x… is not one of the allowed values` | A placeholder value (or a stored creator value) fails the block's rules ([registry.md](./registry.md#units)). |
+| `400` | `invalid amount: …`, `Your name: use lowercase letters, numbers and hyphens, 3–32 characters, not starting or ending with a hyphen.`, `invalid … address: …` | The same for legacy templates (their own builders). |
 | `410` | `This legacy token-transfer card is retired: …` | Legacy ERC-20 `transfer` card. |
 | `413` | `request body larger than 4096 bytes` | Oversized `POST` body. |
 | `429` | `too many requests: slow down and retry in a minute` | Per-IP rate limit (with `Retry-After`). |
@@ -351,6 +367,9 @@ Cross-Origin-Resource-Policy: cross-origin
 
 Error responses also carry `Cache-Control: no-store`. Any origin may call the API from browser
 JavaScript; no cookies or credentials are used, and the wallet signature is the only authorisation.
+`next.config.ts` adds `Strict-Transport-Security: max-age=63072000; includeSubDomains` to every response,
+API included; site pages get their own set (HSTS, `nosniff`, `X-Frame-Options: DENY`,
+`frame-ancestors 'none'`, referrer and permissions policies).
 `/.well-known/calls.json` is a static file and carries none of these headers.
 
 ---
@@ -420,6 +439,83 @@ target and selector, or, for a direct stage, calldata re-derived from the card f
 the creator when someone else runs the card, and +20 to the creator once per card on its first
 verified run by someone else; daily caps apply. Full rules: [registry.md](./registry.md#moi-points).
 
+## Block statistics (`/api/stats`)
+
+Read-only figures for every registry block and every creator, served by the same server
+([`apps/web/src/app/api/stats/`](../apps/web/src/app/api/stats/), logic in
+[`apps/web/src/lib/stats.ts`](../apps/web/src/lib/stats.ts) and `stats-source.ts`). They back the
+site's block performance dashboard (`/registry/performance`, `/registry/{blockId}`), the landing page's
+live numbers and the creator earnings on `/points`.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| `GET` | `/api/stats` | `{ source, totals, amounts, trend, unmappedRouterRuns }`: totals over every block |
+| `GET` | `/api/stats/blocks` | `{ source, totals, amounts, blocks[] }`: each block's fixed facts plus its figures |
+| `GET` | `/api/stats/blocks/{id}` | `{ source, block }`: one block, with `recent` runs (newest first) and `allCards` that use it. Unknown id → `404 unknown block` |
+| `GET` | `/api/stats/creators/{account}` | `{ source, account, runs, earned[], cards[], tokens[] }`: a creator's lifetime share per asset and per card, and the tokens to check for a claimable balance. Malformed address → `400 invalid account` |
+
+**How runs are measured.** Two sources, never counted twice:
+
+- **JebiRouter events** (`CallRouted`, `Paid`, `TokenCallRouted`) for routed blocks. Each event is mapped
+  to its block by target and selector (`pay`: the recipient), and to its card by
+  `cardId = keccak256(shortId)`. These runs carry amounts: `spent` (what the target actually received),
+  `commission` and `creatorShare`, in raw units as decimal strings.
+- **The verified-runs ledger** (`PointClaim`, one row per transaction the server verified for points)
+  for blocks called directly (bridge, wrap, Dojang, names, faucets, Quadrix) and the rare direct run of a
+  routed block (a sponsored mint). These have a run count, no amount (`measured: "ledger"`). A ledger
+  row whose transaction also emitted a router event is skipped.
+
+Per block (`BlockStats`): `measured` (`router` | `ledger`), `runs { total, last24h, last7d, router, ledger }`,
+`wallets`, `amounts[] { asset, symbol, decimals, spent, commission, creatorShare }`, `cards { count, top[] }`,
+`lastRun`, `trend { start, counts[14] }` (runs per UTC day). Fixed facts next to them: `id`, `name`,
+`project`, `category`, `chainId`, `target` (null when the creator picks it), `function`, `selector`,
+`commission` (routed through JebiRouter on this server), `needsDojang`, and `onchain` (the JebiRegistry
+record) when the server reads the registry. `totals`: `cardsPublished`, `creators`, `verifiedRuns`,
+`routerRuns`, `runs`, `last24h`, `last7d`, `wallets`, `blocks`, `blocksWithRuns`.
+
+**`source`** on every response: `asOf` (time of the last chain read), `builtAt`, `chainId`, `router`
+(address or `null`), `fromBlock`, `scannedTo`, `stale` (true when the last refresh could not reach the RPC
+and older events are served), `problem` (`off`: no router configured; `unscannable`: no start block
+known for this router; `rpc`; or `null`).
+
+The server scans router logs from the router's deployment block (for the router in
+`contracts/deployments/giwa-sepolia.json`) or from `JEBI_STATS_FROM_BLOCK` (any other router), then
+incrementally; it rebuilds its snapshot at most every 30 seconds. Responses carry
+`Cache-Control: public, max-age=10, stale-while-revalidate=20` and the read rate limit. Testnet amounts
+have no market value; on 2026-11-29 every run counted came from the team's own test wallets.
+
+Abridged example, `GET /api/stats/blocks/jebi.eth.transfer`:
+
+```json
+{
+  "source": { "asOf": "2026-11-29T18:03:07.843Z", "chainId": 91342,
+              "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65",
+              "fromBlock": 42618732, "scannedTo": 42630270, "stale": false, "problem": null },
+  "block": {
+    "id": "jebi.eth.transfer", "name": "Send ETH", "project": { "id": "jebi", "name": "JEBI", "verified": true },
+    "category": "transfer", "chainId": 91342, "target": null, "function": null, "selector": null,
+    "commission": true, "needsDojang": false,
+    "onchain": { "registered": true, "status": "verified", "specHashMatches": true, "registrant": "0x3dac…a00d" },
+    "measured": "router",
+    "runs": { "total": 61, "last24h": 61, "last7d": 61, "router": 61, "ledger": 0 },
+    "wallets": 3,
+    "amounts": [{ "asset": "eth", "symbol": "ETH", "decimals": 18,
+                  "spent": "1630000000000000", "commission": "16300000000000", "creatorShare": "11410000000000" }],
+    "cards": { "count": 1, "top": [{ "shortId": "qpanskaf", "title": "Tip the creator", "runs": 60 }] },
+    "lastRun": { "at": "2026-11-29T16:44:17.000Z", "txHash": "0x7e47…e166", "chainId": 91342 },
+    "trend": { "start": "2026-11-16", "counts": [0, 0, "…", 61] },
+    "recent": [{ "txHash": "0x7e47…e166", "chainId": 91342, "at": "2026-11-29T16:44:17.000Z",
+                 "wallet": "0x194a…5547", "shortId": "qpanskaf", "source": "router",
+                 "amount": { "asset": "eth", "symbol": "ETH", "decimals": 18,
+                             "spent": "10000000000000", "commission": "100000000000" } }],
+    "allCards": [{ "shortId": "qpanskaf", "title": "Tip the creator", "runs": 60, "createdAt": "2026-11-29T08:02:53.887Z" }]
+  }
+}
+```
+
+(All 61 runs above are team test transactions.) A creator's *claimable* balance is not in this API: read
+it on chain with JebiRouter `claimable(account)` and `claimableToken(token, account)`, as `/points` does.
+
 ## Sponsored calls
 
 When a stage summary has `sponsorable: true` (today only `jebi.nft.mint`), the JEBI relayer can pay
@@ -486,14 +582,16 @@ GET /api/calls/9zxn0emz?stage=1 HTTP/1.1
   "links": { "calls": [{
     "href": "https://jebi-app.onrender.com/api/calls/9zxn0emz?stage=1&name={name}",
     "label": "Stage 2/3 — Register your UP name",
-    "parameters": [{ "name": "name", "label": "Your name (a-z, 0-9, -)", "required": true }]
+    "parameters": [{ "name": "name", "label": "Your name (a-z, 0-9, -)", "required": true,
+      "pattern": "[a-z0-9-]{3,32}", "minLength": 3, "maxLength": 32,
+      "hint": "Use lowercase letters, numbers and hyphens, 3–32 characters." }]
   }] },
   "stage": 1,
   "…": "title, description, icon, creator, stages, trust unchanged"
 }
 ```
 
-Posting `?stage=1&name=a` answers `400 {"error":"invalid name: must be 3-32 characters"}`; a valid
+Posting `?stage=1&name=a` answers `400 {"error":"Your name: use lowercase letters, numbers and hyphens, 3–32 characters."}`; a valid
 name returns the `register(name)` transaction with `next` pointing at `stage=2`, whose response has
 no `next`.
 
@@ -504,11 +602,17 @@ no `next`.
 1. Extract the `shortId` from `/b/{shortId}` (or resolve it with `/.well-known/calls.json`).
 2. `GET` the metadata. Show `title`, `description`, the picture, and a visible trust treatment from
    `trust` (creator Dojang and `blocksVerified`), including the warnings above.
-3. Render `links.calls[0]`: one input per `parameter`, one button. Show `commission` when present.
+3. Render `links.calls[0]`: one input per `parameter`, one button. Check a text input against its
+   `pattern` / `minLength` / `maxLength` and show `hint` before `POST`. Show `commission` when present
+   (with `inclusive: true`, say the commission is included in the typed amount).
 4. On activation: connect, switch the wallet to the stage's `chainId` (add GIWA Sepolia with
    `wallet_addEthereumChain` on `4902`), then `POST` the substituted `href` with `{ account }`.
 5. Show `review.summary` before the wallet opens. Send each of `approvals` and wait for its receipt,
-   then `transaction` (`value` converted to hex).
+   then `transaction` (`value` converted to hex). Recommended (what JEBI's runners do): skip an
+   approve the current allowance already covers; after an approve, wait until the allowance is
+   visible through your own RPC (a GIWA Flashblocks receipt is a ~200 ms preconfirmation, and a
+   wallet that estimates gas before its RPC has the new state can fall back to a gas limit the
+   network refuses, "gas limit too high"); then estimate the call's gas yourself and pass it.
 6. On a non-2xx, show `error` and offer a retry; treat wallet rejection as a return to idle.
 7. After the receipt, optionally claim points; if `next.href` was returned, offer *Continue*, `GET`
    it and replace the card in place.

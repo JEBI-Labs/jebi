@@ -6,6 +6,7 @@ const PATHS = {
   "arrow-down": "M8 3v10M4 9l4 4 4-4",
   "chevron-down": "m4 6 4 4 4-4",
   open: "M5 11l6-6M6 5h5v5",
+  refresh: "M13.2 8.5A5.2 5.2 0 1 1 11.6 4.2M12.5 1.8v2.9H9.6",
   check: "M3.5 8.5l3 3 6-7",
   close: "M4 4l8 8M12 4l-8 8",
   menu: "M2.5 5h11M2.5 11h11",

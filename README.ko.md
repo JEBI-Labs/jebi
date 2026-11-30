@@ -5,6 +5,8 @@
 [site-compose]: https://jebi.app/compose
 [site-points]: https://jebi.app/points
 [site-registry]: https://jebi.app/registry
+[site-performance]: https://jebi.app/registry/performance
+[site-api]: https://jebi.app/guide/api
 [site-zip]: https://jebi.app/jebi-extension.zip
 [card-mint]: https://jebi.app/b/cqkd3ecv
 [card-tip]: https://jebi.app/b/qpanskaf
@@ -26,14 +28,14 @@
 - **타깃.** 팔로워를 GIWA 온체인 행동으로 연결하려는 크리에이터, 그리고 자기 컨트랙트에 사용자를 데려와야
   하는 GIWA 프로젝트.
 - **핵심 가치.** 검증된 컨트랙트가 블록이 됩니다. 누구나 블록을 조합해 카드를 만들고 공유하며, 카드가
-  실행되면 보상을 받습니다. 라우터를 거치는 호출에 1% 커미션이 더해지고 그 70%가 생성자 몫이며, MOI
-  포인트도 쌓입니다.
+  실행되면 보상을 받습니다. 라우터를 거치는 호출에는 실행자가 입력한 금액에 포함된 1% 커미션이 있고,
+  그 70%가 생성자 몫입니다. MOI 포인트도 쌓입니다.
 
 GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 실제 온체인 트랜잭션이고, 무료 테스트 ETH로 냅니다.
 
 [![JEBI 사이트: 모든 GIWA 트랜잭션을 공유 카드 한 장으로](docs/assets/readme/01-home.jpg)][site]
 
-**라이브 사이트: <https://jebi.app>** · 사이트 안 문서: [/guide][site-guide] · 개발 문서: [docs/](./docs) (영문)
+**라이브 사이트: <https://jebi.app>** · 사이트 안 문서: [/guide][site-guide] · API 레퍼런스: [/guide/api][site-api] · 블록 대시보드: [/registry/performance][site-performance] · 저장소의 기술 문서: [docs/](./docs) (영문)
 
 ---
 
@@ -63,7 +65,7 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 | 4 | [체인 콜 실행: 카드 한 장에 세 단계](#4-체인-콜-실행-카드-한-장에-세-단계) | 수수료 0.001 ETH + 가스 | 2–3분 |
 | 5 | [금액 카드 실행과 1% 커미션 확인](#5-금액-카드-실행과-1-커미션-확인) | 원하는 소액 | 1분 |
 | 6 | [내 카드 만들어 게시하기](#6-내-카드-만들어-게시하기) | 추가 비용 없음 (가스 없음) | 2–3분 |
-| 7 | [크리에이터 수익과 포인트 확인](#7-크리에이터-수익과-포인트-확인) | 추가 비용 없음 | 1–2분 |
+| 7 | [크리에이터 수익, 포인트, 블록 대시보드 확인](#7-크리에이터-수익-포인트-블록-대시보드-확인) | 추가 비용 없음 | 1–2분 |
 | 8 | [(선택) Ethereum Sepolia에서 오는 브리지 카드](#8-선택-ethereum-sepolia에서-오는-브리지-카드) | Ethereum Sepolia의 Sepolia ETH | 5분 |
 | 9 | [크롬 확장 프로그램 설치, X에서 카드 보기](#9-크롬-확장-프로그램-설치와-x에서-카드-보기) | 크롬, X 계정 | 5분 |
 
@@ -72,15 +74,23 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 **할 일:** **[jebi.app/explore][site-explore]** 를 엽니다. 지갑도 설치도 필요 없습니다.
 
 **보이는 것:** 게시된 카드 목록. 카드마다 사진, 제목, 생성자 주소와 **Dojang verified** 인장(생성자가
-미인증이면 경고), 블록 수가 보입니다. 카드를 열면 **Trust and details** 에서 생성자, 모든 블록이
-레지스트리에 있는지, 실행 횟수, 커미션, 체인 콜이면 단계 목록을 볼 수 있습니다.
+미인증이면 경고), 블록 수가 보입니다.
+
+**카드 링크를 바로 열면** (`jebi.app/b/…`, X에서 공유되는 링크) 사이트 메뉴 없이 **카드만** 보입니다. 그 아래에
+신뢰 정보 한 줄(생성자의 DOJANG 인장, 모든 블록이 레지스트리에 있는지, 실행 횟수), **Details** 펼침(생성자,
+단계별 프로젝트와 체인, 커미션, 날짜, 링크), **Copy link** / **Share on X**, **More cards on JEBI** 가 있습니다.
+
+**지갑이 없는 휴대폰** (예: X 앱 안의 브라우저)에서는 카드 버튼이 **Open in a wallet app** 으로 바뀝니다.
+**Open in MetaMask**, **Open in OKX Wallet** 을 누르면 같은 카드가 지갑 앱의 내장 브라우저에서 열리고(앱이
+없으면 다운로드 페이지), 다른 지갑은 **Copy link** 로 붙여 넣습니다. 이 연결은 코드와 테스트로 만들어 두었고,
+실제 휴대폰에서의 끝까지 확인은 아직입니다.
 
 쇼케이스 카드 7장:
 
 | 카드 | 종류 | 하는 일 |
 | --- | --- | --- |
 | [Mint a JEBI GOURD][card-mint] | 콜 | 샘플 NFT 한 개를 무료로 민트 |
-| [Tip the creator][card-tip] | 콜, 금액 입력 | 입력한 ETH를 카드 생성자에게 전송, 1% 커미션 추가 |
+| [Tip the creator][card-tip] | 콜, 금액 입력 | 입력한 ETH를 카드 생성자에게 전송, 1% 커미션은 입력 금액에 포함 |
 | [Get GIWA-ready][card-ready] | 체인 콜, 블록 3개 | DOJANG 인증(테스트넷 수수료 0.001 ETH) → 업비트 Web3(UP) 이름 → TEST 토큰 10개 |
 | [Try a crypto index with Quadrix][card-quadrix] | 체인 콜, 블록 3개 | 무료 테스트 바스켓 → qDUO 인덱스 참여 → 일부 지분 환매 |
 | [Buy SDOG on SAE][card-sdog] | 체인 콜, 블록 2개 | SAE에서 무료 테스트 ETH(tETH) 받기 → SAE 런치패드에서 SDOG 구매 |
@@ -90,7 +100,7 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 파트너 블록은 GIWA 프로젝트들(GIWA, Ammora, SAE, Giwater Finance, Quadrix Finance)의 공개 테스트넷
 컨트랙트를 호출하며, JEBI가 검토해 등록한 것입니다. 이 프로젝트들과의 파트너십을 뜻하지 않습니다.
 
-![카드 페이지: 왼쪽은 카드, 오른쪽은 신뢰 정보](docs/assets/readme/03-card-mint.jpg)
+![카드 페이지: 카드만, 그 아래 신뢰 정보 한 줄, Details, Copy link, Share on X](docs/assets/readme/03-card-mint.jpg)
 
 ### 2. GIWA Sepolia 지갑 준비
 
@@ -136,8 +146,8 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 - 그 단계의 블록이 대납 가능(sponsorable)으로 표시됨 (현재는 GOURD 민트만);
 - 지갑이 GIWA에서 **DOJANG 인증**됨 (새 지갑은 미인증이며, 4단계에서 인증됩니다);
 - 일반 지갑 주소일 것 (EOA, 또는 Simple7702Account에 위임한 EIP-7702 계정);
-- 하루 한도 안일 것: 지갑당 24시간 한도(작성 시점 라이브 사이트 1회, 코드 기본값 3회), 전체 일일 한도,
-  30초 쿨다운;
+- 하루 한도 안일 것: 지갑당 24시간 한도(라이브 사이트는 2026-11-30 녹화일에 맞춰 10회로 올림, 코드 기본값
+  3회), 전체 일일 한도(라이브 100회), 30초 쿨다운;
 - 릴레이어에 가스 잔액이 충분할 것.
 
 하나라도 맞지 않으면 카드는 그냥 일반 방식으로 실행되고 가스는 본인이 냅니다.
@@ -170,14 +180,16 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 **할 일:** **[Tip the creator][card-tip]** 를 열고 금액(예: `0.001`)을 입력해 실행합니다.
 
-**보이는 것:** 승인 전에 카드가 커미션을 밝힙니다: *Includes a 1% JEBI commission: 0.00001 ETH on top of
-0.001 ETH (0.00101 ETH total).* 지갑은 합계를 요청합니다. 트랜잭션은 **JebiRouter** 를 거치며, 라우터가
-금액을 받는 사람에게 전달하고 1% 수수료를 보관합니다. **그중 70%가 카드 생성자에게**, 30%가 JEBI 트레저리에
-적립되며, 둘 다 라우터에서 인출할 수 있는 잔액입니다.
+**보이는 것:** 입력한 금액이 실제로 쓰는 총액이고, 1% 커미션은 그 안에 포함됩니다. 승인 전에 카드가
+나눈 내역을 밝힙니다: *Includes a 1% JEBI commission: 0.000009900990099009 ETH of the 0.001 ETH you send
+(0.000990099009900991 ETH reaches the app).* 지갑은 0.001 ETH를 요청합니다. 서버가 라우팅 금액(수수료를
+더해도 입력값을 넘지 않는 가장 큰 금액, 라우터와 같은 반올림)을 계산합니다. 트랜잭션은 **JebiRouter** 를
+거치며, 라우터가 그 금액을 받는 사람에게 그대로 전달하고 그 금액에 대한 1% 수수료를 받습니다. **수수료의
+70%가 카드 생성자에게**, 30%가 JEBI 트레저리에 적립되며, 둘 다 라우터에서 인출할 수 있는 잔액입니다.
 
 토큰 카드도 같은 방식으로 그 토큰에서 동작합니다. [Buy SDOG on SAE][card-sdog] (tETH)와
-[Earn with Giwater][card-giwater] (USDC)는 라우터에 금액 + 1%를 승인하고, 수수료는 파트너 컨트랙트가 실제로
-쓴 금액에만 붙습니다. 지갑이 직접 호출해야 하는 블록(브리지, 래핑, DOJANG, 이름, 파우셋, Quadrix)은 직접
+[Earn with Giwater][card-giwater] (USDC)도 입력한 금액이 총액이며, 라우터에는 그 금액 이하만 승인하고,
+수수료는 파트너 컨트랙트가 실제로 쓴 금액에만 붙습니다. 지갑이 직접 호출해야 하는 블록(브리지, 래핑, DOJANG, 이름, 파우셋, Quadrix)은 직접
 호출되며 커미션이 없습니다.
 
 ![금액 카드: 서명 전에 커미션이 표시됨](docs/assets/readme/05-card-tip.jpg)
@@ -198,10 +210,20 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 ![카드 만들기: 블록 고르기, 이어서 세부 정보와 게시](docs/assets/readme/06-compose.jpg)
 
-### 7. 크리에이터 수익과 포인트 확인
+### 7. 크리에이터 수익, 포인트, 블록 대시보드 확인
 
-**MOI 포인트** — **[jebi.app/points][site-points]** 를 열고 연결하면 내 합계, 최근 내역, 리더보드가
-보입니다. 포인트는 트랜잭션이 온체인에서 확인된 뒤에만 적립됩니다.
+**크리에이터 수익** — 누군가 내 카드를 실행한 뒤(또는 6단계의 팁 카드를 직접 실행한 뒤) 카드를 게시한 지갑으로
+**[jebi.app/points][site-points]** 를 엽니다. **Creator earnings** 패널에:
+
+- **Ready to withdraw**: 자산별(ETH와 라우팅 토큰) 지금 인출할 수 있는 커미션. JebiRouter 에서 실시간으로
+  읽고, 자산마다 **Withdraw** 버튼(트랜잭션 한 번, 내 지갑으로).
+- **Earned so far**: 누적 수익(1% 커미션의 70%)과 카드별 수익·실행 수.
+
+`jebi.app/points?account=0x…` 는 아무 지갑의 포인트와 수익을 읽기 전용으로 보여 줍니다. 예: 쇼케이스 생성자
+[`/points?account=0x0a13…5A75`](https://jebi.app/points?account=0x0a1301df431cC9B855620149B865a3aC62d35A75).
+
+**MOI 포인트** — 같은 페이지에 내 합계, 최근 내역, 리더보드가 보입니다. 포인트는 트랜잭션이 온체인에서
+확인된 뒤에만 적립됩니다.
 
 | 이벤트 | 포인트 |
 | --- | --- |
@@ -212,13 +234,20 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 일일 한도가 있습니다(지갑별, 카드별, 생성자별). 내 카드를 내가 실행하면 실행자 포인트만 받고 생성자
 포인트는 없습니다.
 
-**커미션 (ETH)** — 사이트에는 아직 표시되지 않으며 온체인에 있습니다. 6단계에서 만든 팁 카드를 직접(또는
-다른 사람이) 실행한 뒤,
-[익스플로러의 JebiRouter](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65)
-에서 **Contract** 탭을 열어 **`claimable(내 주소)`** (wei 단위)를 읽고, 지갑을 연결한 채 **`withdraw()`** 를
-호출하면 인출됩니다. 토큰 커미션은 `claimableToken(token, account)` 와 `withdrawToken(token)` 입니다.
+같은 잔액은 누구나 온체인에서 확인할 수 있습니다: JebiRouter 의 ETH `claimable(account)` / `withdraw()`,
+토큰 `claimableToken(token, account)` / `withdrawToken(token)`
+([익스플로러](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65)).
 
-![포인트: 적립 방법, 내 포인트, 리더보드](docs/assets/readme/08-points.jpg)
+![/points 의 크리에이터 수익: 인출 가능액, 누적 수익, 카드별](docs/assets/readme/08-points.jpg)
+
+**블록 대시보드** — **[jebi.app/registry/performance][site-performance]** 를 엽니다. 등록된 블록마다 실행 수,
+지갑 수, 라우팅된 금액과 커미션, 블록별 14일 추이가 있고, 블록마다 상세 페이지(`/registry/{블록 id}`)에서 최근
+실행과 그 블록을 쓰는 카드를 볼 수 있습니다. 라우팅되는 블록은 JebiRouter 이벤트로, 직접 호출되는 블록은
+포인트용으로 검증된 실행으로 셉니다. 같은 수치를 API 로도 제공합니다(`GET /api/stats`, `/api/stats/blocks`,
+`/api/stats/blocks/{id}`, `/api/stats/creators/{account}`, [/guide/api][site-api]). **지금 보이는 수치는 사용자가
+아니라 팀의 테스트 지갑에서 나온 것입니다.**
+
+![블록 성과: 합계와 JebiRouter 를 거친 금액](docs/assets/readme/10-dashboard.jpg)
 
 ### 8. (선택) Ethereum Sepolia에서 오는 브리지 카드
 
@@ -256,13 +285,13 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
   - **Reply with a card**: 게시된 카드를 검색해 이 게시물에 카드로 답글을 답니다.
   - **Compose a card**: 카드 만들기. 맨 위에 원탭 *Tip jar for @author* 가 있습니다.
   - **Mint this post as an NFT**: 게시물을 JebiPost 컨트랙트에 NFT로 민트합니다 (게시물당 한 번).
-- 오른쪽 아래 둥근 **JEBI** 버튼은 **Cards**, **Compose**, **Send**, **Me** 탭이 있는 패널을 엽니다.
+- 오른쪽 아래, X 자체 버튼 옆의 둥근 **JEBI** 버튼은 **Cards**, **Compose**, **Send**, **Me** 탭이 있는 패널을 엽니다.
 
 **문제 해결**
 
 | 증상 | 해결 |
 | --- | --- |
-| 링크가 일반 링크로 남음 | 확장 프로그램을 설치·업데이트한 뒤 X 탭을 새로고침합니다. zip은 `jebi.app`, `jebi-app.onrender.com`, `jebi.onrender.com` 링크를 인식하고 다른 호스트는 건드리지 않습니다. `chrome://extensions` 에서 켜져 있는지 확인합니다. |
+| 링크가 일반 링크로 남음 | 확장 프로그램을 설치·업데이트한 뒤 X 탭을 새로고침합니다. zip은 `jebi.app`, `www.jebi.app`, `api.jebi.app`, `jebi-app.onrender.com` 링크를 인식하고 다른 호스트는 건드리지 않습니다. `chrome://extensions` 에서 켜져 있는지 확인합니다. |
 | "Wrong network" / 지갑이 다른 체인 | 카드의 전환 버튼을 누르거나 2단계처럼 GIWA Sepolia를 추가합니다. |
 | "No wallet found" | MetaMask나 OKX Wallet을 설치하고, 켜져 있으며 x.com에서 허용되어 있는지 확인한 뒤 탭을 새로고침합니다. 지갑이 여러 개면 카드가 고르라고 묻습니다 (나중에 패널의 **Me** 탭에서 변경). |
 | "Wallet bridge failed to load" | X가 열린 상태에서 확장 프로그램이 다시 로드된 경우입니다. X 탭을 새로고침합니다. |
@@ -283,8 +312,8 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
   있는지 확인합니다. 누구나 같은 조회를 직접 할 수 있습니다.
 - **체인 콜.** 카드 한 장에 블록 최대 5개, 체인을 넘나들고(Ethereum Sepolia 브리지 → GIWA), 토큰 승인은
   카드가 처리하며, 지갑이 EIP-5792 배치를 지원하면 한 번의 승인으로 실행됩니다.
-- **크리에이터가 배포자이고 보상을 받습니다.** 라우터를 거치는 ETH·토큰 호출에 1%가 붙고 그 70%가 카드
-  생성자 몫이며 라우터에서 인출합니다. 파트너 컨트랙트가 지원하면(Ammora) 생성자를 리퍼러로도 넘깁니다.
+- **크리에이터가 배포자이고 보상을 받습니다.** 라우터를 거치는 ETH·토큰 호출에는 입력 금액에 포함된 1%
+  커미션이 있고 그 70%가 카드 생성자 몫이며 라우터에서 인출합니다. 파트너 컨트랙트가 지원하면(Ammora) 생성자를 리퍼러로도 넘깁니다.
   실행과, 내 카드가 실행될 때 MOI 포인트가 쌓입니다.
 - **한 곳에 묶이지 않습니다.** 같은 링크가 웹(`/b/{shortId}`)과 X 타임라인에서 같은 카드로 열립니다. calls
   API(`GET` 카드 / `POST` 서명 전 트랜잭션)로 다른 렌더러도 같은 일을 할 수 있습니다.
@@ -309,7 +338,7 @@ flowchart LR
 3. 보는 사람의 지갑이 서명해 보냅니다. 라우팅되는 단계는 JebiRouter를 거쳐 커미션이 붙고 생성자에게
    적립됩니다. 서버는 영수증을 온체인에서 확인한 뒤 MOI 포인트를 적립합니다.
 
-자세히 (영문): [docs/overview.md](docs/overview.md), [docs/protocol.md](docs/protocol.md),
+자세히 (영문): [docs/overview.md](docs/overview.md), [docs/protocol.md](docs/protocol.md) (calls API 와 stats API; 예시가 있는 같은 레퍼런스는 사이트의 [/guide/api][site-api]),
 [docs/registry.md](docs/registry.md), [docs/contracts.md](docs/contracts.md), [docs/web.md](docs/web.md),
 [docs/extension.md](docs/extension.md), [docs/operations.md](docs/operations.md),
 [docs/deployment.md](docs/deployment.md).
@@ -321,7 +350,7 @@ flowchart LR
 
 | 컨트랙트 | 주소 | 하는 일 | 소스 검증 |
 | --- | --- | --- | --- |
-| JebiRouter | [`0x7E05B723abf92141474b7cF6d54c4447828c6f65`](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65#code) | 커미션 라우터: 허용된 호출을 전달하고 1%를 더함(상한 5%), 수수료의 70%는 카드 생성자 몫, 인출식 | 예 |
+| JebiRouter | [`0x7E05B723abf92141474b7cF6d54c4447828c6f65`](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65#code) | 커미션 라우터: 허용된 호출에 라우팅 금액을 그대로 전달하고 그 금액에 1% 수수료 부과(상한 5%), 수수료의 70%는 카드 생성자 몫, 인출식 | 예 |
 | JebiFeeVault | [`0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58`](https://sepolia-explorer.giwa.io/address/0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58#code) | 토큰 커미션을 인출 전까지 보관. 라우터가 생성 | 예 |
 | JebiRegistry | [`0x4668a1dd990041Bc187ac50cb788B0882c3B7f12`](https://sepolia-explorer.giwa.io/address/0x4668a1dd990041Bc187ac50cb788B0882c3B7f12#code) | 온체인 블록 레지스트리: 블록 상태와 스펙 해시. 컨트랙트 소유자가 직접 제안 가능 | 예 |
 | JebiNames | [`0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc`](https://sepolia-explorer.giwa.io/address/0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc#code) | DOJANG 인증 지갑당 하나의 양도 불가 `.jebi` 이름. MOI에서 X 핸들 해석 | 예 |
@@ -338,8 +367,9 @@ JEBI가 읽는 GIWA 컨트랙트: EAS `0x420000000000000000000000000000000000002
 
 ```
 apps/
-  web/          Next.js 앱: 사이트(/, /explore, /b/{id}, /compose, /points, /registry, /guide),
-                calls API, 가스 대납(릴레이어, 페이마스터), 포인트, Prisma 스키마와 마이그레이션
+  web/          Next.js 앱: 사이트(/, /explore, /b/{id}, /compose, /points, /registry,
+                /registry/performance, /guide, /guide/api), calls API, stats API, 가스 대납(릴레이어,
+                페이마스터), 포인트, Prisma 스키마와 마이그레이션
   extension/    크롬 MV3 확장 프로그램(WXT): X 타임라인 속 카드, 게시물별 JEBI 메뉴, 패널
 packages/
   core/         공용 로직: 체인 상수, 블록 레지스트리 시드, 트랜잭션 빌더, DOJANG 조회,
@@ -354,7 +384,7 @@ render.yaml     웹 서비스용 Render 블루프린트 (render.bundler.yaml: �
 
 ## 기술 스택
 
-- **웹:** Next.js 16 (App Router), React 19, Tailwind CSS 4, wagmi 2 + viem 2, ConnectKit, TanStack Query
+- **웹:** Next.js 16 (App Router), React 19, Tailwind CSS 4, wagmi 2 + viem 2 (EIP-6963 기반 자체 지갑 선택기), TanStack Query
 - **데이터:** PostgreSQL, Prisma 6
 - **확장 프로그램:** WXT 0.20, Chrome Manifest V3, React 19, Shadow DOM
 - **컨트랙트:** Solidity 0.8.28, Hardhat 2.29, OpenZeppelin 5.6.1; ERC-4337 EntryPoint v0.8, EIP-7702, EIP-5792
@@ -381,15 +411,13 @@ cp apps/web/.env.example apps/web/.env
 # 그리고 apps/web/.env 수정:  DATABASE_URL="postgresql://jebi:jebi@localhost:5432/jebi"
 ```
 
-선택: 라이브 사이트처럼 동작하게(커미션 라우터, 온체인 레지스트리 표시, 컨트랙트 주소) 배포 주소를
+선택: 라이브 사이트처럼 동작하게(커미션 라우터, 온체인 레지스트리 표시) 배포 주소를
 덧붙입니다 (뒤의 줄이 앞의 빈 값을 덮어씁니다).
 
 ```bash
 cat >> apps/web/.env <<'EOF'
 JEBI_ROUTER=0x7E05B723abf92141474b7cF6d54c4447828c6f65
 JEBI_REGISTRY=0x4668a1dd990041Bc187ac50cb788B0882c3B7f12
-NEXT_PUBLIC_JEBI_NFT=0xf91DF55310F03943E5aE8737D0F68Fe137819692
-NEXT_PUBLIC_JEBI_NAMES=0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc
 EOF
 ```
 
@@ -421,8 +449,8 @@ CREATOR_KEY=$(cd apps/web && node -e "console.log(require('viem/accounts').gener
 pnpm -r test
 ```
 
-커밋 `0a3dc69` 에서 565개 모두 통과했습니다: contracts 113, `@jebi/core` 91, `@jebi/ui` 58, extension 121,
-web 182. 사이트 프로덕션 빌드: `pnpm --filter web build`.
+2026-11-30 에 664개 모두 통과했습니다: contracts 113, `@jebi/core` 125, `@jebi/ui` 73, extension 130,
+web 223 (DB가 없으면 Postgres 이미지 테스트 3개는 건너뜀). 사이트 프로덕션 빌드: `pnpm --filter web build`.
 
 **확장 프로그램:**
 
@@ -454,13 +482,19 @@ pnpm --filter extension build                           # apps/extension/.output
   권한은 [contracts/README.md](contracts/README.md#trust-model)에 있으며, 사용자 자금이나 생성자에게 적립된
   수수료를 가져갈 수는 없습니다.
 - **남용 방지:** 가스 대납과 포인트에 지갑별·전체 일일 한도, API 요청 제한, 카드 생성 시 생성자 서명 필수.
+- **헤더:** 페이지는 HSTS, `X-Frame-Options: DENY` / `frame-ancestors 'none'`, `nosniff`, referrer policy,
+  permissions policy 와 함께 서빙되고(`apps/web/next.config.ts`), API 응답은 `default-src 'none'` 을 더합니다
+  (`apps/web/src/lib/cors.ts`).
 - 초기 데모 지갑 두 개는 개발 중 키가 공유되었으므로 공개된 것으로 취급하며, 은퇴한 컨트랙트만 소유합니다
   ([docs/wallets.md](docs/wallets.md)).
 
 ## 로드맵
 
 현재 테스트넷에서 동작: 웹과 X의 카드, 블록 16개, 체인 콜, 커미션 라우터(ETH와 토큰), 온체인 레지스트리,
-민트 가스 대납, MOI 포인트. 다음:
+민트 가스 대납, MOI 포인트, 블록별 성과 대시보드와 stats API, `/points` 의 크리에이터 수익과 인출, 휴대폰용
+지갑 앱 연결이 있는 단독 카드 페이지, `/guide/api` API 레퍼런스. 코드와 테스트로 만들었지만 실제 지갑으로는
+아직 확인하지 않은 것: 한 번의 확인으로 묶는 체인 콜(EIP-5792), 지갑이 주도하는 페이마스터 가스 대납, 지갑 앱
+딥링크, 실제 X 계정에서의 확장 프로그램. 다음:
 
 1. **신뢰:** 지금은 큐레이션된 블록 → 컨트랙트 소유자가 직접 블록 제안(JebiRegistry가 지원, JEBI가 검토) →
    제출된 컨트랙트의 자동 사전 심사.

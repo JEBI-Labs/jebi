@@ -20,6 +20,7 @@ import { TAG_ICON_SVG } from './ui/brand';
 import { loadFonts } from './ui/fonts';
 import { mountToasts } from './ui/kit';
 import { mountWalletPicker } from './ui/WalletPicker';
+import { installKeyGuard, ISLAND_ATTR } from '../../utils/keyguard';
 
 /**
  * HEUNGBU — finds JEBI card links in the X timeline and runs the card in place, puts the JEBI
@@ -150,6 +151,7 @@ const CONTAINED_EVENTS = [
 /** A card's island in the timeline: Shadow DOM keeps X's stylesheet out and our styles in. */
 function createCardHost(): { host: HTMLElement; mountPoint: HTMLElement } {
   const host = document.createElement('div');
+  host.setAttribute(ISLAND_ATTR, '');
   host.style.display = 'block';
   host.style.margin = '12px 0';
 
@@ -355,6 +357,8 @@ export default defineContentScript({
 
   main() {
     console.info('[JEBI] HEUNGBU active', { hosts: HOSTS, apiBase: API_BASE, moi: !!JEBI_NAMES });
+    // Normally already installed at document_start (keyguard.content.ts); this is the fallback.
+    installKeyGuard();
     void initWallet(injectPageScript());
     void loadFonts();
     trackComposerFocus();

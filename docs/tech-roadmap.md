@@ -16,8 +16,8 @@ retired**: no target is allowed on it any more ([contracts.md](contracts.md#lega
 
 ## Current status
 
-Verified on 2026-11-29 against the code and the test site
-(`https://jebi-app.onrender.com/api/health` answered
+Verified on 2026-11-29 against the code and the live site
+(`https://jebi.app/api/health`, same service as `https://jebi-app.onrender.com`, answered
 `features { router: true, registry: true, sponsorship: true, paymaster: true, bundler: false }`,
 `relayer.balance: low`, `paymaster.deposit: low`, `sponsorship: on`).
 
@@ -25,14 +25,20 @@ Verified on 2026-11-29 against the code and the test site
 
 | Piece | Switch | Notes |
 | --- | --- | --- |
-| Commission routing through the one `JebiRouter`: ETH `route`/`pay`, token `routeToken`; 1% on top, 70/30 creator/treasury, `maxFeeBps`, fee on what was spent | `JEBI_ROUTER`, `JEBI_FEE_BPS` | Routed blocks: `jebi.eth.transfer` (`pay`), `jebi.nft.mint` (`route`, no fee at zero value), `sae.launchpad.buy` (tETH), `ammora.curve.buy` on the DexGate curve (WETH), `giwater.earn.deposit` (USDC). |
+| Commission routing through the one `JebiRouter`: ETH `route`/`pay`, token `routeToken`; 1% fee on the routed amount (on the card, included in the typed amount since 2026-11-30), 70/30 creator/treasury, `maxFeeBps`, fee on what was spent | `JEBI_ROUTER`, `JEBI_FEE_BPS` | Routed blocks: `jebi.eth.transfer` (`pay`), `jebi.nft.mint` (`route`, no fee at zero value), `sae.launchpad.buy` (tETH), `ammora.curve.buy` on the DexGate curve (WETH), `giwater.earn.deposit` (USDC). |
 | On-chain registry marks, fail closed to `unverifiable` | `JEBI_REGISTRY` | All 16 seed blocks Verified with matching spec hashes; "List your contract" proposals. |
 | Signed card publishing (EIP-712 `PublishCard`) and strict validation; only `chain` cards creatable | always on | |
 | MOI points bound to router events or re-derived calldata, one transaction → one card, daily caps; creation bonus on the first verified run by someone else | always on | |
-| Relayer sponsorship (EIP-712 `SponsoredCall`, domain v2 with deployment salt), atomic caps, fixed gas, nonce manager | `JEBI_RELAYER_KEY` | Sponsorable: `jebi.nft.mint` only. Live eligibility answers `remaining: 1` for an unused wallet, so the live per-wallet cap appears to be 1 per day. |
+| Relayer sponsorship (EIP-712 `SponsoredCall`, domain v2 with deployment salt), atomic caps, fixed gas, nonce manager | `JEBI_RELAYER_KEY` | Sponsorable: `jebi.nft.mint` only. The live per-wallet cap was 1 per day (global 30) until 2026-11-30, when the test site's Render env was raised to 10 per wallet and 100 overall for recording day; the production value is the next operator's call. |
 | Flashblocks-fast "confirmed" tick (display only) | `NEXT_PUBLIC_FLASHBLOCKS_RPC` | |
 | Card picture uploads and serving | `JEBI_IMAGE_UPLOADS` | `GET /api/images/config` answers `uploads: true`. |
 | Monitoring | always on | `GET /api/health` (flags, bands, queue, no secrets). |
+| Block performance dashboard and stats API: `/registry/performance`, `/registry/{id}`, `GET /api/stats`, `/api/stats/blocks`, `/api/stats/blocks/{id}`, `/api/stats/creators/{account}` | always on; router figures need `JEBI_ROUTER` (and `JEBI_STATS_FROM_BLOCK` for a router other than the manifest's) | Measured from JebiRouter events plus the verified-runs ledger for direct blocks. On 2026-11-29: 94 router runs from 4 wallets, all team test transactions. |
+| Creator earnings on `/points`: claimable ETH and tokens read from JebiRouter, Withdraw per asset, lifetime share per card; `?account=` read only | `JEBI_ROUTER` | Live; a withdrawal from a real wallet has not been recorded since this deploy. |
+| Standalone card page `/b/{id}` (card only, Details disclosure, "More cards on JEBI") | always on | |
+| "Open in a wallet app" on phones without a wallet (MetaMask / OKX deep links) | always on | Built and unit-tested; not yet checked end to end on a real phone. |
+| Landing interactions and the API reference `/guide/api` | always on | |
+| Page security headers (HSTS, frame denial, nosniff, referrer and permissions policies) | always on (`next.config.ts`) | Checked in the `jebi.app` response headers. |
 
 **On, server side only (no wallet uses it yet)**
 
@@ -48,15 +54,18 @@ Verified on 2026-11-29 against the code and the test site
 | Wallet `paymasterService` hand-off in `wallet_sendCalls` | `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` (site), `WXT_PAYMASTER_SERVICE_URL` (extension) | **Unset** on purpose: no wallet advertises EIP-5792 `paymasterService` on chain 91342, and none sends the ERC-7677 `context` the paymaster requires. |
 | One-confirmation chain calls (EIP-5792 `atomic`) | none (follows wallet capabilities) | No wallet seen advertising `atomic` on 91342; every run is step by step. |
 | Real-wallet end-to-end of the hardened paymaster path | — | The on-chain proof with a 7702 EOA predates the policy hardening. |
+| Wallet-app deep links ("Open in a wallet app") | none (phone browsers without a wallet) | Formats from the wallets' docs, unit-tested; not yet opened on a real phone from X's in-app browser. |
+| The extension on a real X account | — | Checked in Chromium against an X fixture (see [extension.md](extension.md#verification)); not yet end to end on x.com with a real login. |
 
 **Roadmap (not built)**
 
 Permit2 signatures in cards (contract path `routeTokenPermit2` exists and is tested; client not
-wired), a creator earnings and withdraw UI (today creators call `withdraw` / `withdrawToken`
-directly), composing proposed community blocks without a seed edit, EIP-7702 authorization-based
+wired), composing proposed community blocks without a seed edit, EIP-7702 authorization-based
 sponsorship for arbitrary contracts, ERC-7715 session keys, passkeys, ERC-7683 bridge intents, EAS
-card provenance, bridge arrival detection, a server-side execution indexer, picture presets and
-uploads in the extension composer, an external audit and multisig admin before mainnet.
+card provenance, bridge arrival detection, a server-side reader that credits direct runs without the
+client's claim (the dashboard already reads router events itself), team-wallet exclusion and Dojang
+share in the published figures, picture uploads in the extension composer (presets are there), an
+external audit and multisig admin before mainnet.
 
 ---
 
@@ -76,7 +85,7 @@ pulls the token from the user, keeps the fee in that token and makes the partner
 | Question | Options | Chosen |
 | --- | --- | --- |
 | How the router gets the tokens | (a) `transferFrom` after the user approves the router; (b) a Permit2 `PermitTransferFrom` signature | **Both.** `routeToken` uses (a). `routeTokenPermit2` uses (b): Permit2 checks the signature against `msg.sender`, so only the signer can use it, through this router, once. (b) is tested but not wired into the cards yet, because the user would still need a one-time `approve(Permit2)`. |
-| Fee currency | input token / ETH / output token | **Input token**, on top: `fee = amountIn × feeBps / 10000`, so the user is pulled for `amountIn + fee`. This matches V1's on-top rule, so the target receives exactly `amountIn`. If the user also sends ETH, the ETH part pays the V1 fee on top as well. |
+| Fee currency | input token / ETH / output token | **Input token**, on top: `fee = amountIn × feeBps / 10000`, so the user is pulled for `amountIn + fee`. This matches V1's on-top rule, so the target receives exactly `amountIn`. If the user also sends ETH, the ETH part pays the V1 fee on top as well. (This is the contract rule. Since 2026-11-30 the server treats an amount the runner types as the total and picks `amountIn` so that `amountIn + fee` fits within it; see `amountBeforeFee` in `packages/core/src/router.ts`.) |
 | Approval to the target | unlimited / exact | **Exact.** The router approves the target for the forwarded amount only and resets the allowance to 0 after the call (`forceApprove`, so USDT-style tokens work). |
 | Outputs sent to `msg.sender` | ignore / sweep | **Sweep by balance delta.** The router returns to the user whatever the tokens in `sweep[]` gained during the call, plus any leftover `tokenIn` and any ETH that came back. Calls whose output already goes to an explicit recipient need no sweep. |
 | Fee custody | on the router / separate vault | **Separate `JebiFeeVault`.** We found that SAE's launchpad pulls tETH from `msg.sender` **without an allowance**. If fees were held on the router, a whitelisted target like that could spend them in a later routed call. So token fees move to a vault that only the router can credit or release. The router holds no token at rest, and any call that leaves a watched balance below its snapshot reverts. |
@@ -155,7 +164,7 @@ and we found no MetaMask delegator code on GIWA Sepolia at the address we checke
 only be demonstrated with a raw private key (a script), not with a real user's wallet. Shipping that
 as a user feature would be a half version, which the brief rules out.
 *Needs:* the executor contract, a funded `JEBI_RELAYER_KEY`, a `POST /api/sponsor` endpoint with a
-policy (DOJANG-verified, one sponsored mint per wallet, target must be JebiNFT, global daily budget,
+policy (DOJANG-verified, a per-wallet daily cap on sponsored mints, target must be JebiNFT, global daily budget,
 per-IP rate limit), and above all wallet support for authorization signing.
 *Effort:* 1–2 days once a wallet signs authorizations. *Risk:* high if the executor is wrong
 (delegation is account-wide), so use an audited pattern only.

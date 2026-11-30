@@ -1,5 +1,6 @@
-# JEBI web service. The live service is `jebi-app` (https://jebi-app.onrender.com, custom domains
-# jebi.app / www.jebi.app); its database is the Render Postgres `jebi-db`, created in the dashboard
+# JEBI web service. The live service is `jebi-app` (https://jebi-app.onrender.com). Custom domains:
+# jebi.app (the site and card links), api.jebi.app (an alias of the same service for API use) and
+# www.jebi.app (redirects to jebi.app). Its database is the Render Postgres `jebi-db`, created in the dashboard
 # (not declared here, so a Blueprint sync never touches it). Production: a paid instance (free
 # instances sleep and cold-start) and a paid database. Runbook: docs/deployment.md.
 # Every variable, commented: deploy/env/web.production.env.example (keep the two in step).
@@ -26,7 +27,7 @@ services:
         sync: false
       # Official GitHub repository shown in the footer; unset = no GitHub link. Inlined at build.
       - key: NEXT_PUBLIC_GITHUB_URL
-        sync: false
+        value: https://github.com/JEBI-Labs/jebi
       - key: GIWA_RPC
         value: https://sepolia-rpc.giwa.io/
       - key: NEXT_PUBLIC_GIWA_RPC
@@ -45,11 +46,8 @@ services:
       # Names are Dojang-gated on chain (JebiNames); this map only adds a "demo" trust-badge source.
       - key: DEMO_ATTESTATIONS_JSON
         value: '{}'
-      # Contract addresses: contracts/deployments/giwa-sepolia.json (deployed 2026-11-29).
-      - key: NEXT_PUBLIC_JEBI_NFT
-        value: "0xf91DF55310F03943E5aE8737D0F68Fe137819692"
-      - key: NEXT_PUBLIC_JEBI_NAMES
-        value: "0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc"
+      # Contract addresses: contracts/deployments/giwa-sepolia.json (deployed 2026-11-29). JebiNFT and
+      # JebiNames are built in (packages/core/src/deployments.ts); only the router and registry are set here.
       # The one JebiRouter (ETH route/pay and token routeToken). JEBI_ROUTER_V2 no longer exists.
       - key: JEBI_ROUTER
         value: "0x7E05B723abf92141474b7cF6d54c4447828c6f65"

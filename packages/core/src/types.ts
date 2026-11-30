@@ -52,6 +52,14 @@ export interface CallParameter {
   name: string;              // query param name, e.g. "amount"
   label: string;             // input placeholder, e.g. "Amount (ETH)"
   required?: boolean;
+  // ---- text inputs only; additive, older servers send none of these ----
+  /** Regex source the whole (trimmed) value must match, e.g. "[a-z0-9-]{3,32}". */
+  pattern?: string;
+  /** Length bounds of the (trimmed) value, in UTF-16 code units as the server counts them. */
+  minLength?: number;
+  maxLength?: number;
+  /** The rule in plain words, e.g. "Use lowercase letters, numbers and hyphens, 3–32 characters." */
+  hint?: string;
 }
 
 export interface LinkedCall {
@@ -91,6 +99,12 @@ export interface CallGetResponse {
     bps: number; router: `0x${string}`;
     /** Token-routed stage (JebiRouter routeToken): the ERC-20 the commission is taken in. */
     token?: `0x${string}`; symbol?: string;
+    /**
+     * True when the runner types the amount and the commission is included in it (the typed
+     * figure is the total spent). False for a fixed or creator-set price, which the target must
+     * receive in full: the commission is then charged on top. Absent from older servers.
+     */
+    inclusive?: boolean;
   };
 }
 
@@ -114,6 +128,12 @@ export interface CallPostResponse {
     /** Token-routed stage (routeToken): amounts are raw units of this ERC-20, `fee` is the most
      * charged (on what the target spends; the rest is refunded). Absent = wei. */
     token?: `0x${string}`; symbol?: string; decimals?: number;
+    /**
+     * True when the commission came out of the runner's typed amount: `total` (what is sent or
+     * approved) is at most the typed figure and `amount` is what the target gets. False: `amount`
+     * is a fixed price and `fee` is on top of it.
+     */
+    inclusive?: boolean;
   };
   /**
    * What the wallet is about to be asked for, in plain words, BEFORE it opens: every approval with

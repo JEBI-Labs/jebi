@@ -9,6 +9,21 @@ import { previewMeta, suggestTitle, type LandingBlock } from "./preview";
 
 const MAX = 3;
 const DRAG_TYPE = "application/x-jebi-block";
+/** The home page shows a few examples; the registry has the rest. */
+const SHELF = 6;
+const LEAD = /^(Mint|Buy|Bridge|Deposit|Join)\b/;
+
+/** One block per project (its most telling one), then the rest in registry order, up to SHELF. */
+function examples(blocks: LandingBlock[]): LandingBlock[] {
+  const perProject = new Map<string, LandingBlock>();
+  for (const b of blocks) {
+    const cur = perProject.get(b.project.name);
+    if (!cur || (!LEAD.test(cur.name) && LEAD.test(b.name))) perProject.set(b.project.name, b);
+  }
+  const out = [...perProject.values()];
+  for (const b of blocks) if (out.length < SHELF && !out.includes(b)) out.push(b);
+  return out.slice(0, SHELF);
+}
 
 /**
  * "Compose in ten seconds": pick up to three registry blocks and watch the card they make. The
@@ -17,6 +32,7 @@ const DRAG_TYPE = "application/x-jebi-block";
  */
 export function MiniComposer({ blocks, composeMax }: { blocks: LandingBlock[]; composeMax: number }) {
   const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks]);
+  const shelf = useMemo(() => examples(blocks), [blocks]);
   const [picked, setPicked] = useState<string[]>([]);
   const [over, setOver] = useState(false);
   const chosen = picked.map((id) => byId.get(id)!).filter(Boolean);
@@ -41,7 +57,7 @@ export function MiniComposer({ blocks, composeMax }: { blocks: LandingBlock[]; c
     <div className="mc">
       <div className="mc-build">
         <div className="mc-shelf" role="group" aria-label="Registry blocks">
-          {blocks.map((b) => (
+          {shelf.map((b) => (
             <button
               key={b.id}
               type="button"
@@ -60,6 +76,12 @@ export function MiniComposer({ blocks, composeMax }: { blocks: LandingBlock[]; c
               <span className="mc-chip-proj">{b.project.name}</span>
             </button>
           ))}
+          {blocks.length > shelf.length && (
+            <Link href="/registry" className="mc-chip mc-chip-more" data-testid="mc-explore">
+              <span>Explore all {blocks.length} blocks</span>
+              <Icon name="arrow-right" size={14} />
+            </Link>
+          )}
         </div>
 
         <div

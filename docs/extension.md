@@ -2,31 +2,35 @@
 
 Chrome MV3, built with [WXT](https://wxt.dev), version **1.0.0**. On x.com it does three things:
 
-1. **Cards in the timeline.** It finds JEBI card links (`https://www.jebi.app/b/{shortId}`) in
+1. **Cards in the timeline.** It finds JEBI card links (`https://jebi.app/b/{shortId}`) in
    tweets and mounts the live card into the tweet, so a call or chain call runs without leaving
    the feed — approvals, network switches, cross-chain stages and MOI points included.
 2. **The JEBI toggle on every tweet.** The JEBI tag mark sits at the end of each tweet's action
    bar (after bookmark/share). Clicking it opens a compact menu anchored to that tweet:
    **Send MOI to @author**, **Reply with a card**, **Compose a card**, **Mint this post as an
    NFT**, **View profile**.
-3. **The launcher.** A round JEBI button at the bottom right opens a card-sized panel over X's
+3. **The launcher.** A round JEBI button at the bottom right, beside X's own buttons, opens a card-sized panel over X's
    right column with four tabs: **Cards**, **Compose**, **Send** and **Me**.
 
 ## Install
 
-1. Download [`jebi-extension.zip`](https://www.jebi.app/jebi-extension.zip) (the site serves it
+1. Download [`jebi-extension.zip`](https://jebi.app/jebi-extension.zip) (the site serves it
    from `apps/web/public/`).
 2. Unzip it. You get a folder named `chrome-mv3` with `manifest.json` inside.
 3. Open `chrome://extensions` and switch on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the `chrome-mv3` folder.
 5. Install [MetaMask](https://metamask.io/download) or [OKX Wallet](https://www.okx.com/web3) if you have not, and get test ETH from a
-   faucet (see the [setup guide](https://www.jebi.app/guide)).
+   faucet (see the [setup guide](https://jebi.app/guide)).
 6. Open [x.com](https://x.com) (reload any tab that was already open). Every tweet's action bar
    ends with the JEBI tag icon; the round JEBI button sits at the bottom right; card links in
    the timeline turn into runnable cards.
 
-The zip is built for production: it talks to `https://www.jebi.app` and recognises links on
-`www.jebi.app`, `jebi.app`, `jebi-app.onrender.com` and `jebi.onrender.com`. To update, replace the folder and press the
+The zip is built for production: it talks to `https://jebi.app` and recognises links on
+`jebi.app`, `www.jebi.app` (which redirects to `jebi.app`), `api.jebi.app` (the API alias of the same
+service) and `jebi-app.onrender.com`. The zip committed at `apps/web/public/jebi-extension.zip` was
+rebuilt this way (`WXT_API_BASE=https://jebi.app`; checked 2026-11-29). An older zip built for
+`www.jebi.app` would depend on the redirect keeping the method of its POST requests, so always ship a
+build with the values under "Configuration". To update, replace the folder and press the
 reload arrow on the extension's tile in `chrome://extensions`, then reload x.com.
 
 ## Layout
@@ -49,6 +53,7 @@ apps/extension/
 │   │   ├── ui/                      Rail kit: brand (logo), kit (icons, Callout, Select, toasts, skeleton,
 │   │   │                            pending strip), css, fonts (Geist via FontFace), WalletPicker
 │   │   └── panel/                   launcher + panel: Panel, CardsTab, ComposeTab, SendTab, MeTab
+│   ├── keyguard.content.ts          document_start content script: installs the key guard before X's scripts run
 │   ├── injected.ts                  page-world script — the only code that touches window.ethereum
 │   └── background.ts                MV3 service worker — every network call
 ├── utils/                           pure logic, unit-tested
@@ -64,8 +69,9 @@ apps/extension/
 │   ├── picture.ts                   which picture a timeline card shows (preset thumbnail, fetched upload, icon)
 │   ├── bridge.ts                    content-script half of the wallet bridge
 │   ├── messages.ts                  content-script ↔ background message contract
+│   ├── keyguard.ts                  keeps X's single-key shortcuts from swallowing typing in JEBI inputs
 │   └── moi.ts                       handle → name → address codec
-└── test/                            vitest: detect, hosts, stages, compose, tweet, wallets, select, bridge, moi, sponsor, flashblocks, picture
+└── test/                            vitest: detect, hosts, stages, compose, tweet, wallets, select, bridge, moi, sponsor, flashblocks, picture, keyguard
 ```
 
 ## Why three worlds
@@ -94,15 +100,16 @@ From [`wxt.config.ts`](../apps/extension/wxt.config.ts):
 | `https://x.com/*`, `https://twitter.com/*` | The timeline the content script runs in |
 | `https://t.co/*` | Unwrapping X's link redirects |
 | `http://localhost/*` | Local dev server (any port) |
-| `https://{host}/*` for each card host | The `WXT_API_BASE` host plus every `WXT_EXTRA_HOSTS` entry. Production: `www.jebi.app`, `jebi.app`, `jebi-app.onrender.com`, `jebi.onrender.com` |
+| `https://{host}/*` for each card host | The `WXT_API_BASE` host plus every `WXT_EXTRA_HOSTS` entry. Production: `jebi.app`, `www.jebi.app`, `api.jebi.app`, `jebi-app.onrender.com` |
 | `https://sepolia-rpc.giwa.io/*` | GIWA Sepolia reads: receipts, balances, JebiNames resolution |
 | `https://ethereum-sepolia-rpc.publicnode.com/*`, `https://11155111.rpc.thirdweb.com/*` | Ethereum Sepolia reads for L1-side stages (receipts, balances), primary and fallback |
 | `https://sepolia-rpc-flashblocks.giwa.io/*` | Only when the build sets `WXT_FLASHBLOCKS_RPC` (both shipped zips do): fast GIWA receipts, display only |
 
 - **`web_accessible_resources`**: `injected.js`, exposed only to `x.com` and `twitter.com`.
 
-Before a Chrome Web Store submission, review this list — see
-[deployment.md](./deployment.md#extension-release).
+Before a Chrome Web Store submission, review this list (drop `http://localhost/*`, keep only the
+production card hosts). The internal handover runbook (`docs/handover/04-deployment.md`, step 11, not
+in the public export) has the build and publishing steps.
 
 ## The detection pipeline
 
@@ -117,7 +124,7 @@ Primitives: [`utils/detect.ts`](../apps/extension/utils/detect.ts) (tests in
 are the host of `WXT_API_BASE` followed by each `WXT_EXTRA_HOSTS` entry, normalised to
 `host[:port]` and de-duplicated. Entries may be bare hosts or URLs; junk entries are dropped, and a
 malformed `WXT_API_BASE` falls back to `localhost:3000`. X shows links without the scheme and
-without `www.`, which is why production lists the apex `jebi.app` next to `www.jebi.app`.
+without `www.`; production lists `www.jebi.app` too, because older links and posts use it.
 
 ### Step 1 — display-text match
 
@@ -239,13 +246,25 @@ rules are in [images.md](./images.md); the extension side is `utils/picture.ts` 
   anything the worker cannot fetch shows the JEBI mark instead of a broken image.
 
 The JEBI origins are the card hosts (`IMAGE_ORIGINS`, from `WXT_API_BASE` and `WXT_EXTRA_HOSTS`)
-plus `www.jebi.app`, `jebi.app` and `jebi-app.onrender.com`. Panel rows use the same thumbnails.
+plus `jebi.app`, `www.jebi.app`, `api.jebi.app` and `jebi-app.onrender.com`. Panel rows use the same thumbnails.
 
 **Event containment** stops twelve event types at the host:
 `click`, `auxclick`, `dblclick`, `mousedown`, `mouseup`, `pointerdown`, `pointerup`, `touchstart`,
 `touchend`, `keydown`, `keyup`, `keypress`. Both halves are necessary — clicks would otherwise
 bubble into X's tweet-level "open this post" handler and navigate away mid-flow, and keystrokes in
 the card's inputs would trigger X's single-letter shortcuts (`l` = like, `r` = reply).
+
+**Key guard** ([`utils/keyguard.ts`](../apps/extension/utils/keyguard.ts), installed by
+[`entrypoints/keyguard.content.ts`](../apps/extension/entrypoints/keyguard.content.ts) at
+`document_start`). Stopping keys at the host is not enough for listeners X registers in the
+**capture** phase on `window` or `document`: they run before the event reaches the host and see it
+retargeted to the host `<div>`, so X's "is the user typing?" test fails and a shortcut such as `.`,
+`j`/`k` or `l` can cancel the keystroke. The guard is a capture listener on `window`, installed
+before X's own scripts so it is first in line. For a printable key without Ctrl/Meta whose real
+target (`composedPath()[0]`) is an editable field inside a JEBI island (`data-jebi-island`), it stops
+the event there; the default action is not cancelled, so the character is still inserted. Our own
+handlers inside the shadow root get an identical copy dispatched with `composed: false`. Escape, Tab,
+Enter, arrows and modified shortcuts are left alone.
 
 **Placement.** The card is inserted after the tweet's text block
 (`[data-testid="tweetText"]`), or after the link-preview card (`[data-testid="card.wrapper"]`) when
@@ -427,8 +446,9 @@ timeline cards and cards opened in the panel. One press of the card's button:
    GIWA Sepolia on `4902`. A refused switch resets quietly; any other failure shows *Switch your
    wallet to …*.
 3. **Build.** `POST /api/calls/{id}?{stage, user params}` with `{ account }` returns
-   `transaction`, optional `approvals[]`, `commission`, `review` and `next`. (The extension does not
-   show `review.summary` yet; the site does.)
+   `transaction`, optional `approvals[]`, `commission`, `review` and `next`. While the step is
+   executing or pending, the card shows `review.summary` (the server's plain-words description of what
+   the wallet will ask) in a note, as the site does (`x.content/runner.tsx`, `data-testid="approve-review"`).
 4. **Balance.** The native balance on the transaction's chain is read through the public RPC; an
    empty or short balance shows *Not enough ETH on …* with faucet links. After a cross-chain stage
    the wording says the bridged funds may still be on their way.
@@ -533,10 +553,15 @@ A stage whose block has a token route (e.g. `giwater.earn.deposit` in USDC, `sae
 tETH, `ammora.curve.buy` in WETH on the listed curve) comes back from `POST /api/calls/{id}` as an
 approval of the JebiRouter (`0x7E05…6f65`) for amount + commission and a `routeToken` call on the
 router. ETH stages that route (`jebi.eth.transfer`, `jebi.nft.mint`) are a single `pay` / `route`
-call with the commission included in `value`. Nothing special is
-needed: the approval goes first and is confirmed, then the router call (or both in one confirmation
-with a batching wallet). The card's commission line names the token — *The USDC you spend carries a
-1% JEBI commission on top, shared with the card creator.* (`meta.commission.symbol`).
+call with the commission included in `value`. A typed amount is the total the runner spends: the
+server picks the routed amount so that amount + commission fits within it (`commission.inclusive`).
+The runner sends the step through `runStepSends` (`packages/core/src/txflow.ts`, shared with the
+site): an approval the current allowance already covers is skipped; after an approval it waits for
+the receipt and then polls the allowance through the worker's RPC (up to 20 s); it estimates the
+router call's gas through that RPC, adds 25% and passes it as `gas`; a "gas limit too high" refusal
+becomes a plain message asking to retry. (With a batching wallet both go in one confirmation.) The
+card's commission line names the token — *A 1% JEBI commission is included in the USDC amount,
+shared with the card creator.* (`meta.commission.symbol`).
 
 The card is the shared `BakCard` (direction "A · Full bleed") in its compact variant, with
 `showTrust`, `showCommission`, `openHref`, `points`, `batch`/`onExecuteBatch`, `notice` (the help
@@ -546,10 +571,13 @@ above), `txUrl`, `picture` (above) and `getBalance`.
 unit, three presets, *Max* and the connected wallet's **Balance** (`packages/ui/src/amount.ts`, the
 same logic as the site). The runner's `getBalance` reads native ETH or the approved/routed ERC-20
 (`balanceOf`) on the stage's chain through the worker's `rpc` message; an unknown balance hides the
-line and never blocks the run. *Max* leaves a gas margin for ETH and backs the commission out so
-amount + fee fits the balance. Only the first stage of a chain call shows a real balance. The
-button reads *Enter an amount* when empty and *Not enough {unit}* when the balance is short, and its
-capsule shows the total with commission. In the feed and the panel a chain call shows the card's segmented progress, not
+line and never blocks the run. *Max* leaves a gas margin for ETH; the commission is included in the
+typed amount, so nothing more is backed out. Only the first stage of a chain call shows a real
+balance. The button reads *Enter an amount ↑* when empty (a press focuses the field instead of
+running), *Check your name ↑* when a text input breaks its rule (checked inline from the parameter's
+`pattern` / `minLength` / `maxLength` / `hint`; lowercase is applied when the pattern has no
+capitals), and *Not enough {unit}* when the balance is short; its capsule shows the typed amount,
+which is the total spent. In the feed and the panel a chain call shows the card's segmented progress, not
 the dense stage list (that is the card page's detail view). In the 380 px panel and the tweet menu
 the title is set at 19 px and clamped to two lines (`NOTICE_CSS` in `theme.ts`).
 
@@ -615,7 +643,9 @@ in the panel never triggers X's shortcuts.
 
 **Launcher.** A round 52 px button with the JEBI tag mark (near-black rounded square, cream
 swallow-tail tag and seed from `design/logo`, bare as the logo rules ask on dark), fixed at the
-bottom right above X's message drawer. It toggles the panel (`aria-expanded`).
+bottom right beside X's own bottom-right buttons, to their left (`right: 92px; bottom: 22px` in
+`panel/styles.ts`; it used to be stacked above them). It toggles the panel (`aria-expanded`). The
+new position has not yet been checked on real X.
 
 **Panel.** A card-sized window (380 px wide, up to 660 px tall, rounded) over X's right column,
 above the launcher; it is not full height. Its header shows the JEBI lockup, *GIWA Sepolia* and the
@@ -627,7 +657,7 @@ comes back to the same place).
 | Tab | What it does | API |
 | --- | --- | --- |
 | **Cards** | Search published cards (debounced, *Load more* via cursor). Each row: icon, title, stage summary (`3 stages · Bridge → Wrap → Buy`), the verified-blocks mark, runs. **Post** and **Copy link** on every row. Clicking a row previews the card in the panel, where it can be run (same runner as the timeline) and posted. | `GET /api/cards?q=&cursor=&limit=20`, `GET /api/calls/{id}` |
-| **Compose** | The site's composer in two steps. **Step 1, the block picker:** blocks from `GET /api/registry` with a server-side search box (`?q=`, the site's matcher), a *Category* select and project chips with counts; each block shows its JebiRegistry record as a muted line when the server reads the on-chain registry (*Verified on chain*, *On chain: proposed*, *On chain, definition differs* or *Not on chain*); the three quick starts (*Tip jar*, *Free mint*, *Bridge, wrap, buy* — or *Mint, then tip* when the registry has no bridge/swap pair); 1–5 stages with reorder/remove. **Step 2, details:** per-stage creator params rendered from `creatorParams` with the site's validation messages (address fields get **Use my wallet**, which connects first if needed), button labels, title, description, an optional *Icon URL*, a live preview and *What you earn*. **Publish** asks the connected wallet for the EIP-712 `PublishCard` signature (*Sign to publish. No gas.*, built by `@jebi/core` `cardPublishTypedData`, signed with `eth_signTypedData_v4` through the bridge) and posts the signed body; a refused signature publishes nothing. Then **Post to X** / **Copy link** / *Open card*. API errors of the form `stage N: …` are shown on that stage. Limits: there is no preset gallery or upload here (uploads are same-origin only), and the server accepts only an empty *Icon URL* or a JEBI preset/upload URL, although the field's hint suggests any square image; a creator param with a closed option list (the Ammora `curve`) is a plain text field here, not a picker, and the server refuses any value outside the list; the *What you earn* box before publishing says "+20 MOI when you publish", while the server pays that +20 only on the card's first verified run by someone else (the success screen says so correctly). | `GET /api/registry`, `GET /api/registry?q=`, `POST /api/blinks` |
+| **Compose** | The site's composer in two steps. **Step 1, the block picker:** blocks from `GET /api/registry` with a server-side search box (`?q=`, the site's matcher), a *Category* select and project chips with counts; each block shows its JebiRegistry record as a muted line when the server reads the on-chain registry (*Verified on chain*, *On chain: proposed*, *On chain, definition differs* or *Not on chain*); the three quick starts (*Tip jar*, *Free mint*, *Bridge, wrap, buy* — or *Mint, then tip* when the registry has no bridge/swap pair); 1–5 stages with reorder/remove. **Step 2, details:** per-stage creator params rendered from `creatorParams` with the site's validation messages (address fields get **Use my wallet**, which connects first if needed), button labels, title, description, a picture chosen from the JEBI preset photographs (`PicturePresets`, the same `@jebi/ui` `PRESETS` and thumbnails as the site; no choice = the call-type photograph), a live preview and *What you earn*. **Publish** asks the connected wallet for the EIP-712 `PublishCard` signature (*Sign to publish. No gas.*, built by `@jebi/core` `cardPublishTypedData`, signed with `eth_signTypedData_v4` through the bridge) and posts the signed body; a refused signature publishes nothing. Then **Post to X** / **Copy link** / *Open card*. API errors of the form `stage N: …` are shown on that stage. Limits: there is no upload here (uploads are same-origin only; the hint says to compose on the site for your own picture); a creator param with a closed option list (the Ammora `curve`) is a plain text field here, not a picker, and the server refuses any value outside the list. *What you earn* states the +20 MOI correctly: it is paid when someone else first runs the card. | `GET /api/registry`, `GET /api/registry?q=`, `POST /api/blinks` |
 | **Send** | ETH on GIWA Sepolia to an address, a `name.jebi` (or bare name) or an `@handle` (lowercase, `_` → `-`), with presets 0.001 / 0.005 / 0.01 / 0.05. Same transfer as *Send MOI*. | `eth_call` to JebiNames |
 | **Me** | Connected account (copy, explorer), network with *Switch to GIWA Sepolia*, MOI points total and the ten most recent events, a link to the site's Points page, connect/disconnect, and *Change wallet* (the picker) when more than one wallet is installed; the status line names the wallet in use. No wallet → install links for MetaMask and OKX Wallet and the setup guide. | `GET /api/points?account=&limit=10` |
 
@@ -636,7 +666,7 @@ listener remembers the last `[data-testid^="tweetTextarea_"]` that had focus, an
 inserted there with `execCommand('insertText')` (the one path X's editor treats as typing). With no
 composer on screen it navigates to `https://x.com/intent/post?text=…`, which opens X's composer
 prefilled with `{title} — run it in one tap on JEBI {link}`. Links always use `WXT_API_BASE`, so the
-production build shares `https://www.jebi.app/b/{id}`.
+production build shares `https://jebi.app/b/{id}`.
 
 **Commission figures in Compose** use the production router terms (`COMMISSION` in
 `utils/compose.ts`: 1% fee, 70% of it to the creator) because the registry API does not say whether
@@ -671,6 +701,13 @@ return /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/.test(name) ? name : null;
 `null` means the registrar could not hold that name under any circumstance, so the menu skips the
 lookup and asks for an address.
 
+**Known limitation: the mapping does not verify handle ownership.** Whoever claims the name a handle
+normalizes to receives tips sent to that handle's author; nothing checks that the name's owner
+controls the X account. On 2026-11-30, for example, the project's own handle @jebi_giwa maps to
+`jebi-giwa`, which nobody has claimed (the demo wallets hold `jebi` and `jameskim-cp`). Next step:
+map a handle only after a proof of the X account (for example a signed message posted from it), or
+say in the tip flow that the name's owner may not be the account's owner.
+
 ### On-chain resolution
 
 `resolveCalldata(name)` encodes `resolve(string)` (selector `0x461a4478`); the content script sends
@@ -691,17 +728,17 @@ stays only because its tests still reference it and can be deleted with them.
 
 | Variable | Read by | Example | Effect when unset |
 | --- | --- | --- | --- |
-| `WXT_API_BASE` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `http://localhost:3000` · `https://www.jebi.app` | Defaults to `http://localhost:3000`. The API every request goes to, the origin of shared card links, and the first card host. |
-| `WXT_EXTRA_HOSTS` | `x.content/config.ts`, `wxt.config.ts` | `jebi.app,jebi-app.onrender.com,jebi.onrender.com` | Only the API host is detected. Comma-separated hosts (or URLs) whose `/b/{id}` links are the same cards; each is detected in the timeline and gets a host permission. |
+| `WXT_API_BASE` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `http://localhost:3000` · `https://jebi.app` | Defaults to `http://localhost:3000`. The API every request goes to, the origin of shared card links, and the first card host. |
+| `WXT_EXTRA_HOSTS` | `x.content/config.ts`, `wxt.config.ts` | `www.jebi.app,api.jebi.app,jebi-app.onrender.com` | Only the API host is detected. Comma-separated hosts (or URLs) whose `/b/{id}` links are the same cards; each is detected in the timeline and gets a host permission. |
 | `WXT_JEBI_NAMES` | `x.content/config.ts` | `0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc` | **Name lookups are silently off**: the tweet menu still appears, but *Send MOI* never prefills a recipient, *View profile* is hidden, and Send takes addresses only. |
 | `WXT_FLASHBLOCKS_RPC` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `https://sepolia-rpc-flashblocks.giwa.io` | Off: GIWA receipts come from the canonical RPC only. When set, the first receipt from either counts as confirmed on the card (display only) and the endpoint's origin is added to the host permissions. Both shipped zips set it. |
-| `WXT_PAYMASTER_SERVICE_URL` | `x.content/config.ts` | `https://www.jebi.app/api/paymaster` | Off (as on the site): `wallet_sendCalls` carries no paymaster capability. When set, passed only to wallets that advertise `paymasterService`. |
+| `WXT_PAYMASTER_SERVICE_URL` | `x.content/config.ts` | `https://jebi.app/api/paymaster` | Off (as on the site): `wallet_sendCalls` carries no paymaster capability. When set, passed only to wallets that advertise `paymasterService`. |
 
 The production build (the zip on the site) uses `apps/extension/.env` (gitignored):
 
 ```
-WXT_API_BASE=https://www.jebi.app
-WXT_EXTRA_HOSTS=jebi.app,jebi-app.onrender.com,jebi.onrender.com
+WXT_API_BASE=https://jebi.app
+WXT_EXTRA_HOSTS=www.jebi.app,api.jebi.app,jebi-app.onrender.com
 WXT_JEBI_NAMES=0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc
 WXT_FLASHBLOCKS_RPC=https://sepolia-rpc-flashblocks.giwa.io
 ```
@@ -723,13 +760,13 @@ cd apps/extension/.output && rm -f ../../web/public/jebi-extension.zip \
   && zip -qr -X ../../web/public/jebi-extension.zip chrome-mv3 && cd -
 
 # (b) Render test build — talks to the Render URL, still recognises jebi.app links
-WXT_API_BASE=https://jebi-app.onrender.com WXT_EXTRA_HOSTS=www.jebi.app,jebi.app \
+WXT_API_BASE=https://jebi-app.onrender.com WXT_EXTRA_HOSTS=jebi.app,www.jebi.app,api.jebi.app \
   WXT_FLASHBLOCKS_RPC=https://sepolia-rpc-flashblocks.giwa.io pnpm --filter extension build
 cd apps/extension/.output && zip -qr -X /path/to/jebi-extension-render-test.zip chrome-mv3 && cd -
 ```
 
 Build (a) last, so `.output` ends on production. Check
-`grep -o 'https://www.jebi.app' chrome-mv3/background.js` in the production zip before shipping: a
+`grep -o 'https://jebi.app' chrome-mv3/background.js` in the production zip before shipping: a
 dev build would point people at localhost.
 
 ## Maintenance surface: X DOM assumptions
@@ -858,3 +895,8 @@ The wallet returns real, confirmed transaction hashes, so receipts and point cla
 against real chain data — but the transactions themselves were not signed in these runs. Real
 MetaMask signing and the real x.com (which needs a login, and whose DOM may drift from the fixture)
 are outside what these runs can prove.
+
+Unit tests: `pnpm --filter extension test` ran 130 tests in 14 files, all passing, on 2026-11-30.
+On 2026-11-30 the founder checked the extension on a real X account (@jebi_giwa): cards rendered in
+the timeline and a tip (router `pay`) went through. Not yet checked there: the new launcher position
+and the key guard on live X.

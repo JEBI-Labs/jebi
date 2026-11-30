@@ -27,7 +27,8 @@ function Figure({ value, label, strong }: { value: number; label: string; strong
 }
 
 /**
- * What a creator earns: the commission JebiRouter takes on top of the ETH a routed step spends,
+ * What a creator earns: the commission JebiRouter takes out of the ETH a routed step spends (the
+ * runner's amount includes it, so it is volume × fee / (1 + fee)),
  * split between the card's creator and JEBI. Terms come from the server (JEBI_FEE_BPS and the
  * router's creatorShareBps), the same values Compose quotes.
  */
@@ -38,7 +39,7 @@ export function EarnCalculator({ feeBps, creatorShareBps }: { feeBps: number; cr
   const id = useId();
 
   const volume = runs * amount;
-  const fee = (volume * feeBps) / 10_000;
+  const fee = (volume * feeBps) / (10_000 + feeBps);
   const creator = (fee * creatorShareBps) / 10_000;
   const jebi = fee - creator;
   const share = creatorShareBps / 100;
@@ -88,7 +89,7 @@ export function EarnCalculator({ feeBps, creatorShareBps }: { feeBps: number; cr
 
       <div className="calc-out">
         <dl className="calc-figs" aria-live="polite">
-          <Figure value={fee} label={`Commission, ${pct(feeBps)} on top, per day`} />
+          <Figure value={fee} label={`Commission, ${pct(feeBps)} included, per day`} />
           <Figure value={creator} label={`You, the creator (${pct(creatorShareBps)})`} strong />
           <Figure value={jebi} label={`JEBI (${pct(10_000 - creatorShareBps)})`} />
         </dl>

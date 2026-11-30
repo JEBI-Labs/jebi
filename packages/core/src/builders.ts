@@ -1,13 +1,17 @@
 import { encodeFunctionData, parseAbi, parseEther, isAddress, encodeAbiParameters } from 'viem';
 import type { TxPayload } from './types';
 import { ADDRESSES, CHAIN_ID } from './chain';
+import { textRuleServerError } from './text-rule';
 
 const ERC20_ABI = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
 const NFT_ABI = parseAbi(['function mint(address to) returns (uint256)']);
 const NAMES_ABI = parseAbi(['function claim(string name)']);
 // Kept in lockstep with JebiNames._isValidName so the card rejects bad names
 // before the wallet ever prompts.
-const NAME_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/;
+export const JEBI_NAME_PATTERN = '[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])';
+/** The .jebi name input: what the card shows and checks, and what the server's message names. */
+export const JEBI_NAME_RULE = { label: 'Your name (a-z, 0-9, -)', pattern: JEBI_NAME_PATTERN, minLength: 3, maxLength: 32 } as const;
+const NAME_RE = new RegExp(`^(?:${JEBI_NAME_PATTERN})$`);
 const EAS_ABI = parseAbi([
   'struct AttestationRequestData { address recipient; uint64 expirationTime; bool revocable; bytes32 refUID; bytes data; uint256 value; }',
   'struct AttestationRequest { bytes32 schema; AttestationRequestData data; }',
@@ -52,7 +56,9 @@ export function buildMintTx(args: { nftContract: string; account: string }): TxP
 // DojangScroll whether msg.sender is verified, so the transaction carries only the name.
 export function buildRegisterNameTx(args: { registrar: string; name: string }): TxPayload {
   assertAddress(args.registrar, 'registrar');
-  if (!NAME_RE.test(args.name)) throw new Error('invalid name: 3-32 chars of a-z, 0-9, hyphen');
+  if (!NAME_RE.test(args.name)) {
+    throw new Error(textRuleServerError(JEBI_NAME_RULE, args.name) ?? 'Your name: enter a name.');
+  }
   return {
     to: args.registrar,
     data: encodeFunctionData({ abi: NAMES_ABI, functionName: 'claim', args: [args.name] }),

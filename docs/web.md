@@ -14,22 +14,23 @@ apps/web/
 │   ├── .well-known/calls.json        protocol manifest (static)
 │   ├── img/cards/*.jpg               the six preset card pictures
 │   └── jebi-extension.zip            the HEUNGBU build the site offers for download
-├── scripts/                          seed-showcase.mjs, resign-showcase.mjs, sign-legacy-cards.mjs, card-signing.mjs
+├── scripts/                          seed-showcase.mjs, resign-showcase.mjs, sign-legacy-cards.mjs, card-signing.mjs,
+│                                     test-runs.mjs (+ test-runs-lib.mjs: team test runs, never user traction)
 ├── test/                             vitest suites (+ regression/ for the audit findings)
 └── src/
     ├── app/
     │   ├── layout.tsx, providers.tsx  fonts, metadata, wagmi + react-query + wallet UI + toasts
     │   ├── tokens.css, globals.css    design tokens ("Rail", copied from design/tokens.css) + Tailwind
-    │   ├── page.tsx                   /             landing
-    │   ├── b/[shortId]/               /b/{id}       card page (server load + client runner)
+    │   ├── page.tsx                   /             landing (interactive sections in _components/landing/)
+    │   ├── b/[shortId]/               /b/{id}       standalone card page (own layout and top bar, server load + client runner)
     │   ├── compose/                   /compose      composer: BlockPicker, PicturePicker, crop
     │   ├── explore/                   /explore      card listing ("Cards" in the menu)
-    │   ├── points/                    /points       leaderboard and wallet history
-    │   ├── registry/                  /registry     block list + "List your contract"
-    │   ├── guide/                     /guide        setup guide ("Docs" in the menu)
+    │   ├── points/                    /points       creator earnings, leaderboard and wallet history
+    │   ├── registry/                  /registry     block list + "List your contract"; performance/ and [id]/ dashboard
+    │   ├── guide/                     /guide        setup guide ("Docs" in the menu); api/ = API reference
     │   ├── dungji/                    /dungji       permanent redirect to /compose
     │   ├── _components/               BakCard wrappers, useCardRunner, wallet picker, landing, ui kit
-    │   ├── _lib/                      client helpers: batch (EIP-5792), flashblocks, sponsor-client, errors, site
+    │   ├── _lib/                      client helpers: batch (EIP-5792), flashblocks, sponsor-client, open-in-wallet, stats-client, errors, site
     │   └── api/                       route handlers (below)
     └── lib/                           server modules (below)
 ```
@@ -38,24 +39,38 @@ apps/web/
 
 | Route | File | Purpose |
 | --- | --- | --- |
-| `/` | `app/page.tsx` | Landing page. |
-| `/b/{shortId}` | `app/b/[shortId]/page.tsx`, `BakClient.tsx` | The card page. The server calls `toGetResponse()` directly (no HTTP hop), with a React `cache()` shared by `generateMetadata` and the page. Open Graph and Twitter images are the card's picture (preset, live upload, or the call-type photograph). Unknown id → `notFound()`. |
-| `/compose` | `app/compose/ComposeClient.tsx`, `BlockPicker.tsx`, `PicturePicker.tsx`, `crop.ts` | Pick 1–5 blocks (search, categories, presets "Tip jar", "Free mint", "Bridge, wrap, buy" or "Mint, then tip"), fill creator params, title, description and picture, see a live preview, then sign and publish. |
+| `/` | `app/page.tsx`, `_components/landing/*` | Landing page: a playable link-to-card sequence (`LinkToCard`), a mini composer (`MiniComposer`, six example blocks, one per project first, and an "Explore all N blocks" link to `/registry`; preview only; publishing is on `/compose`), an earnings calculator (`EarnCalculator`, fee values from the server config), live numbers (`LiveNumbers`, from `GET /api/stats` and `/api/registry`) and the registry blocks (`BlocksMarquee`: a slim marquee fixed directly under the header, 36 px, 34 px on phones; it pauses on pointer and focus). On `/` the header is fixed with the standard translucent surface; header height is 64 px (56 px on phones), set in `globals.css` (`--header-h`, `--rb-h`, `--chrome-h`). |
+| `/b/{shortId}` | `app/b/[shortId]/page.tsx`, `layout.tsx`, `CardTopBar.tsx`, `BakClient.tsx`, `card-page.css` | The standalone card page: only the card, no site navigation or footer (`layout.tsx` replaces the site chrome with a mark and the wallet control; loading, 404 and error states share it). Under the card: a trust line (Dojang, registry, runs), a **Details** disclosure (creator, each step's project and chain, fees, dates, links), Copy link / Share on X and "More cards on JEBI". The server calls `toGetResponse()` directly (no HTTP hop), with a React `cache()` shared by `generateMetadata` and the page. Open Graph and Twitter images are the card's picture (preset, live upload, or the call-type photograph). Unknown id → `notFound()`. On a phone with no wallet the button reads "Open in a wallet app" (below). |
+| `/compose` | `app/compose/ComposeClient.tsx`, `BlockPicker.tsx`, `PicturePicker.tsx`, `crop.ts` | Pick 1–5 blocks (compact picker: search, project chips, a short list with "Show all"; presets "Tip jar", "Free mint", "Bridge, wrap, buy" or "Mint, then tip"), fill creator params, title, description and picture, see a live preview, then sign and publish. |
 | `/dungji` | `app/dungji/page.tsx` | `permanentRedirect("/compose")`. The old builder no longer exists. |
 | `/explore` | `app/explore/` | Published cards, newest first, with stage summaries and run counts (`GET /api/cards`). |
-| `/points` | `app/points/` | MOI leaderboard and a wallet's events. |
-| `/registry` | `app/registry/page.tsx`, `ListContract.tsx` | The seed blocks with their on-chain marks, proposals, and the self-registration form. |
-| `/guide` | `app/guide/page.tsx` | Wallet, network and faucet setup. The in-site API reference is being added under `/guide`. |
+| `/points` | `app/points/page.tsx`, `PointsClient.tsx`, `Earnings.tsx` | **Creator earnings** (commission ready to withdraw, read from JebiRouter `claimable` / `claimableToken` in one multicall every 30 s; a Withdraw button per asset sending `withdraw()` / `withdrawToken(token)`; lifetime share per asset and per card from `GET /api/stats/creators/{account}`), the MOI leaderboard and a wallet's events. `?account=0x…` shows another wallet read only (no Withdraw). |
+| `/registry` | `app/registry/page.tsx`, `ListContract.tsx`, `RegistryNav.tsx` | The seed blocks with their on-chain marks, proposals, and the self-registration form; tabs "Blocks" / "Performance". |
+| `/registry/performance` | `app/registry/performance/page.tsx`, `PerformanceClient.tsx` | Block performance dashboard: totals (runs, wallets, cards, blocks with runs), amounts routed through JebiRouter per asset, a sortable table per block (runs, 7 days, wallets, amount, commission, last run, 14-day sparkline). Polls `GET /api/stats/blocks` every 25 s. |
+| `/registry/{blockId}` | `app/registry/[id]/page.tsx`, `BlockLive.tsx` | One block: its fixed facts (project, target, function, selector, commission, Dojang requirement, on-chain record) and live figures, amounts, recent runs and the cards that use it (`GET /api/stats/blocks/{id}`). Only registry ids have a page. |
+| `/guide` | `app/guide/page.tsx` | Wallet, network and faucet setup ("Docs" in the menu). |
+| `/guide/api` | `app/guide/api/page.tsx`, `endpoints.ts`, `ApiBits.tsx` | API reference: every public endpoint with request and response examples (taken from a running server; `$BASE` becomes the site's origin), errors, EIP-712 types, the image-session message. |
 
-HTML pages carry no security headers of their own (`next.config.ts` sets none); JSON API responses
-do (see [protocol.md](./protocol.md#cors-and-headers)).
+**Security headers.** `next.config.ts` adds HSTS (`max-age=63072000; includeSubDomains`), `nosniff`,
+`Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy:
+frame-ancestors 'none'` and a restrictive `Permissions-Policy` to every page and static file, and only HSTS
+to `/api/*`, whose own headers come from `lib/cors.ts` (see [protocol.md](./protocol.md#cors-and-headers)).
+There is deliberately no full script CSP: Next's inline bootstrap would need a per-request nonce, and
+browser wallets inject scripts into the page.
+
+**Wallet availability** (`_lib/open-in-wallet.ts`, `_components/wallet.tsx`). After hydration the site
+gives EIP-6963 wallets 700 ms to announce themselves. None on a desktop browser → the picker's install
+links; none on a phone or tablet (including X's in-app browser) → "Open in a wallet app": MetaMask
+(`https://link.metamask.io/dapp/{url without https://}`) and OKX Wallet (universal link
+`https://www.okx.com/download?deeplink=` + the encoded `okx://wallet/dapp/url?dappUrl=…`), plus Copy link.
+Pure functions, unit-tested (`test/open-in-wallet.test.ts`); not yet checked end to end on a real phone.
 
 ## API routes
 
 Every route uses the shared plumbing in `lib/http.ts`: CORS and security headers, a capped JSON body
 read (`JEBI_MAX_BODY_BYTES`, default 32 KB, `413` above), per-IP and per-wallet rate limits
 (`429` with `Retry-After`), and generic `500 internal error` replies with the detail logged
-server-side. The in-site API reference (being added under `/guide`) documents each request; the protocol-level
+server-side. The in-site API reference at `/guide/api` documents each request with examples; the protocol-level
 contract is [protocol.md](./protocol.md).
 
 | Method · path | Handler | Purpose | Off when |
@@ -73,6 +88,7 @@ contract is [protocol.md](./protocol.md).
 | `POST /api/bundler` | `api/bundler/route.ts` | Restricted private bundler (JSON-RPC) | as above, or no relayer key, or `JEBI_BUNDLER=false` |
 | `POST /api/images` · `GET /api/images/config` · `GET`/`DELETE /api/images/{id}` | `api/images/**` | Card picture upload, serving, takedown | `JEBI_IMAGE_UPLOADS=false` (upload), `JEBI_ADMIN_TOKEN` unset (takedown) |
 | `GET /api/health` | `api/health/route.ts` | Flags, problems (names only), database, relayer and paymaster bands | — |
+| `GET /api/stats` · `/api/stats/blocks` · `/api/stats/blocks/{id}` · `/api/stats/creators/{account}` | `api/stats/**` | Block performance and creator earnings (below) | router figures empty without `JEBI_ROUTER` |
 
 ## Data model
 
@@ -103,6 +119,7 @@ endpoint, which changes nothing but the signature fields.
 | `userop.ts`, `erc7677.ts`, `bundler.ts`, `paymaster-deps.ts` | ERC-4337 policy, the ERC-7677 paymaster and the restricted bundler. |
 | `images.ts`, `image-session.ts`, `image-store.ts`, `image-deps.ts` | Picture validation, wallet image sessions, capped storage, serving headers, takedown. |
 | `config.ts`, `server-config.ts` | `loadConfig(env)` once at boot: a bad value turns off only its feature and is listed under `problems` in `/api/health` (no secret is ever logged). Builds the GIWA client (timeout, optional fallback RPC) and the Ethereum Sepolia client. Exception: the `JEBI_IMAGE_*` values are parsed by the image routes and a bad value makes those routes fail. |
+| `stats.ts`, `stats-source.ts`, `stats-api.ts` | Block performance. `stats.ts` (pure, `test/stats.test.ts`): decodes JebiRouter `CallRouted` / `Paid` / `TokenCallRouted`, maps each run to its block (target + selector, card id), adds the verified-runs ledger (`PointClaim`) for runs with no router event, aggregates totals, amounts, 14-day trends and creator earnings. `stats-source.ts`: `eth_getLogs` in 10,000-block chunks from the router's deployment block (`ROUTER_DEPLOY_BLOCK` for the manifest router, else `JEBI_STATS_FROM_BLOCK`), then incrementally with a 64-block reorg window; one in-memory snapshot per instance, rebuilt at most every 30 s; on RPC failure the last events are served with `stale: true`. `stats-api.ts`: response shapes. |
 | `http.ts`, `cors.ts`, `rate-limit.ts`, `log.ts`, `db.ts` | Route plumbing, headers, in-memory rate limiter, structured logs, the Prisma singleton. |
 
 ## The card runner
@@ -128,9 +145,15 @@ One press:
 4. `POST` the filled `href` (on the site's own origin, `sameOrigin`, whatever host the href names)
    with `{ account }`; show `review.summary`.
 5. Check the balance against approvals plus value; short → faucet help, nothing sent.
-6. Send each approval and wait for it, then the transaction. With `NEXT_PUBLIC_FLASHBLOCKS_RPC` set,
-   the receipt wait races the canonical RPC against Flashblocks polling (`_lib/flashblocks.ts`);
-   display only.
+6. Send the step through `runStepSends` (`packages/core/src/txflow.ts`, shared with the extension):
+   an approval the current allowance already covers is skipped; after each approval the runner waits
+   for its receipt and then polls the allowance through its own RPC (up to 20 s), because a
+   Flashblocks receipt is a preconfirmation and the wallet's RPC may not have the new state yet;
+   then it estimates the transaction's gas through its own RPC, adds 25% and passes it as `gas`. An
+   estimate that reverts stops the step with the reason (nothing more is sent); "gas limit too high"
+   from the wallet becomes a plain retry message. With `NEXT_PUBLIC_FLASHBLOCKS_RPC` set, each
+   receipt wait races the canonical RPC against Flashblocks polling (`_lib/flashblocks.ts`); display
+   only.
 7. `POST /api/points/claim`, retried on `409`; show `+N MOI`.
 8. With `next`, offer *Continue*; `onNext` loads the next stage into the same card, with the 1–3
    minute notice around a cross-chain stage.
@@ -154,22 +177,22 @@ operator view (defaults, secrets, live values) is [operations.md](./operations.m
 | Variable | Effect |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string. Required. |
-| `NEXT_PUBLIC_BASE_URL` | Public origin, inlined at build time: every card link, API `href`, `next.href`, sponsor salt and the icon origin are built from it. |
+| `NEXT_PUBLIC_BASE_URL` | Public origin, inlined at build time: every card link, API `href`, `next.href`, sponsor salt and the icon origin are built from it. Production: `https://jebi.app` (not `api.jebi.app` or `www.jebi.app`). |
 | `GIWA_RPC`, `GIWA_RPC_FALLBACK`, `JEBI_RPC_TIMEOUT_MS` | Server GIWA RPC, optional fallback, timeout (default 8000 ms). |
 | `NEXT_PUBLIC_GIWA_RPC`, `NEXT_PUBLIC_SEPOLIA_RPC`, `SEPOLIA_RPC` | Browser and server RPCs (Sepolia for the bridge stage). |
 | `NEXT_PUBLIC_FLASHBLOCKS_RPC` | Fast "confirmed" tick, display only. Off when empty. |
 | `JEBI_ROUTER`, `JEBI_FEE_BPS` | Commission router and its fee (must equal the router's on-chain `feeBps`). Off → every call direct. `JEBI_ROUTER_V2` is ignored and reported as a problem. |
+| `JEBI_STATS_FROM_BLOCK` | Optional. First block the dashboard scans for router events when `JEBI_ROUTER` is not the manifest's router (a redeployed router). Unset for the manifest router. |
 | `JEBI_REGISTRY` | On-chain registry marks. Off → seed flags only. |
 | `JEBI_RELAYER_KEY`, `JEBI_SPONSOR_*`, `JEBI_RELAYER_*` | Relayer sponsorship and its policy. |
 | `JEBI_PAYMASTER`, `JEBI_PAYMASTER_SIGNER_KEY`, `JEBI_PAYMASTER_*`, `JEBI_BUNDLER`, `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` | ERC-7677 paymaster, private bundler, and the client hand-off. |
 | `JEBI_IMAGE_*`, `JEBI_ADMIN_TOKEN` | Picture uploads and takedown. |
 | `JEBI_POINTS_*`, `JEBI_RATE_LIMIT*`, `JEBI_MAX_BODY_BYTES` | Points caps, rate limits, body limit. |
 | `STAMP_SCHEMA_UID`, `DEMO_ATTESTATIONS_JSON` | EAS stamp schema for `jebi.eas.stamp`; optional demo Dojang map (keep `{}`; names do not use it). |
-| `NEXT_PUBLIC_GITHUB_URL` | Footer GitHub link; empty hides it. |
+| `NEXT_PUBLIC_GITHUB_URL` | Footer GitHub link; empty hides it. The organisation is `https://github.com/JEBI-Labs`; set the repository URL once it exists. |
 
 `NEXT_PUBLIC_*` values are inlined into the client bundle at build time. Contract addresses for the
-browser come from `packages/core/src/deployments.ts`, not from environment variables;
-`NEXT_PUBLIC_JEBI_NFT` and `NEXT_PUBLIC_JEBI_NAMES` in `.env.example` are read by no code.
+browser come from `packages/core/src/deployments.ts`, not from environment variables.
 
 ## Commands
 

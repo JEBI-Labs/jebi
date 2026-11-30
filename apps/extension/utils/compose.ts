@@ -214,7 +214,7 @@ export function earningLines(blocks: ComposerBlock[], commission = COMMISSION): 
   if (routed.length) {
     const effective = (commission.feeBps * commission.creatorShareBps) / 10_000;
     lines.push(
-      `Commission on ${routed.map((b) => b.name).join(', ')}: runners pay ${pct(commission.feeBps)} on top of the ETH they send; ${pct(effective)} of the amount is yours through the JebiRouter.`,
+      `Commission on ${routed.map((b) => b.name).join(', ')}: a ${pct(commission.feeBps)} commission is included in what runners spend; ${pct(effective)} of the amount is yours through the JebiRouter.`,
     );
   }
   for (const b of blocks.filter((x) => x.referral)) {

@@ -53,9 +53,36 @@ describe('chain card GET', () => {
     expect(second.links.calls[0].href).toBe('https://jebi.test/api/calls/ab12cd34?stage=1&name={name}');
     expect(second.stage).toBe(1);
     expect(second.stages?.map((s) => s.blockId)).toEqual(['jebi.nft.mint', 'jebi.names.claim']);
+    // A text input carries its rules, so the card can check what is typed before sending it.
+    expect(second.links.calls[0].parameters).toEqual([{
+      name: 'name', label: 'Your name (a-z, 0-9, -)', required: true,
+      pattern: '[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])', minLength: 3, maxLength: 32,
+      hint: 'Use lowercase letters, numbers and hyphens, 3–32 characters, not starting or ending with a hyphen.',
+    }]);
+  });
+  it('UP name: GET exposes the rule; a bad name is a 400 in plain words', () => {
+    const up = chain([{ blockId: 'giwa.upname.register', params: {} }]);
+    expect(toGetResponse(up, { baseUrl: BASE_URL, dojang }).links.calls[0].parameters).toEqual([{
+      name: 'name', label: 'Your name (a-z, 0-9, -)', required: true,
+      pattern: '[a-z0-9-]{3,32}', minLength: 3, maxLength: 32,
+      hint: 'Use lowercase letters, numbers and hyphens, 3–32 characters.',
+    }]);
+    try {
+      toPostResponse(up, { name: 'JEBI_MASTER' }, ACCT, postOpts());
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(CallError);
+      expect((e as CallError).status).toBe(400);
+      expect((e as Error).message).toBe('Your name: use lowercase letters, numbers and hyphens, 3–32 characters.');
+    }
+  });
+  it('amount inputs carry no text rules', () => {
+    expect(toGetResponse(single, { baseUrl: BASE_URL, dojang }).links.calls[0].parameters).toEqual([{ name: 'amount', label: 'Amount (ETH)', required: true }]);
   });
   it('commission metadata only on routed stages', () => {
-    expect(toGetResponse(twoStage, { baseUrl: BASE_URL, dojang, router: ROUTER }).commission).toEqual({ bps: 100, router: ROUTER.address });
+    // A free mint has no typed amount: inclusive is false (any ETH would carry the fee on top).
+    expect(toGetResponse(twoStage, { baseUrl: BASE_URL, dojang, router: ROUTER }).commission).toEqual({ bps: 100, router: ROUTER.address, inclusive: false });
+    expect(toGetResponse(single, { baseUrl: BASE_URL, dojang, router: ROUTER }).commission).toEqual({ bps: 100, router: ROUTER.address, inclusive: true });
     expect(toGetResponse(twoStage, { baseUrl: BASE_URL, dojang, router: ROUTER, stage: 1 }).commission).toBeUndefined();
   });
   it('blocksVerified is false when any stage project is unverified', () => {
@@ -102,18 +129,33 @@ describe('chain card POST', () => {
     expect(res.next).toBeUndefined();
     expect(res.commission).toBeUndefined();
   });
-  it('routed ETH send → router.pay with fee on top and a plain-words message', () => {
+  it('routed ETH send → router.pay with the fee included in the typed amount and a plain-words message', () => {
     const res = toPostResponse(single, { amount: '1' }, ACCT, postOpts({ router: ROUTER }));
     expect(res.transaction.to).toBe(ROUTER.address);
-    expect(res.transaction.value).toBe(parseEther('1.01').toString());
+    // Typed 1 ETH: msg.value never exceeds it; the recipient gets what is left after the 1%.
+    expect(res.transaction.value).toBe('999999999999999999');
     const { functionName, args } = decodeFunctionData({ abi: JEBI_ROUTER_ABI, data: res.transaction.data });
     expect(functionName).toBe('pay');
     expect(args).toEqual([RECIPIENT, CREATOR, cardIdOf('ab12cd34'), ROUTER.feeBps]);
-    expect(res.message).toBe(`Sending 1 ETH to ${RECIPIENT}. Includes a 1% JEBI commission: 0.01 ETH on top of 1 ETH (1.01 ETH total).`);
+    expect(res.message).toBe(`Sending 1 ETH to ${RECIPIENT}. Includes a 1% JEBI commission: 0.0099009900990099 ETH of the 0.999999999999999999 ETH you send (0.990099009900990099 ETH reaches the app).`);
     expect(res.commission).toEqual({
-      bps: 100, router: ROUTER.address, fee: parseEther('0.01').toString(),
-      amount: parseEther('1').toString(), total: parseEther('1.01').toString(),
+      bps: 100, router: ROUTER.address, fee: '9900990099009900',
+      amount: '990099009900990099', total: '999999999999999999', inclusive: true,
     });
+  });
+  it('a fixed price keeps the commission on top: the target still receives the exact price', () => {
+    const transfer = SEED_BLOCKS.find((b) => b.id === 'jebi.eth.transfer')!;
+    const fixed: BlockDef = { ...transfer, id: 'test.fixed.pay', value: { source: 'fixed', wei: parseEther('0.002').toString() } };
+    const registry = createBlockRegistry([...SEED_BLOCKS, fixed]);
+    const card = chain([{ blockId: 'test.fixed.pay', params: { recipient: RECIPIENT } }]);
+    expect(toGetResponse(card, { baseUrl: BASE_URL, dojang, router: ROUTER, registry }).commission).toEqual({ bps: 100, router: ROUTER.address, inclusive: false });
+    const res = toPostResponse(card, {}, ACCT, postOpts({ router: ROUTER, registry }));
+    expect(res.transaction.value).toBe(parseEther('0.00202').toString());
+    expect(res.commission).toMatchObject({ amount: parseEther('0.002').toString(), fee: parseEther('0.00002').toString(), inclusive: false });
+    expect(res.message).toContain('on top of the 0.002 ETH price');
+  });
+  it('1 wei typed goes through whole (the ETH fee rounds down to 0)', () => {
+    expect(toPostResponse(single, { amount: '0.000000000000000001' }, ACCT, postOpts({ router: ROUTER })).transaction.value).toBe('1');
   });
   it('two stages: mint (routed via route()) then name (never routed), with next links', () => {
     const first = toPostResponse(twoStage, { stage: '0' }, ACCT, postOpts({ router: ROUTER }));

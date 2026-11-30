@@ -1,0 +1,197 @@
+/* ==========================================================================
+   Card page (/b/{shortId}): the standalone view of one card, as opened from a link on X.
+   The card is the hero; the only chrome is the mark and the wallet control. Rules are scoped to
+   `.cp` and doubled up (`.cp .cp-card …`) where they adjust the card, because the card's own
+   inline stylesheet comes later in the document.
+   ========================================================================== */
+.cp {
+  --cp-top: 56px;
+  --cp-card-w: 420px;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+/* Quiet ground: the card's own photograph, blurred far out and darkened; static, painted once. */
+.cp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background-color: var(--bg);
+  background-size: cover;
+  background-position: center;
+  filter: blur(64px) saturate(1.15) brightness(0.62);
+  transform: scale(1.3);
+  pointer-events: none;
+}
+.cp::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 70% at 50% 35%, rgba(11, 10, 8, 0), rgba(11, 10, 8, 0.7) 75%),
+    linear-gradient(180deg, rgba(11, 10, 8, 0.25), rgba(11, 10, 8, 0.55));
+}
+
+.cp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--cp-top);
+  padding-inline: var(--gutter);
+  flex: none;
+}
+.cp-mark { display: block; border-radius: 6px; }
+.cp-mark img { display: block; height: 24px; width: auto; }
+
+.cp-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px var(--gutter) 24px;
+}
+.cp-card, .cp-under { width: 100%; max-width: var(--cp-card-w); }
+/* the facts line may run a little wider than the card, so it stays on one row */
+.cp-under .cp-facts { align-self: center; width: min(560px, calc(100vw - 2 * var(--gutter))); }
+.cp .cp-card .jebi-bak { box-shadow: inset 0 0 0 1px rgba(245, 242, 234, 0.1), 0 24px 64px rgba(0, 0, 0, 0.5); }
+.cp .cp-card .jebi-bak.jebi-bak--warn { box-shadow: inset 0 0 0 1px rgba(240, 174, 60, 0.55), 0 24px 64px rgba(0, 0, 0, 0.5); }
+
+/* One line of trust facts */
+.cp-under { display: flex; flex-direction: column; gap: 12px; }
+.cp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.cp-facts > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.cp-facts .cp-warn { color: var(--warning); }
+.cp-facts .cp-addr { color: var(--text-subtle); font-size: 12.5px; }
+
+/* Details: a quiet disclosure, closed by default */
+.cp-details {
+  border-radius: 16px;
+  background: rgba(20, 18, 16, 0.62);
+  box-shadow: inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.cp-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 16px;
+  font-size: 14px;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: color var(--dur-fast) var(--ease);
+}
+.cp-details > summary::-webkit-details-marker { display: none; }
+.cp-details > summary:hover { color: var(--text); }
+.cp-details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cp-chev { transition: transform var(--dur-fast) var(--ease); }
+.cp-details[open] > summary { color: var(--text); }
+.cp-details[open] .cp-chev { transform: rotate(90deg); }
+.cp-details-body { padding: 0 16px 16px; font-size: 14px; }
+.cp-details-body .row-list { box-shadow: inset 0 1px 0 var(--line); }
+
+.cp-share > div > div { justify-content: center; }
+
+.cp-foot {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 8px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+  font-size: 13px;
+}
+.cp-foot-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-subtle); text-decoration: none; border-radius: 6px; transition: color var(--dur-fast) var(--ease); }
+.cp-foot-link:hover { color: var(--text); }
+
+/* Skeleton and empty states in the card's own shape */
+.cp .cp-skel { min-height: 560px; }
+.cp-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 472px;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--jebi-surface);
+  box-shadow: inset 0 0 0 1px var(--line), 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+.cp-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgba(240, 118, 106, 0.12); color: var(--danger); }
+.cp-empty-title { margin-top: 12px; font: 600 28px/1.1 var(--jebi-font-display); letter-spacing: -0.02em; color: var(--text); }
+.cp-empty-icon + .cp-empty-title { margin-top: 20px; }
+.cp-empty-body { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--text-muted); }
+
+/* Wide desktop: a little more air above the card */
+@media (min-width: 821px) and (min-height: 860px) {
+  .cp-stage { padding-top: 32px; }
+}
+
+/* ---- Phone: the card fills the width, and all of it (pill included) fits the first screen ----
+   svh is the viewport with the browser's bars shown (X's in-app browser included), so the card
+   never hides under them. The facts line keeps a row of its own below. */
+@media (max-width: 480px) {
+  .cp { --cp-top: 52px; --cp-reserve: 104px; }
+  .cp-top { padding-inline: 12px 8px; }
+  .cp-stage { gap: 10px; padding: 0 8px 16px; }
+  .cp-card, .cp-under { max-width: none; }
+  .cp-under { padding-inline: 4px; }
+  .cp-under .cp-facts { width: auto; align-self: stretch; }
+  /* the card's own meta line already names the creator's address */
+  .cp-facts { gap: 4px 12px; }
+  .cp-facts .cp-addr { display: none; }
+  .cp-backdrop { display: none; }
+  .cp::before { display: none; }
+
+  .cp .cp-card .jebi-bak { min-height: calc(100vh - var(--cp-reserve)); min-height: calc(100svh - var(--cp-reserve)); box-shadow: inset 0 0 0 1px rgba(245, 242, 234, 0.1); }
+  .cp .cp-card .jebi-bak.jebi-bak--warn { box-shadow: inset 0 0 0 1px rgba(240, 174, 60, 0.55); }
+  .cp .cp-skel, .cp .cp-empty { min-height: calc(100vh - var(--cp-reserve)); min-height: calc(100svh - var(--cp-reserve)); }
+
+  /* The detail view's dense stage list lives under Details here; the card shows the step bar,
+     as the phone deck does, and the photograph band gives way before the text does. */
+  .cp .cp-card .jebi-bak--detail .jebi-bak__stages { display: none; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__steps { display: flex; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__title { -webkit-line-clamp: 2; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__description { display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden; }
+  .cp .cp-card .jebi-bak--detail.jebi-bak--full .jebi-bak__bottom { margin-top: 0; padding-top: clamp(64px, 17svh, 132px); }
+
+  /* With an amount figure (the phone deck's rules, keyed to this page) */
+  .cp .cp-card .jebi-bak--amount .jebi-bak__description { -webkit-line-clamp: 1; }
+}
+@media (max-width: 480px) and (max-height: 760px) {
+  .cp .cp-card .jebi-bak--amount .jebi-bak__description { display: none; }
+  .cp .cp-card .jebi-bak__amount--small .jebi-bak__chips { display: none; }
+  .cp .cp-card .jebi-bak--detail.jebi-bak--full .jebi-bak__bottom { padding-top: clamp(56px, 12svh, 96px); }
+}
+@media (max-width: 480px) and (max-height: 700px) {
+  .cp .cp-card .jebi-bak--amount .jebi-bak__title { -webkit-line-clamp: 1; font-size: 24px; }
+  .cp .cp-card .jebi-bak--amount .jebi-bak__figure-box { font-size: 28px; line-height: 32px; }
+  .cp .cp-card .jebi-bak--amount .jebi-bak__figure-input { height: 32px; }
+  .cp .cp-card .jebi-bak--amount .jebi-bak__metaline { margin-bottom: 10px; }
+  .cp .cp-card .jebi-bak__description { -webkit-line-clamp: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-chev, .cp-details > summary, .cp-foot-link { transition: none; }
+}

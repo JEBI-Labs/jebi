@@ -21,8 +21,8 @@ OpenZeppelin 5.6.1. Owner and treasury of everything owned: the **admin key**
 | **JebiFeeVault** (created by the router) | `0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58` | same | [verified](https://sepolia-explorer.giwa.io/address/0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58#code) |
 | **JebiRegistry** | `0x4668a1dd990041Bc187ac50cb788B0882c3B7f12` | `0xac585c121f7f1e86238100310d76393a636c7152a2898035c153aa3b5fe566b7` | [verified](https://sepolia-explorer.giwa.io/address/0x4668a1dd990041Bc187ac50cb788B0882c3B7f12#code) |
 | **JebiNames** | `0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc` | `0x9d79da5211a4d765259ce43511644b653f75f0e17d06b86f13601d6f030e8494` | [verified](https://sepolia-explorer.giwa.io/address/0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc#code) |
-| **JebiNFT** (sample collection) | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | `0x8e5468e56fff198b9adefca2848e86607f220035ffa3af43ebdb0d6d3eff6166` | not verified (see below) |
-| **JebiPaymaster** (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | `0x3c2b5e69dff1c3b9bce3f3364e3b69da2058c68496ab16bfd9523e01bf028ee2` (from the admin key) | not verified (see below) |
+| **JebiNFT** (sample collection) | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | `0x8e5468e56fff198b9adefca2848e86607f220035ffa3af43ebdb0d6d3eff6166` | [verified](https://sepolia-explorer.giwa.io/address/0xf91DF55310F03943E5aE8737D0F68Fe137819692#code) |
+| **JebiPaymaster** (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | `0x3c2b5e69dff1c3b9bce3f3364e3b69da2058c68496ab16bfd9523e01bf028ee2` (from the admin key) | [verified](https://sepolia-explorer.giwa.io/address/0x3bbd9429295340fE252F9ceAD9aAFa4763da144a#code) |
 
 External: EntryPoint v0.8 `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108`, Simple7702Account
 `0xe6Cae83BdE06E4c305530e199D7217f42808555B`, Permit2 `0x000000000022D473030F116dDEE9F6B43aC78BA3`,
@@ -30,11 +30,9 @@ DojangScroll `0xd5077b67dcb56caC8b270C7788FC3E6ee03F17B9` (attester ids: Upbit K
 `0xd99b42e7…3034`, GIWA testnet faucet `0xaa92f8c1…d678`), EAS predeploy
 `0x4200000000000000000000000000000000000021`.
 
-**Source verification.** JebiNFT and VerifyingPaymaster could not be verified: GIWA's explorer sits
-behind a Cloudflare WAF that rejects any submission containing OpenZeppelin 5.6.1's
-`utils/Bytes.sol`, because that file contains the text `concat(` (an SQL-injection rule). Both are
-reproducible from the manifest's settings; verify them through the explorer UI or ask GIWA to allow
-the request.
+**Source verification.** Every live contract is source-verified on the explorer, JebiNFT and the
+VerifyingPaymaster included (their first API submissions were refused by the explorer's WAF because
+OpenZeppelin 5.6.1's `utils/Bytes.sol` contains the text `concat(`; they were verified afterwards).
 
 ### Roles
 
@@ -178,11 +176,11 @@ Configuration transactions (admin key): `setCalls` `0xdb6d8b5e…b774`, `setWatc
 
 | ID | Status | Regression test (`contracts/test/regression/`) |
 | --- | --- | --- |
-| OPS-01 | Fixed: fresh admin owns everything from deployment; Ownable2Step; renounce disabled; deploy scripts require owner/treasury | `V2-09 / OPS-01 …`, `OPS-01: two-step ownership …`, core `deployments.test.ts` |
+| OPS-01 | Fixed: fresh admin owns everything from deployment; Ownable2Step; renounce disabled (except on the vendored VerifyingPaymaster: never call it there, see operations.md); deploy scripts require owner/treasury | `V2-09 / OPS-01 …`, `OPS-01: two-step ownership …`, core `deployments.test.ts` |
 | V2-01 | Fixed: per-target selector allowlist; withdraw/redeem/transferFrom & co. never allowable | `V2-01: a share allowance …` |
 | V2-02 | Fixed: per-target watched token (tETH on the SAE launchpad) | `V2-02: tokens stranded …` |
 | V2-03 | Fixed: `maxFeeBps` on every entry point | `V2-03 …`, `V2-03b …` |
-| V2-04 | Fixed on chain: selector, token, spent and fee in events; no free no-op routes; zero `pay` refused. Server-side matching is the next step | `V2-04: events name the selector …` |
+| V2-04 | Fixed: on chain, events carry selector, token, spent and fee, and zero `pay` is refused; server side, `apps/web/src/lib/points.ts` binds a routed claim to the card id, the stage target and selector, and never weights by amount | `V2-04: events name the selector …` |
 | V2-05 | Fixed: fee on the amount spent (ETH and tokens) | `V2-05 …`, `V2-05b …` |
 | V2-06 | Fixed: per-transfer measured, saturating vault credit; rebasing tokens documented unsupported | `V2-06 …` |
 | V2-07 | Fixed: token fee rounds up (ETH keeps exact quote parity) | `V2-07 …` |
@@ -195,10 +193,10 @@ Configuration transactions (admin key): `setCalls` `0xdb6d8b5e…b774`, `setWatc
 | REG-04 | Fixed: zero selector only for creator targets or flagged ETH sends | `REG-04 …` |
 | REG-05 | Mitigated: canonical slugs on chain; `controls()` remains as honest as the target, proposals are reviewed | `REG-05 / canonical slugs …` |
 | NAMES-01 | Fixed: DojangScroll check on chain | `NAMES-01 …` |
-| PM-01/02/03 | Server policy, open (next engineer). On chain: new paymaster, new signer, admin-owned; charge per op bounded by signed fields | `PM-01: with the recommended signing caps …` |
+| PM-01/02/03 | Fixed (server policy): gas and fee caps per operation (`lib/userop.ts`), caps reserved atomically before signing (`lib/reservation.ts`), sender must be a Simple7702Account delegation (fail closed). On chain: new paymaster, new signer, admin-owned | `PM-01: with the recommended signing caps …` |
 | Dead code | Removed: registry's unreachable `_transition` branch, `setStatus`; V1/V2 sources; demo scripts | — |
 | Web S-1 (contract half) | Fixed: `_mint` | `S-1: a sponsored mint …` (+ `JebiNFT` unit test) |
-| Web C-2/C-3 (contract-adjacent) | C-3 fixed: Ammora curve from a closed list, target and spender in card metadata. C-2 (unauthenticated creator) is server work | web `REGRESSION C-3 …` |
+| Web C-2/C-3 (contract-adjacent) | Fixed: cards carry the creator's EIP-712 `PublishCard` signature (C-2); Ammora curve from a closed list, target and spender in card metadata and the POST `review` (C-3) | web `REGRESSION C-3 …` |
 
 ## Legacy
 

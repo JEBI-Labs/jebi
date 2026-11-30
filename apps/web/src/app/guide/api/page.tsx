@@ -7,7 +7,7 @@ import { GROUPS, type Endpoint } from "./endpoints";
 
 export const metadata: Metadata = {
   title: "API reference",
-  description: "The JEBI HTTP API: card metadata and transactions, publishing, registry blocks, points, sponsored gas, images and health, with live examples.",
+  description: "The JEBI HTTP API: card metadata and transactions, publishing, registry blocks, points, sponsored gas, images, block stats and health, with live examples.",
 };
 
 // Rate limits and the base URL come from the server's configuration; re-read every hour.

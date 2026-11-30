@@ -287,6 +287,14 @@ export const CSS = `
 .jebi-bak__input:hover { box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .3); }
 .jebi-bak__input:focus-visible { box-shadow: inset 0 0 0 1px var(--jc-focus), 0 0 0 1px var(--jc-focus); background: rgba(245, 242, 234, .1); }
 .jebi-bak__input:disabled { opacity: .6; }
+/* a text input whose value breaks its rule: the danger hairline, and one plain line under it */
+.jebi-bak__input[aria-invalid="true"],
+.jebi-bak__input[aria-invalid="true"]:hover { box-shadow: inset 0 0 0 1px var(--jc-danger); }
+.jebi-bak__input[aria-invalid="true"]:focus-visible { box-shadow: inset 0 0 0 1px var(--jc-danger), 0 0 0 1px var(--jc-danger); }
+.jebi-bak__text { display: flex; flex-direction: column; gap: 6px; border-radius: 14px; }
+.jebi-bak__text[data-pulse="a"] { animation: jebi-bak-pulse-a .8s var(--jc-ease); }
+.jebi-bak__text[data-pulse="b"] { animation: jebi-bak-pulse-b .8s var(--jc-ease); }
+.jebi-bak__field-error { margin: 0; padding: 0 2px; color: var(--jc-danger); font-size: 12.5px; line-height: 16px; overflow-wrap: anywhere; }
 
 /* an amount is a figure, not a box: display type, unit in mono, a hairline, the balance at right */
 .jebi-bak__amount { display: flex; flex-direction: column; min-width: 0; }
@@ -339,6 +347,32 @@ export const CSS = `
 }
 .jebi-bak__figure-input::placeholder { color: rgba(245, 242, 234, .3); opacity: 1; }
 .jebi-bak__figure-input:disabled { opacity: .6; }
+/* the row is the field: text cursor everywhere but the chips, a resting caret cue while empty */
+.jebi-bak__amount { cursor: text; }
+.jebi-bak__amount .jebi-bak__chip { cursor: pointer; }
+.jebi-bak__amount[data-empty] .jebi-bak__figure { border-bottom-color: rgba(245, 242, 234, .36); }
+.jebi-bak__figure-box::before {
+  content: '';
+  grid-area: 1 / 1;
+  justify-self: end;
+  align-self: center;
+  width: 2px;
+  height: 60%;
+  border-radius: 1px;
+  background: rgba(245, 242, 234, .5);
+  pointer-events: none;
+  opacity: 0;
+}
+.jebi-bak__amount[data-empty] .jebi-bak__figure-box::before { opacity: 1; }
+.jebi-bak__amount[data-empty] .jebi-bak__figure:focus-within .jebi-bak__figure-box::before { opacity: 0; }
+.jebi-bak__figure:focus-within { outline: 2px solid var(--jc-focus); outline-offset: 2px; border-radius: 4px; }
+/* "Enter an amount ↑": the runner was sent to the figure; a brief pulse shows which one */
+@keyframes jebi-bak-pulse-a { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 242, 234, 0); } 35% { box-shadow: 0 0 0 6px rgba(245, 242, 234, .18); } }
+@keyframes jebi-bak-pulse-b { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 242, 234, 0); } 35% { box-shadow: 0 0 0 6px rgba(245, 242, 234, .18); } }
+.jebi-bak__amount[data-pulse] { border-radius: 8px; }
+.jebi-bak__amount[data-pulse="a"] { animation: jebi-bak-pulse-a .8s var(--jc-ease); }
+.jebi-bak__amount[data-pulse="b"] { animation: jebi-bak-pulse-b .8s var(--jc-ease); }
+.jebi-bak__amount[data-pulse] .jebi-bak__figure { border-bottom-color: var(--jc-focus); }
 .jebi-bak__unit { flex: none; font: 500 13px/1 var(--jc-mono); color: var(--jc-text-2); }
 .jebi-bak__balance {
   flex: none;
@@ -434,6 +468,15 @@ export const CSS = `
 .jebi-bak__button--review:hover:not(:disabled), .jebi-bak__button--retry:hover:not(:disabled) { background: rgba(245, 242, 234, .1); }
 .jebi-bak__button--retry { justify-content: center; padding-left: 8px; }
 .jebi-bak__button--next { margin-top: 8px; }
+/* blocked only by a missing amount: plain words pointing up, not a box that reads like a field */
+.jebi-bak__button--prompt {
+  justify-content: center;
+  padding-left: 8px;
+  background: transparent;
+  color: var(--jc-text-2);
+  font-weight: 500;
+}
+.jebi-bak__button--prompt:hover:not(:disabled) { background: transparent; color: var(--jc-text); text-decoration: underline; text-underline-offset: 3px; }
 .jebi-bak__spin {
   flex: none;
   width: 14px;

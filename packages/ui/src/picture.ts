@@ -14,10 +14,25 @@
 export const PRESETS = ['chain', 'mint', 'name', 'stamp', 'tip', 'seed'] as const;
 export type Preset = (typeof PRESETS)[number];
 
-/** JEBI origins whose preset and upload URLs are card pictures (besides the page's own origin). */
+/** The house set, named for people (design/README.md, "Pictures"). Shared by the site and the extension. */
+export const PRESET_NAMES: Record<Preset, string> = {
+  chain: 'Joined blocks',
+  mint: 'Brass pass',
+  name: 'Paper tag',
+  stamp: 'Stone seal',
+  tip: 'Bowl of seeds',
+  seed: 'Brass seed',
+};
+
+/**
+ * JEBI origins whose preset and upload URLs are card pictures (besides the page's own origin):
+ * the site (jebi.app), its API alias (api.jebi.app), the www name that redirects to it, and the
+ * Render service. Mirrored by apps/web/src/lib/cards.ts JEBI_ORIGINS (a test keeps them equal).
+ */
 export const DEFAULT_IMAGE_ORIGINS: readonly string[] = [
-  'https://www.jebi.app',
   'https://jebi.app',
+  'https://www.jebi.app',
+  'https://api.jebi.app',
   'https://jebi-app.onrender.com',
 ];
 

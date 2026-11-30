@@ -46,6 +46,8 @@ interface TxParams {
   data: string;
   value: string; // wei, decimal string
   chainId?: number; // defaults to GIWA Sepolia
+  /** Gas limit as a hex quantity, estimated by the card runner; absent = the wallet estimates. */
+  gas?: string;
 }
 
 /**
@@ -176,7 +178,7 @@ async function handle(method: string, params: unknown): Promise<unknown> {
   }
 
   if (method === 'sendTx') {
-    const { to, data, value, chainId = GIWA_ID } = params as TxParams;
+    const { to, data, value, chainId = GIWA_ID, gas } = params as TxParams;
     const accounts = (await eth.request({ method: 'eth_accounts' })) as string[];
     const [from] = accounts ?? [];
     if (!from) throw new Error('Wallet is locked. Connect it and try again.');
@@ -192,6 +194,7 @@ async function handle(method: string, params: unknown): Promise<unknown> {
           // The calls API returns wei as a decimal string; EIP-1193 wants hex quantity.
           value: '0x' + BigInt(value || '0').toString(16),
           chainId: toHex(chainId),
+          ...(typeof gas === 'string' && /^0x[0-9a-fA-F]+$/.test(gas) ? { gas } : {}),
         },
       ],
     });

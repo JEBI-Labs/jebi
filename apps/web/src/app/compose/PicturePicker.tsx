@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSignMessage } from "wagmi";
-import { PRESETS, type Preset } from "@jebi/ui";
+import { PRESETS, PRESET_NAMES, type Preset } from "@jebi/ui";
 import { encodeSessionHeader, SESSION_HEADER } from "@/lib/images";
 import {
   imageSessionKey, imageSessionMessage, newImageSessionFields, sessionStillValid, type ImageSession,
@@ -19,15 +19,6 @@ export type PictureChoice =
   | { kind: "preset"; name: Preset }
   | { kind: "upload"; id: string; url: string; size: number };
 
-/** The house set, named for people (design/README.md, "Pictures"). */
-export const PRESET_NAMES: Record<Preset, string> = {
-  chain: "Joined blocks",
-  mint: "Brass pass",
-  name: "Paper tag",
-  stamp: "Stone seal",
-  tip: "Bowl of seeds",
-  seed: "Brass seed",
-};
 
 interface UploadsConfig { uploads: boolean; perWallet: number; remaining: number }
 

@@ -2,9 +2,11 @@ import Link from "next/link";
 import type { LandingBlock } from "./preview";
 
 /**
- * Registry blocks grouped by project, drifting slowly (CSS only). Hover or keyboard focus pauses
- * it; with reduced motion it is a plain row that scrolls sideways. The second copy of the row
- * exists only for the seamless loop and is hidden from assistive tech and the tab order.
+ * The blocks band on the home page: a slim strip fixed directly under the site header (it shares
+ * the header's surface, so the two read as one bar) where the registry's blocks, grouped by project,
+ * drift slowly left. Hover or keyboard focus pauses it; with reduced motion it is a plain row that
+ * scrolls sideways. The second copy of the row exists only for the seamless loop and is hidden from
+ * assistive tech and the tab order.
  */
 export function BlocksMarquee({ blocks }: { blocks: LandingBlock[] }) {
   const groups: Array<{ id: string; name: string; blocks: LandingBlock[] }> = [];
@@ -34,11 +36,14 @@ export function BlocksMarquee({ blocks }: { blocks: LandingBlock[] }) {
     </ul>
   );
   return (
-    <div className="mq">
-      <div className="mq-track">
-        {row(false)}
-        {row(true)}
+    <section className="rb" aria-labelledby="rb-title">
+      <h2 id="rb-title" className="sr-only">Blocks you can compose with today</h2>
+      <div className="mq">
+        <div className="mq-track">
+          {row(false)}
+          {row(true)}
+        </div>
       </div>
-    </div>
+    </section>
   );
 }

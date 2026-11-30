@@ -1,41 +1,161 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import type { CallGetResponse } from "@jebi/core";
 import { RunnableCard } from "../../_components/RunnableCard";
-import { CardDetails } from "../../_components/CardDetails";
+import { ShareActions } from "../../_components/ShareActions";
+import { Address } from "../../_components/ui/bits";
+import { Icon, Seal } from "../../_components/ui/Icon";
+import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
-/** The card's own page: the detail view of the card, its trust summary and sharing. */
+/**
+ * The card page: the card alone, as the hero (it runs here exactly as everywhere else), one line
+ * of trust facts, the details behind a disclosure, and quiet ways to share it or find more.
+ */
 export function BakClient({
-  meta, shortId, executions, createdAt,
+  meta, shortId, executions, createdAt, picture,
 }: {
   meta: CallGetResponse;
   shortId: string;
   executions: number;
   createdAt: string;
+  /** The card's photograph, resolved on the server (a taken-down upload already replaced). */
+  picture: string;
 }) {
   return (
-    <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-16">
-      <div className="mx-auto w-full max-w-[420px]">
-        <RunnableCard meta={meta} showComposeNudge detail openLink={false} />
-      </div>
-      <div className="flex min-w-0 flex-col gap-10">
-        <section aria-labelledby="card-title">
-          <h1 id="card-title" className="h-page">{meta.title}</h1>
-          <p className="lede mt-4" style={{ maxWidth: "44rem" }}>{meta.description}</p>
-        </section>
-        <section aria-labelledby="trust-title" className="max-w-2xl">
-          <h2 id="trust-title" className="h-item mb-2">Trust and details</h2>
-          <CardDetails shortId={shortId} meta={meta} executions={executions} createdAt={createdAt} />
-        </section>
-        <section className="panel panel-pad flex max-w-2xl flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="h-item">Make your own card</h2>
-            <p className="mt-1 text-[14px] text-text-muted">Compose from verified blocks and earn when people run it.</p>
+    <>
+      <div className="cp-backdrop" aria-hidden="true" style={{ backgroundImage: `url(${JSON.stringify(picture)})` }} />
+      <div className="cp-stage">
+        <h1 className="sr-only">{meta.title}</h1>
+        <div className="cp-card">
+          <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
+        </div>
+        <div className="cp-under">
+          <TrustFacts meta={meta} executions={executions} />
+          <details className="cp-details">
+            <summary>
+              <span>Details</span>
+              <Icon name="arrow-right" size={14} className="cp-chev" />
+            </summary>
+            <CardPageDetails meta={meta} executions={executions} createdAt={createdAt} shortId={shortId} />
+          </details>
+          <div className="cp-share">
+            <ShareActions shortId={shortId} title={meta.title} />
           </div>
-          <Link href="/compose" className="btn btn-quiet btn-sm">Compose a card</Link>
-        </section>
+        </div>
       </div>
+      <nav className="cp-foot" aria-label="JEBI">
+        <Link href="/explore" className="cp-foot-link">More cards on JEBI</Link>
+        <Link href="/compose" className="cp-foot-link">Make your own</Link>
+      </nav>
+    </>
+  );
+}
+
+/** After the whole card ran: the moment to introduce the rest of JEBI. */
+function DoneNudge() {
+  const ref = useRef<HTMLDivElement>(null);
+  // On a phone it appears below the fold: bring it into view, gently unless motion is reduced.
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ref.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, []);
+  return (
+    <div ref={ref} className="callout callout-success items-center" data-testid="done-nudge">
+      <Icon name="check" />
+      <span className="flex-1"><strong>Done.</strong> There are more cards like this one on JEBI.</span>
+      <Link href="/explore" className="btn btn-quiet btn-sm">See more cards</Link>
+    </div>
+  );
+}
+
+function creatorStatus(meta: CallGetResponse): { tone: "ok" | "warn"; label: string } {
+  if (!meta.creator.signed) return { tone: "warn", label: "Unsigned card" };
+  return meta.creator.dojang.verified ? { tone: "ok", label: "Dojang verified" } : { tone: "warn", label: "Creator not verified" };
+}
+
+function blocksLine(meta: CallGetResponse): { tone: "ok" | "warn"; label: string } | null {
+  const stages = meta.stages ?? [];
+  if (!stages.length) return null;
+  if (!stages.every((s) => s.projectVerified)) return { tone: "warn", label: "Includes a contract outside the registry" };
+  return { tone: "ok", label: stages.length > 1 ? `All ${stages.length} blocks in the registry` : "Block in the registry" };
+}
+
+/** One compact line under the card: who made it, whether its blocks are vetted, how often it ran. */
+function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: number }) {
+  const creator = creatorStatus(meta);
+  const blocks = blocksLine(meta);
+  return (
+    <p className="cp-facts" data-testid="trust-facts">
+      <span className={creator.tone === "warn" ? "cp-warn" : undefined}>
+        {creator.tone === "ok" ? <Seal size={14} /> : <Icon name="warn" size={14} />}
+        {creator.label}
+        <span className="num cp-addr">{shortAddress(meta.creator.address)}</span>
+      </span>
+      {blocks && (
+        <span className={blocks.tone === "warn" ? "cp-warn" : undefined}>
+          <Icon name={blocks.tone === "ok" ? "check" : "warn"} size={14} className={blocks.tone === "ok" ? "text-success" : undefined} />
+          {blocks.label}
+        </span>
+      )}
+      <span><span className="num">{executions.toLocaleString("en-US")}</span> {executions === 1 ? "run" : "runs"}</span>
+    </p>
+  );
+}
+
+/** The full trust and details: creator, every step with its project and chain, fees, dates, links. */
+function CardPageDetails({ meta, executions, createdAt, shortId }: { meta: CallGetResponse; executions: number; createdAt: string; shortId: string }) {
+  const creator = creatorStatus(meta);
+  const blocks = blocksLine(meta);
+  const stages = meta.stages ?? [];
+  const rows: [string, React.ReactNode][] = [
+    ["Creator", (
+      <span key="cr" className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <span className={`inline-flex items-center gap-2 ${creator.tone === "warn" ? "text-warning" : "text-text-muted"}`}>
+          {creator.tone === "ok" ? <Seal /> : <Icon name="warn" />} {creator.label}
+        </span>
+        <Address value={meta.creator.address} href={explorerAddressUrl(meta.creator.address)} align="end" />
+      </span>
+    )],
+  ];
+  if (!meta.creator.signed) rows.push(["Signature", <span key="s" className="text-text-muted">Published before cards were signed, so it carries no creator trust mark</span>]);
+  if (blocks) rows.push(["Blocks", <span key="b" className={`inline-flex items-center gap-2 ${blocks.tone === "warn" ? "text-warning" : ""}`}><Icon name={blocks.tone === "ok" ? "check" : "warn"} className={blocks.tone === "ok" ? "text-success" : undefined} /> {blocks.label}</span>]);
+  rows.push(["Runs", <span key="r" className="num">{executions.toLocaleString("en-US")}</span>]);
+  if (meta.commission) rows.push(["Commission", <span key="c"><span className="num">{meta.commission.bps / 100}%</span> {meta.commission.inclusive === false ? "on top of the" : "included in the"} {meta.commission.symbol ? `${meta.commission.symbol} spent` : "ETH sent"}, 70% of it to the creator</span>]);
+  rows.push(["Published", new Date(createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })]);
+  rows.push(["Card", <span key="id" className="num text-text-muted">{shortId}</span>]);
+
+  return (
+    <div className="cp-details-body">
+      <dl className="row-list">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-start justify-between gap-6 py-3">
+            <dt className="flex-none text-text-subtle">{k}</dt>
+            <dd className="min-w-0 text-right">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {stages.length > 0 && (
+        <div className="mt-6">
+          <h2 className="label mb-2">{stages.length > 1 ? `Chain call, ${stages.length} blocks` : "Call"}</h2>
+          <ol className="row-list">
+            {stages.map((s) => (
+              <li key={s.index} className="flex items-start gap-4 py-3">
+                <span className="step-num mt-1">{String(s.index + 1).padStart(2, "0")}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium text-text">{s.label}</span>
+                  <span className="meta block">
+                    <span>{s.blockName}</span><span>{s.projectName}</span><span>{chainName(s.chainId)}</span>
+                    {!s.projectVerified && <span className="warn">Not in registry</span>}
+                  </span>
+                </span>
+                {s.target && <Address value={s.target} href={explorerAddressUrl(s.target, s.chainId)} align="end" />}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // The amount a card asks for: which parameter it is, its unit, where its balance lives, the
-// commission on top and the preset chips. Pure functions, no React (packages/ui/test/amount.test.ts).
+// commission included in it and the preset chips. Pure functions, no React (packages/ui/test/amount.test.ts).
 import {
-  blockRegistry, blockUserParams, KNOWN_TOKEN_SYMBOLS, quoteRouterFee, quoteTokenFee,
+  blockRegistry, blockUserParams, KNOWN_TOKEN_SYMBOLS, splitInclusive,
   type CallGetResponse, type CallParameter,
 } from '@jebi/core';
 
@@ -20,7 +20,10 @@ export interface AmountField {
   native: boolean;
   /** Where the runner's balance of it is read; absent when it cannot be known. */
   asset?: AmountAsset;
-  /** The JEBI commission charged on top, when the card's metadata says so. */
+  /**
+   * The JEBI commission, when the card's metadata says so. It is included in the typed amount:
+   * the figure is what the runner spends in total and the commission comes out of it.
+   */
   fee?: { bps: number; mode: 'eth' | 'token' };
   required: boolean;
 }
@@ -98,10 +101,18 @@ export function formatAmount(v: bigint, decimals: number, maxFrac = decimals): s
   return frac ? `${whole}.${frac}` : `${whole}`;
 }
 
-/** What the runner sends in total: the amount plus the commission when it is charged on top. */
-export function totalOf(amount: bigint, field: Pick<AmountField, 'fee'>): bigint {
-  if (!field.fee) return amount;
-  return (field.fee.mode === 'eth' ? quoteRouterFee : quoteTokenFee)(amount, field.fee.bps).total;
+/**
+ * What the runner spends in total: the typed amount itself. A typed amount includes the commission
+ * (the server builds the call with the amount net of it), so nothing is added on top.
+ */
+export function totalOf(amount: bigint, _field?: Pick<AmountField, 'fee'>): bigint {
+  return amount;
+}
+
+/** The commission included in a typed amount, with the router's rounding; 0 without a commission. */
+export function includedFeeOf(amount: bigint, field: Pick<AmountField, 'fee'>): bigint {
+  if (!field.fee || field.fee.bps <= 0) return 0n;
+  return splitInclusive(amount, field.fee.bps, field.fee.mode).fee;
 }
 
 /** The capsule figure for a total: "50.5 USDC". Long fractions are cut to 8 digits and marked. */
@@ -138,21 +149,15 @@ export function gasHeadroom(chainId: number): bigint {
 }
 
 /**
- * The largest amount the balance covers: for ETH, after gas headroom; with a commission, so that
- * amount + fee stays within the balance. Null when nothing is spendable.
+ * The largest amount the balance covers. The commission is included in the amount, so a token's
+ * Max is its whole balance, to the last unit. Native ETH keeps gas headroom back and is cut to 4
+ * decimals so it reads as a figure. Null when nothing is spendable.
  */
-export function maxAmount(balance: bigint, field: Pick<AmountField, 'decimals' | 'native' | 'fee' | 'asset'>): bigint | null {
-  let spendable = balance;
-  if (field.native) spendable -= gasHeadroom(field.asset?.chainId ?? GIWA_SEPOLIA);
-  if (spendable <= 0n) return null;
-  let a = spendable;
-  if (field.fee && field.fee.bps > 0) {
-    a = (spendable * 10_000n) / (10_000n + BigInt(field.fee.bps));
-    while (a > 0n && totalOf(a, field) > spendable) a -= 1n;
-  }
-  // A Max that leaves room (gas, the fee) is cut to 4 decimals so it reads as a figure; a plain
-  // token Max is the exact balance, so nothing is left behind.
-  if (field.native || field.fee) {
+export function maxAmount(balance: bigint, field: Pick<AmountField, 'decimals' | 'native' | 'asset'> & Partial<Pick<AmountField, 'fee'>>): bigint | null {
+  let a = balance;
+  if (field.native) {
+    a -= gasHeadroom(field.asset?.chainId ?? GIWA_SEPOLIA);
+    if (a <= 0n) return null;
     const keep = Math.min(field.decimals, 4);
     const step = 10n ** BigInt(field.decimals - keep);
     a -= a % step;

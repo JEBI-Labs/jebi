@@ -16,7 +16,7 @@ export const CARD_PICTURES = "/img/cards";
 /**
  * Origins whose /api/images/<id> icons are generated card pictures (docs/images.md): the site's own
  * base URL, known at build time so the server render and the browser pick the same picture.
- * @jebi/ui adds the page origin and www.jebi.app, jebi.app, jebi-app.onrender.com.
+ * @jebi/ui adds the page origin and jebi.app, www.jebi.app, api.jebi.app, jebi-app.onrender.com.
  */
 export const IMAGE_ORIGINS: string[] = process.env.NEXT_PUBLIC_BASE_URL ? [process.env.NEXT_PUBLIC_BASE_URL] : [];
 
@@ -41,9 +41,12 @@ export function RunnableCard({
   delivered,
   lazy,
   openLink = true,
+  doneNudge,
 }: {
   meta: CallGetResponse;
   showComposeNudge?: boolean;
+  /** Shown under the card once the whole card has run (replaces the compose nudge). */
+  doneNudge?: React.ReactNode;
   /** The detail view: the dense stage list and the full description. */
   detail?: boolean;
   /** Fill the slot's height (phone deck). */
@@ -57,6 +60,7 @@ export function RunnableCard({
 }) {
   const r = useCardRunner(initialMeta);
   const { meta, state, help } = r;
+  const { availability } = useWalletUI();
   const toast = useToast();
   const getBalance = useBalanceReader();
   const shortId = shortIdOf(initialMeta);
@@ -160,7 +164,7 @@ export function RunnableCard({
         lit={delivered === undefined ? undefined : delivered && verified}
         openHref={openLink && shortId ? `/b/${shortId}` : undefined}
         points={r.claim?.status === "credited" ? (r.claim.points ?? 10) : undefined}
-        buttonLabel={r.isConnected ? undefined : "Connect wallet"}
+        buttonLabel={r.isConnected ? undefined : availability === "open-in-app" ? "Open in a wallet app" : "Connect wallet"}
         getBalance={r.isConnected ? getBalance : undefined}
         notice={hasNotice ? notes : undefined}
         txUrl={(hash) => explorerTxUrlFor(hash, r.lastTx?.chainId ?? meta.chainId ?? CHAIN_ID)}
@@ -168,7 +172,8 @@ export function RunnableCard({
       {r.claim?.status === "credited" && (
         <p className="sr-only" aria-live="polite" data-testid="points-claim">+{r.claim.points ?? 10} MOI points credited.</p>
       )}
-      {showComposeNudge && r.finished && (
+      {doneNudge && r.finished && doneNudge}
+      {showComposeNudge && !doneNudge && r.finished && (
         <div className="callout callout-success items-center" data-testid="compose-nudge">
           <Icon name="check" />
           <span className="flex-1"><strong>Done.</strong> Make one of your own and earn when people run it.</span>

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { browser } from 'wxt/browser';
-import type { TxPayload } from '@jebi/core';
+import { toHexQuantity, type RpcRead, type TxPayload } from '@jebi/core';
 import { callBridge, onBridgeEvent } from '../../utils/bridge';
 import { isBackgroundError, rpc } from '../../utils/messages';
 import { GIWA_ID } from '../../utils/chains';
@@ -281,12 +281,26 @@ export async function switchChain(chainId: number): Promise<void> {
   set({ chainId });
 }
 
-/** Hands one transaction to the wallet, on its chain. Returns the hash. */
-export async function sendTx(tx: TxPayload, chainId: number = tx.chainId ?? GIWA_ID): Promise<string> {
+/**
+ * Hands one transaction to the wallet, on its chain. Returns the hash. `gas`: an explicit limit
+ * (the runner's own estimate plus a margin); without it the wallet estimates.
+ */
+export async function sendTx(tx: TxPayload, chainId: number = tx.chainId ?? GIWA_ID, gas?: bigint): Promise<string> {
   await bridgeReady();
-  const hash = await callBridge<string>('sendTx', { to: tx.to, data: tx.data, value: tx.value, chainId });
+  const hash = await callBridge<string>('sendTx', {
+    to: tx.to, data: tx.data, value: tx.value, chainId, ...(gas ? { gas: toHexQuantity(gas) } : {}),
+  });
   set({ chainId });
   return hash;
+}
+
+/** A JSON-RPC read on `chainId` through the background worker's public RPC (throws on error). */
+export function rpcRead(chainId: number): RpcRead {
+  return async (method, params) => {
+    const res = await rpc<unknown>(method, params, chainId);
+    if (isBackgroundError(res)) throw new Error(res.error);
+    return res;
+  };
 }
 
 /** Native balance on a chain, via the public RPC; null if it could not be read. */

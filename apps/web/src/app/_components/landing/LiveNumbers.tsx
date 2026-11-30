@@ -1,35 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import type { CardItem, CardsPage } from "../data";
+import type { OverallStats } from "../../_lib/stats-client";
 import { useInView, useTween } from "./motion";
 
-/** At most this many pages of GET /api/cards (50 each) are read; past it the figure says "N+". */
-const MAX_PAGES = 6;
+interface CardTotals { cards: number; runs: number; creators: number }
 
-interface CardTotals { cards: number; runs: number; creators: number; more: boolean }
-
+/** One request: GET /api/stats counts every card, creator and run on the server (no paging). */
 async function cardTotals(): Promise<CardTotals> {
-  const items: CardItem[] = [];
-  let cursor: string | null = null;
-  let pages = 0;
-  do {
-    const sp = new URLSearchParams({ limit: "50" });
-    if (cursor) sp.set("cursor", cursor);
-    const res = await fetch(`/api/cards?${sp}`);
-    if (!res.ok) throw new Error(`cards ${res.status}`);
-    const page = (await res.json()) as CardsPage;
-    items.push(...page.items);
-    cursor = page.nextCursor;
-    pages += 1;
-  } while (cursor && pages < MAX_PAGES);
-  return {
-    cards: items.length,
-    // `executions`: verified runs of the card (one points claim per confirmed transaction).
-    runs: items.reduce((n, c) => n + (c.executions ?? 0), 0),
-    creators: new Set(items.map((c) => c.creator.toLowerCase())).size,
-    more: !!cursor,
-  };
+  const res = await fetch("/api/stats");
+  if (!res.ok) throw new Error(`stats ${res.status}`);
+  const { totals } = (await res.json()) as OverallStats;
+  // `runs`: router events plus verified runs of blocks called directly, each transaction once.
+  return { cards: totals.cardsPublished, runs: totals.runs, creators: totals.creators };
 }
 
 async function registryTotals(): Promise<{ blocks: number; projects: number }> {
@@ -71,17 +55,22 @@ export function LiveNumbers() {
   const figures: Array<{ key: string; label: string; loading: boolean; value?: number; plus?: boolean }> = [
     { key: "blocks", label: "Blocks in the registry", loading: !reg.data && !reg.isError, value: reg.data?.blocks },
     { key: "projects", label: "Projects with blocks", loading: !reg.data && !reg.isError, value: reg.data?.projects },
-    { key: "cards", label: "Cards published", loading: !cards.data && !cards.isError, value: cards.data?.cards, plus: cards.data?.more },
-    { key: "runs", label: "Verified runs", loading: !cards.data && !cards.isError, value: cards.data?.runs, plus: cards.data?.more },
-    { key: "creators", label: "Card creators", loading: !cards.data && !cards.isError, value: cards.data?.creators, plus: cards.data?.more },
+    { key: "cards", label: "Cards published", loading: !cards.data && !cards.isError, value: cards.data?.cards },
+    { key: "runs", label: "Runs on GIWA", loading: !cards.data && !cards.isError, value: cards.data?.runs },
+    { key: "creators", label: "Card creators", loading: !cards.data && !cards.isError, value: cards.data?.creators },
   ];
   const shown = figures.filter((f) => f.loading || f.value !== undefined);
 
   return (
-    <ul ref={ref} className="nums" aria-busy={shown.some((f) => f.loading) || undefined}>
-      {shown.map((f) =>
-        f.loading ? <Skeleton key={f.key} label={f.label} /> : <Count key={f.key} value={f.value!} plus={f.plus} label={f.label} run={inView} />,
-      )}
-    </ul>
+    <>
+      <ul ref={ref} className="nums" aria-busy={shown.some((f) => f.loading) || undefined}>
+        {shown.map((f) =>
+          f.loading ? <Skeleton key={f.key} label={f.label} /> : <Count key={f.key} value={f.value!} plus={f.plus} label={f.label} run={inView} />,
+        )}
+      </ul>
+      <p className="mt-6 text-[14px] text-text-muted">
+        <Link className="link" href="/registry/performance">See how each block performs</Link>: runs, wallets and commission per block, updated live.
+      </p>
+    </>
   );
 }

@@ -24,6 +24,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-text" href="/compose">Compose</Link></li>
             <li><Link className="hover:text-text" href="/points">Points</Link></li>
             <li><Link className="hover:text-text" href="/registry">Block registry</Link></li>
+            <li><Link className="hover:text-text" href="/registry/performance">Block performance</Link></li>
           </ul>
         </nav>
         <nav aria-label="Resources">

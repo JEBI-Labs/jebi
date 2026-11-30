@@ -11,8 +11,8 @@ export const PANEL_CSS = `
 .jx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--jebi-focus); outline-offset: 2px; }
 
-/* launcher: round, ink, the bare tag */
-.jx-launcher { position: fixed; right: 20px; bottom: 84px; z-index: 2147483000; width: 52px; height: 52px; padding: 0;
+/* launcher: round, ink, the bare tag. Sits beside X's own bottom-right buttons (to their left), not stacked on them. */
+.jx-launcher { position: fixed; right: 92px; bottom: 22px; z-index: 2147483000; width: 52px; height: 52px; padding: 0;
   border: 0; border-radius: 50%; background: var(--jebi-ink); box-shadow: inset 0 0 0 1px var(--jebi-line-strong);
   cursor: pointer; display: grid; place-items: center;
   transition: transform var(--jebi-dur-fast) var(--jebi-ease), box-shadow var(--jebi-dur-fast) var(--jebi-ease); }
@@ -158,6 +158,14 @@ export const PANEL_CSS = `
 .jx-preset:hover { background: var(--jebi-raised); box-shadow: inset 0 0 0 1px var(--jebi-line-strong); }
 .jx-preset:active { transform: scale(.98); }
 .jx-preset:focus-visible { outline: 2px solid var(--jebi-focus); outline-offset: 2px; }
+.jx-pics-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+.jx-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.jx-pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; cursor: pointer; box-shadow: inset 0 0 0 1px var(--jebi-line); opacity: .72; transition: opacity .12s, box-shadow .12s; }
+.jx-pic:hover { opacity: 1; }
+.jx-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.jx-pic__default { display: grid; place-items: center; width: 100%; height: 100%; background: var(--jebi-surface-2); color: var(--jebi-text-2); font-size: 12px; }
+.jx-pic:has(input:checked) { opacity: 1; box-shadow: 0 0 0 2px var(--jebi-text); }
+.jx-pic:has(input:focus-visible) { outline: 2px solid var(--jebi-focus); outline-offset: 2px; }
 .jx-amounts { display: flex; gap: 6px; flex-wrap: wrap; }
 .jx-amount { font-family: var(--jebi-mono); font-variant-numeric: tabular-nums; }
 .jx-amount[aria-pressed="true"] { background: var(--jebi-cream); box-shadow: none; color: var(--jebi-ink); }

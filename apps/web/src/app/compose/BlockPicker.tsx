@@ -54,7 +54,11 @@ export function BlockPicker({
   const [category, setCategory] = useState("");
   const [project, setProject] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [atEnd, setAtEnd] = useState(false);
+  // The scroll area reached its end, for the current search and filters only: a new filter is a new
+  // list from the top, so the flag is kept with the filters it was measured under.
+  const filterKey = `${search}\u0000${category}\u0000${project}`;
+  const [endFor, setEndFor] = useState<string | null>(null);
+  const atEnd = endFor === filterKey;
   const scroller = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState<number | null>(null);
 
@@ -72,7 +76,6 @@ export function BlockPicker({
   // Any new search or filter starts from the top of the list.
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-    setAtEnd(false);
   }, [search, category, project]);
 
   // About six and a half rows show in the scroll area, so the cut row says "there is more".
@@ -84,7 +87,7 @@ export function BlockPicker({
   const clear = () => { setSearch(""); setCategory(""); setProject(""); };
   const onScroll = () => {
     const el = scroller.current;
-    if (el) setAtEnd(el.scrollTop + el.clientHeight >= el.scrollHeight - 4);
+    if (el) setEndFor(el.scrollTop + el.clientHeight >= el.scrollHeight - 4 ? filterKey : null);
   };
 
   return (

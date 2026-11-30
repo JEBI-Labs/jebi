@@ -9,11 +9,22 @@ import { usePoints, useWalletUI } from "../_components/wallet";
 import { useMounted } from "../_lib/hooks";
 import { Address, CountUp, RowsSkeleton } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
+import { Earnings } from "./Earnings";
 
-export function PointsClient({ rules }: { rules: { execute: number; creatorExecute: number; cardCreate: number } }) {
-  const { address, isConnected } = useAccount();
+export function PointsClient({ rules, viewAccount, invalidAccount }: {
+  rules: { execute: number; creatorExecute: number; cardCreate: number };
+  /** ?account=: another wallet, shown read only. */
+  viewAccount?: string;
+  invalidAccount?: boolean;
+}) {
+  const { address: connected, isConnected } = useAccount();
   const { connectWallet } = useWalletUI();
   const [connecting, setConnecting] = useState(false);
+  const mountedEarly = useMounted();
+  // The wallet on show: ?account= when given, else the connected one.
+  const address = viewAccount ?? (mountedEarly ? connected : undefined);
+  const own = !!connected && !!address && connected.toLowerCase() === address.toLowerCase();
+  const other = !!viewAccount && !own;
   const points = usePoints(address);
   const board = useQuery({
     queryKey: ["points", "leaderboard"],
@@ -23,8 +34,13 @@ export function PointsClient({ rules }: { rules: { execute: number; creatorExecu
       return (await res.json()) as { leaderboard: { rank: number; account: string; points: number }[] };
     },
   });
-  const mounted = useMounted();
-  const me = address?.toLowerCase();
+  const mounted = mountedEarly;
+  const me = connected?.toLowerCase();
+  const connect = async () => {
+    setConnecting(true);
+    await connectWallet();
+    setConnecting(false);
+  };
   const earn = [
     { pts: rules.execute, title: "Run a card", body: "Each confirmed transaction you run from a card." },
     { pts: rules.creatorExecute, title: "Your card gets run", body: "Each time someone else runs a card you made." },
@@ -36,6 +52,19 @@ export function PointsClient({ rules }: { rules: { execute: number; creatorExecu
       <header>
         <h1 className="h-page">Points</h1>
         <p className="lede mt-3">MOI points for using JEBI on GIWA: run cards, publish cards, and get your cards run.</p>
+        <p className="mt-3 text-[15px] text-text-muted">Made cards? <a className="link" href="#earnings">See the commission they earned</a> and withdraw it.</p>
+        {viewAccount && (
+          <p className="callout mt-6 max-w-2xl" data-testid="viewing-other">
+            <Icon name="info" />
+            <span>
+              {own ? <>This is your connected wallet, <span className="num">{shortAddress(viewAccount)}</span>.</>
+                : <>Viewing <span className="num">{shortAddress(viewAccount)}</span>, read only. <Link className="link" href="/points">Show my wallet</Link></>}
+            </span>
+          </p>
+        )}
+        {invalidAccount && (
+          <p className="callout callout-warn mt-6 max-w-2xl" role="alert"><Icon name="warn" /><span>That link has no valid wallet address. Showing your own wallet instead.</span></p>
+        )}
       </header>
 
       <section aria-labelledby="rules" className="mt-10">
@@ -54,21 +83,17 @@ export function PointsClient({ rules }: { rules: { execute: number; creatorExecu
 
       <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
         <section aria-labelledby="mine">
-          <h2 id="mine" className="h-section">Your points</h2>
-          {!mounted ? (
+          <h2 id="mine" className="h-section">{other ? "Points" : "Your points"}</h2>
+          {!mounted && !viewAccount ? (
             <div className="mt-6"><div className="skeleton h-14 w-40" /><div className="mt-6"><RowsSkeleton rows={3} label="Loading your points" /></div></div>
-          ) : !isConnected || !address ? (
+          ) : !address || (!viewAccount && !isConnected) ? (
             <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
               <p className="text-[15px] text-text-muted">Connect your wallet to see your MOI total and history.</p>
               <button
                 type="button"
                 className="btn btn-light"
                 aria-busy={connecting}
-                onClick={async () => {
-                  setConnecting(true);
-                  await connectWallet();
-                  setConnecting(false);
-                }}
+                onClick={connect}
               >
                 {connecting && <span className="spinner" aria-hidden="true" />}
                 {connecting ? "Connecting…" : "Connect wallet"}
@@ -87,7 +112,7 @@ export function PointsClient({ rules }: { rules: { execute: number; creatorExecu
               <p className="meta mt-3"><span>MOI for <span className="num">{shortAddress(address)}</span></span></p>
               {points.data!.events.length === 0 ? (
                 <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
-                  <p className="text-[15px] text-text-muted">No points yet. Run a card or publish one to start.</p>
+                  <p className="text-[15px] text-text-muted">{other ? "This wallet has no points yet." : "No points yet. Run a card or publish one to start."}</p>
                   <div className="flex gap-2">
                     <Link className="btn btn-light btn-sm" href="/explore">Browse cards</Link>
                     <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
@@ -158,6 +183,15 @@ export function PointsClient({ rules }: { rules: { execute: number; creatorExecu
           )}
         </section>
       </div>
+
+      <section aria-labelledby="earnings-title" className="mt-16" id="earnings">
+        <h2 id="earnings-title" className="h-section">{other ? "Creator earnings" : "Your creator earnings"}</h2>
+        <p className="mt-3 max-w-2xl text-[15px] text-text-muted">
+          Cards that send ETH or spend tokens through JebiRouter include a 1% commission in the amount; 70% of it is credited to
+          the card&apos;s creator and can be withdrawn at any time. Testnet amounts.
+        </p>
+        <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
+      </section>
     </div>
   );
 }

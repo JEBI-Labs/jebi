@@ -78,10 +78,11 @@ export const GROUPS: Group[] = [
   "stage": 1,
   "chainId": 91342,
   "trust": { "dojang": { "verified": false, "source": null }, "blocksVerified": true },
-  "commission": { "bps": 100, "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65" }
+  "commission": { "bps": 100, "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65", "inclusive": true }
 }`,
         responseNotes: [
           "links.calls[0].href is what you POST, after replacing each {name} with the URL-encoded input.",
+          "links.calls[0].parameters[] is { name, label, required }. A text input with a rule also carries pattern (a regex the whole trimmed value must match), minLength, maxLength and, when the rule can be put in words, hint (e.g. \"Use lowercase letters, numbers and hyphens, 3–32 characters.\"). The POST checks the same rule; older servers send none of these fields.",
           "creator.dojang is the creator's GIWA Dojang status, checked on chain; it is only reported for cards the creator signed.",
           "stages[].onchain is present when the server reads JebiRegistry; commission only when the current stage goes through JebiRouter.",
         ],
@@ -112,8 +113,8 @@ export const GROUPS: Group[] = [
     "value": "1010000000000000",
     "chainId": 91342
   },
-  "message": "Sending 0.001 ETH to 0xa189…838b. Includes a 1% JEBI commission: 0.00001 ETH on top of 0.001 ETH (0.00101 ETH total).",
-  "commission": { "bps": 100, "router": "0x7E05…6f65", "fee": "10000000000000", "amount": "1000000000000000", "total": "1010000000000000" },
+  "message": "Sending 0.001 ETH to 0xa189…838b. Includes a 1% JEBI commission: 0.000009900990099009 ETH of the 0.001 ETH you send (0.000990099009900991 ETH reaches the app).",
+  "commission": { "bps": 100, "router": "0x7E05…6f65", "fee": "9900990099009", "amount": "990099009900991", "total": "1000000000000000", "inclusive": true },
   "review": {
     "summary": "Call JEBI router → JEBI (0x7e05…6f65) sending 0.00101 ETH.",
     "approvals": [],
@@ -128,7 +129,7 @@ export const GROUPS: Group[] = [
           "A stage whose ERC-20 must be approved first lists the spender in review.approvals.",
         ],
         errors: [
-          { status: "400", when: "invalid account, invalid stage, or a bad input (\"invalid amount: abc\")" },
+          { status: "400", when: "invalid account, invalid stage, or a bad input (\"invalid amount: abc\", or for a text input the rule in plain words: \"Your name: use lowercase letters, numbers and hyphens, 3–32 characters.\")" },
           { status: "404", when: "not found" },
           { status: "500", when: "this card cannot be built" },
         ],
@@ -586,6 +587,151 @@ content-security-policy: default-src 'none'`,
         errors: [{ status: "304", when: "If-None-Match matches" }, { status: "404", when: "Not found." }, { status: "410", when: "This picture was removed." }],
         rate: "none",
         curl: `curl -I $BASE/api/images/L-_7El9sgyFAmgHj`,
+      },
+    ],
+  },
+  {
+    id: "stats",
+    title: "Stats",
+    intro: "Live per-block figures behind the Block performance page. Runs of blocks that go through JebiRouter are read from its events on GIWA Sepolia (with the amount spent and the commission); runs of blocks called directly come from verified runs (transactions checked for points) and have no amount. A transaction is counted once. Testnet figures.",
+    endpoints: [
+      {
+        id: "stats",
+        method: "GET",
+        path: "/api/stats",
+        title: "Totals",
+        summary: "Cards, creators, runs and wallets over every block, and what went through JebiRouter per asset: amount spent, commission and the creators' share.",
+        response: `{
+  "source": {
+    "asOf": "2026-11-29T17:32:40.608Z", "builtAt": "2026-11-29T17:32:41.944Z", "chainId": 91342,
+    "router": "0x7E05B723abf92141474b7cF6d54c4447828c6f65",
+    "fromBlock": 42618732, "scannedTo": 42628443, "stale": false, "problem": null
+  },
+  "totals": {
+    "cardsPublished": 30, "creators": 6, "verifiedRuns": 9, "routerRuns": 94, "runs": 99,
+    "last24h": 99, "last7d": 99, "wallets": 6, "blocks": 16, "blocksWithRuns": 5
+  },
+  "amounts": [
+    { "asset": "eth", "symbol": "ETH", "decimals": 18, "spent": "1630000000000000", "commission": "16300000000000", "creatorShare": "11410000000000" },
+    { "asset": "0xb3bdcb95c640518adbf19c7ec4c210486e8bd44a", "symbol": "tETH", "decimals": 18, "spent": "1000000000000000", "commission": "10000000000000", "creatorShare": "7000000000000" },
+    { "asset": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18, "spent": "100000000000000", "commission": "1000000000000", "creatorShare": "700000000000" }
+  ],
+  "trend": { "start": "2026-11-16", "counts": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 99] },
+  "unmappedRouterRuns": 0
+}`,
+        responseNotes: [
+          "Amounts are raw units as decimal strings; divide by 10^decimals.",
+          "runs = routerRuns + verified runs without a router event. verifiedRuns counts every transaction verified for points.",
+          "source.asOf is when the chain was last read. stale: true means GIWA's RPC did not answer and older router figures are served; problem says why (rpc, off, unscannable).",
+          "trend.counts: runs per UTC day for 14 days, oldest first, starting at trend.start.",
+        ],
+        errors: [{ status: "429", when: "too many requests" }],
+        rate: "read",
+        curl: `curl $BASE/api/stats`,
+        tryIt: "/api/stats",
+      },
+      {
+        id: "stats-blocks",
+        method: "GET",
+        path: "/api/stats/blocks",
+        title: "Every block",
+        summary: "Each registry block with its facts (project, contract, function, commission, Dojang, registry status) and figures: runs, wallets, amounts, cards using it, the last run and a 14-day trend. Also carries the totals.",
+        response: `{
+  "source": { "asOf": "2026-11-29T17:32:40.608Z", "…": "…" },
+  "totals": { "runs": 99, "…": "…" },
+  "amounts": [ "…" ],
+  "blocks": [
+    {
+      "id": "jebi.eth.transfer", "name": "Send ETH",
+      "project": { "id": "jebi", "name": "JEBI", "verified": true },
+      "category": "transfer", "chainId": 91342,
+      "target": null, "function": null, "selector": null,
+      "commission": true, "needsDojang": false,
+      "onchain": { "registered": true, "status": "verified", "registrant": "0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d", "specHashMatches": true },
+      "measured": "router",
+      "runs": { "total": 61, "last24h": 61, "last7d": 61, "router": 61, "ledger": 0 },
+      "wallets": 3,
+      "amounts": [{ "asset": "eth", "symbol": "ETH", "decimals": 18, "spent": "1630000000000000", "commission": "16300000000000", "creatorShare": "11410000000000" }],
+      "cards": { "count": 11, "top": [{ "shortId": "j9xgrykz", "title": "Tip (proof)", "runs": 1 }] },
+      "lastRun": { "at": "2026-11-29T16:44:17.000Z", "txHash": "0x7e47…e166", "chainId": 91342 },
+      "trend": { "start": "2026-11-16", "counts": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 61] }
+    },
+    "…"
+  ]
+}`,
+        responseNotes: [
+          "measured: \"router\" blocks go through JebiRouter (amounts measured); \"ledger\" blocks are called directly and have no amounts.",
+          "runs.router / runs.ledger split where the runs were counted from. A router block can have ledger runs (a sponsored call, or a retired router).",
+          "target is null when the card creator picks the contract (a tip recipient, an Ammora curve from targetOptions).",
+        ],
+        errors: [{ status: "429", when: "too many requests" }],
+        rate: "read",
+        curl: `curl $BASE/api/stats/blocks`,
+        tryIt: "/api/stats/blocks",
+      },
+      {
+        id: "stats-block",
+        method: "GET",
+        path: "/api/stats/blocks/{id}",
+        title: "One block",
+        summary: "Everything in the list entry, plus the latest 25 runs with explorer-ready hashes and every card that uses the block.",
+        params: [{ name: "id", type: "path", note: "A registry block id, e.g. giwa.weth.wrap." }],
+        response: `{
+  "source": { "asOf": "2026-11-29T17:32:40.608Z", "…": "…" },
+  "block": {
+    "id": "giwa.weth.wrap", "name": "Wrap ETH into WETH",
+    "target": "0x4200000000000000000000000000000000000006", "function": "deposit()", "selector": "0xd0e30db0",
+    "commission": false, "measured": "ledger",
+    "runs": { "total": 1, "last24h": 1, "last7d": 1, "router": 0, "ledger": 1 },
+    "wallets": 1, "amounts": [],
+    "lastRun": { "at": "2026-11-29T14:24:36.320Z", "txHash": "0xedd925ef14b7620d3c11fae682465c8342561c769b2110a84e0d5f3f405d47c5", "chainId": 91342 },
+    "recent": [
+      { "txHash": "0xedd925ef14b7620d3c11fae682465c8342561c769b2110a84e0d5f3f405d47c5", "chainId": 91342,
+        "at": "2026-11-29T14:24:36.320Z", "wallet": "0xdd76a0308758631b5efd960f75cf4d6d606eb237", "shortId": "psept68e", "source": "ledger" }
+    ],
+    "allCards": [{ "shortId": "0x22xsfc", "title": "Wrap, then tip (no paymaster lp77)", "runs": 0, "createdAt": "2026-11-29T14:25:33.163Z" }, "…"],
+    "…": "…"
+  }
+}`,
+        responseNotes: [
+          "recent[].amount (router runs only): { asset, symbol, decimals, spent, commission }.",
+          "recent[].shortId is null when the run's card id matches no card on this server.",
+        ],
+        errors: [{ status: "404", when: "unknown block" }, { status: "429", when: "too many requests" }],
+        rate: "read",
+        curl: `curl $BASE/api/stats/blocks/giwa.weth.wrap`,
+        tryIt: "/api/stats/blocks/jebi.nft.mint",
+      },
+      {
+        id: "stats-creator",
+        method: "GET",
+        path: "/api/stats/creators/{account}",
+        title: "A creator's commission",
+        summary: "The creator's share of the commission over every run of their cards through JebiRouter, in total and per card, and the tokens to check for a withdrawable balance. What can be withdrawn now is read on chain: claimable(account) and claimableToken(token, account) on JebiRouter.",
+        params: [{ name: "account", type: "path", note: "The creator's wallet address." }],
+        response: `{
+  "source": { "asOf": "2026-11-29T17:32:40.608Z", "…": "…" },
+  "account": "0x664bb672e306dc304adae5f0d0663844feb74984",
+  "runs": 4,
+  "earned": [
+    { "asset": "eth", "symbol": "ETH", "decimals": 18, "amount": "70000000000" },
+    { "asset": "0xb3bdcb95c640518adbf19c7ec4c210486e8bd44a", "symbol": "tETH", "decimals": 18, "amount": "7000000000000" },
+    { "asset": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18, "amount": "700000000000" }
+  ],
+  "cards": [
+    { "shortId": "j9xgrykz", "title": "Tip (proof)", "runs": 1, "earned": [{ "asset": "eth", "symbol": "ETH", "decimals": 18, "amount": "70000000000" }] },
+    "…"
+  ],
+  "tokens": [
+    { "address": "0xb3bdcb95c640518adbf19c7ec4c210486e8bd44a", "symbol": "tETH", "decimals": 18 },
+    { "address": "0xc7aa29e2fcb71c6396650f8cc76dda20714a5814", "symbol": "USDC", "decimals": 6 },
+    { "address": "0x4200000000000000000000000000000000000006", "symbol": "WETH", "decimals": 18 }
+  ]
+}`,
+        responseNotes: ["earned is lifetime, withdrawn or not. cards[].shortId is null for runs whose card id matches no card here."],
+        errors: [{ status: "400", when: "invalid account" }, { status: "429", when: "too many requests" }],
+        rate: "read",
+        curl: `curl $BASE/api/stats/creators/${ACCOUNT}`,
       },
     ],
   },

@@ -23,7 +23,7 @@ model Blink {
   signature   String?
   signedAt    DateTime?
   /// True for cards created before signatures were required: they still read and run, but carry
-  /// no creator trust mark (scripts/resign-showcase.ts re-signs the demo wallet's cards).
+  /// no creator trust mark (scripts/resign-showcase.mjs re-signs the demo wallet's cards).
   legacy      Boolean  @default(false)
 
   @@index([createdAt])

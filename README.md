@@ -5,6 +5,8 @@
 [site-compose]: https://jebi.app/compose
 [site-points]: https://jebi.app/points
 [site-registry]: https://jebi.app/registry
+[site-performance]: https://jebi.app/registry/performance
+[site-api]: https://jebi.app/guide/api
 [site-zip]: https://jebi.app/jebi-extension.zip
 [card-mint]: https://jebi.app/b/cqkd3ecv
 [card-tip]: https://jebi.app/b/qpanskaf
@@ -26,13 +28,14 @@
 - **Who it is for.** Creators who want to move their followers to an on-chain action on GIWA, and GIWA
   projects that need users for their contracts.
 - **Core value.** Verified contracts become blocks. Anyone composes blocks into a card, shares it and
-  earns when it runs: 70% of a 1% commission added on top of routed calls, plus MOI points.
+  earns when it runs: routed calls carry a 1% commission, included in the amount the runner enters;
+  70% of it goes to the card's creator. Plus MOI points.
 
 GIWA Sepolia testnet (chain 91342) only: every transaction is real, paid in free test ETH.
 
 [![The JEBI site: any GIWA transaction, one shareable card](docs/assets/readme/01-home.jpg)][site]
 
-**Live site: <https://jebi.app>** · Docs on the site: [/guide][site-guide] · Developer docs: [docs/](./docs)
+**Live site: <https://jebi.app>** · Docs on the site: [/guide][site-guide] · API reference: [/guide/api][site-api] · Block dashboard: [/registry/performance][site-performance] · Technical docs in this repository: [docs/](./docs)
 
 ---
 
@@ -62,7 +65,7 @@ link opens into.
 | 4 | [Run a chain call: three steps in one card](#4-run-a-chain-call-three-steps-in-one-card) | 0.001 ETH fee + gas | 2–3 min |
 | 5 | [Run an amount card and see the 1% commission](#5-run-an-amount-card-and-see-the-1-commission) | any small amount | 1 min |
 | 6 | [Compose and publish your own card](#6-compose-and-publish-your-own-card) | nothing extra (no gas) | 2–3 min |
-| 7 | [See creator earnings and points](#7-see-creator-earnings-and-points) | nothing extra | 1–2 min |
+| 7 | [See creator earnings, points and the block dashboard](#7-see-creator-earnings-points-and-the-block-dashboard) | nothing extra | 1–2 min |
 | 8 | [(Optional) Bridge card from Ethereum Sepolia](#8-optional-bridge-card-from-ethereum-sepolia) | Sepolia ETH on Ethereum Sepolia | 5 min |
 | 9 | [Install the Chrome extension, see cards on X](#9-install-the-chrome-extension-and-see-cards-on-x) | Chrome, an X account | 5 min |
 
@@ -72,15 +75,23 @@ link opens into.
 
 **You should see:** the published cards. Each one shows its picture, title, the creator's address with a
 **Dojang verified** seal (or a warning when the creator is not verified), and how many blocks it has.
-Open any card to see **Trust and details**: creator, whether every block is in the registry, runs,
-commission, and for a chain call the list of its steps.
+
+**Open a card link directly** (`jebi.app/b/…`, the link people share on X): the page shows **only the
+card**, with no site navigation. Under it are one line of trust facts (creator's DOJANG seal, whether
+every block is in the registry, runs), a **Details** disclosure (creator, each step with its project and
+chain, commission, dates, links), **Copy link** / **Share on X**, and **More cards on JEBI**.
+
+**On a phone without a wallet** (for example inside X's in-app browser), the card's button reads **Open in
+a wallet app**: it offers **Open in MetaMask** and **Open in OKX Wallet**, which open the same card in the
+wallet app's own browser (or its download page), plus **Copy link** for any other wallet. This hand-off is
+built and tested in code; it has not yet been checked end to end on a real phone.
 
 The seven showcase cards:
 
 | Card | Kind | What it does |
 | --- | --- | --- |
 | [Mint a JEBI GOURD][card-mint] | call | Mints one free sample NFT to your wallet |
-| [Tip the creator][card-tip] | call, amount | Sends ETH you choose to the card's creator, 1% commission on top |
+| [Tip the creator][card-tip] | call, amount | Sends ETH you choose to the card's creator; the 1% commission is included in the amount you enter |
 | [Get GIWA-ready][card-ready] | chain call, 3 blocks | DOJANG verification (0.001 ETH testnet fee) → Upbit Web3 (UP) name → 10 TEST tokens |
 | [Try a crypto index with Quadrix][card-quadrix] | chain call, 3 blocks | Free test basket → join the qDUO index → cash some shares out |
 | [Buy SDOG on SAE][card-sdog] | chain call, 2 blocks | Claim free test ETH (tETH) from SAE → buy SDOG on the SAE launchpad |
@@ -90,7 +101,7 @@ The seven showcase cards:
 The partner blocks call public testnet contracts of GIWA projects (GIWA, Ammora, SAE, Giwater Finance,
 Quadrix Finance), reviewed and listed by JEBI. No partnership with these projects is implied.
 
-![A card page: the card on the left, trust and details on the right](docs/assets/readme/03-card-mint.jpg)
+![A card page: the card alone, its trust line, Details, Copy link and Share on X](docs/assets/readme/03-card-mint.jpg)
 
 ### 2. Set up a wallet for GIWA Sepolia
 
@@ -137,8 +148,9 @@ transaction) only when **all** of these hold:
 - the step's block is marked sponsorable (today only the GOURD mint);
 - your wallet is **DOJANG verified** on GIWA (a fresh wallet is not; step 4 verifies it);
 - your address is a plain wallet (an EOA, or an EIP-7702 account delegated to Simple7702Account);
-- you are within the daily allowance: per wallet per 24 hours (1 on the live site at the time of
-  writing; the code default is 3), a global daily cap, and a 30-second cool-down;
+- you are within the daily allowance: per wallet per 24 hours (10 on the live site since 2026-11-30,
+  raised for recording day; the code default is 3), a global daily cap (100 live), and a 30-second
+  cool-down;
 - the relayer has enough gas balance.
 
 If any check fails, the card simply runs the normal way and you pay the gas.
@@ -171,16 +183,19 @@ token approvals, which the card asks for before the step that needs them).
 
 **Do:** open **[Tip the creator][card-tip]**, enter an amount (for example `0.001`), run it.
 
-**You should see:** before you confirm, the card states the commission: *Includes a 1% JEBI commission:
-0.00001 ETH on top of 0.001 ETH (0.00101 ETH total).* Your wallet asks for the total. The transaction
-goes through **JebiRouter**, which forwards the amount to the recipient and keeps the 1% fee: **70% of it
-is credited to the card's creator**, 30% to the JEBI treasury, both as balances withdrawable from the
-router.
+**You should see:** the amount you enter is the total you spend; the 1% commission is included in it.
+Before you confirm, the card states the split: *Includes a 1% JEBI commission: 0.000009900990099009 ETH
+of the 0.001 ETH you send (0.000990099009900991 ETH reaches the app).* Your wallet asks for 0.001 ETH.
+The server works out the routed amount (the largest amount that, with its fee, fits in what you typed,
+using the router's own rounding). The transaction goes through **JebiRouter**, which forwards that
+amount in full to the recipient and charges its 1% fee on it: **70% of the fee is credited to the
+card's creator**, 30% to the JEBI treasury, both as balances withdrawable from the router.
 
 Token cards work the same way in the token: [Buy SDOG on SAE][card-sdog] (tETH) and
-[Earn with Giwater][card-giwater] (USDC) approve the router for amount + 1% and charge the fee only on
-what the partner contract actually spends. Blocks that must be called by your own wallet (bridge, wrap,
-DOJANG, names, faucets, Quadrix) are called directly and carry no commission.
+[Earn with Giwater][card-giwater] (USDC): the amount you enter is again the total, the router is
+approved for at most that amount, and the fee is charged only on what the partner contract actually
+spends. Blocks that must be called by your own wallet (bridge, wrap, DOJANG, names, faucets, Quadrix)
+are called directly and carry no commission.
 
 ![An amount card: the commission is shown before you sign](docs/assets/readme/05-card-tip.jpg)
 
@@ -200,10 +215,20 @@ Anyone who opens the link gets the same card. Commission and points go to the wa
 
 ![Compose: pick blocks, then details and publish](docs/assets/readme/06-compose.jpg)
 
-### 7. See creator earnings and points
+### 7. See creator earnings, points and the block dashboard
 
-**MOI points** — open **[jebi.app/points][site-points]** and connect: your total, recent events and the
-leaderboard. Points are credited only after the transaction is verified on chain:
+**Creator earnings** — open **[jebi.app/points][site-points]** with the wallet that published your card
+(step 6) after someone has run it (or run your own tip-jar card). The **Creator earnings** panel shows:
+
+- **Ready to withdraw**: your commission balance per asset (ETH and routed tokens), read live from
+  JebiRouter, with a **Withdraw** button per asset (one transaction, to your wallet);
+- **Earned so far**: your lifetime share (70% of the 1% commission), and the same per card with its runs.
+
+`jebi.app/points?account=0x…` shows any wallet's points and earnings read only, for example the showcase
+creator: [`/points?account=0x0a13…5A75`](https://jebi.app/points?account=0x0a1301df431cC9B855620149B865a3aC62d35A75).
+
+**MOI points** — on the same page: your total, recent events and the leaderboard. Points are credited
+only after the transaction is verified on chain:
 
 | Event | Points |
 | --- | --- |
@@ -214,14 +239,21 @@ leaderboard. Points are credited only after the transaction is verified on chain
 Daily limits apply (per wallet, per card, per creator). Runs of your own card earn you the runner's
 points but no creator points.
 
-**Commission (ETH)** — the site does not show it yet; it lives on chain. Run your own tip-jar card from
-step 6 (or ask someone else to), then open
-[JebiRouter on the explorer](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65),
-go to its **Contract** tab, read **`claimable(your address)`** (in wei), and call **`withdraw()`** with
-your wallet connected to pull it. Token commissions: `claimableToken(token, account)` and
-`withdrawToken(token)`.
+The same balances are on chain for anyone to check: JebiRouter's `claimable(account)` /
+`withdraw()` for ETH and `claimableToken(token, account)` / `withdrawToken(token)` for tokens
+([explorer](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65)).
 
-![Points: how you earn, your points, leaderboard](docs/assets/readme/08-points.jpg)
+![Creator earnings on /points: ready to withdraw, earned so far, per card](docs/assets/readme/08-points.jpg)
+
+**Block dashboard** — open **[jebi.app/registry/performance][site-performance]**: runs, wallets,
+amounts routed and commission for every registered block, a 14-day trend per block, and a page per
+block (`/registry/{block id}`) with its recent runs and the cards that use it. Routed blocks are measured
+from JebiRouter events; blocks called directly count runs verified for points. The same figures are in the
+API (`GET /api/stats`, `/api/stats/blocks`, `/api/stats/blocks/{id}`, `/api/stats/creators/{account}`;
+see [/guide/api][site-api]). **The figures shown today come from the team's own test wallets, not from
+users.**
+
+![Block performance: totals and amounts routed through JebiRouter](docs/assets/readme/10-dashboard.jpg)
 
 ### 8. (Optional) Bridge card from Ethereum Sepolia
 
@@ -262,13 +294,13 @@ your wallet connected to pull it. Token commissions: `claimableToken(token, acco
   - **Reply with a card**: search published cards and reply to this post with one.
   - **Compose a card**: the composer, with a one-tap *Tip jar for @author*.
   - **Mint this post as an NFT**: mints the post on the JebiPost contract, once per post.
-- A round **JEBI** button at the bottom right opens a panel with **Cards**, **Compose**, **Send** and **Me**.
+- A round **JEBI** button at the bottom right, beside X's own buttons, opens a panel with **Cards**, **Compose**, **Send** and **Me**.
 
 **Troubleshooting**
 
 | Problem | Fix |
 | --- | --- |
-| The link stays a plain link | Reload the X tab after installing or updating the extension. The zip recognises links on `jebi.app`, `jebi-app.onrender.com` and `jebi.onrender.com`; links to other hosts are left alone. Make sure the extension is enabled in `chrome://extensions`. |
+| The link stays a plain link | Reload the X tab after installing or updating the extension. The zip recognises links on `jebi.app`, `www.jebi.app`, `api.jebi.app` and `jebi-app.onrender.com`; links to other hosts are left alone. Make sure the extension is enabled in `chrome://extensions`. |
 | "Wrong network" / the wallet shows another chain | Press the card's switch button, or add GIWA Sepolia as in step 2. |
 | "No wallet found" | Install MetaMask or OKX Wallet, make sure it is enabled and allowed on x.com, then reload the tab. With several wallets, the card asks which one to use (change it later in the panel's **Me** tab). |
 | "Wallet bridge failed to load" | The extension was reloaded while X was open. Reload the X tab. |
@@ -289,8 +321,8 @@ your wallet connected to pull it. Token commissions: `claimableToken(token, acco
   and checks that every block is in the registry. Anyone can repeat the same read.
 - **Chain calls.** Up to five blocks in one card, across chains (Ethereum Sepolia bridge → GIWA), with
   token approvals handled by the card, and one confirmation when the wallet supports EIP-5792 batching.
-- **Creators are distributors and get paid.** 1% on top of routed ETH and token calls, 70% of it to the
-  card's creator, withdrawable from the router; the creator is also passed as referrer where a partner
+- **Creators are distributors and get paid.** Routed ETH and token calls carry a 1% commission,
+  included in the amount the runner enters; 70% of it goes to the card's creator, withdrawable from the router; the creator is also passed as referrer where a partner
   contract supports it (Ammora); MOI points for running and for cards that get run.
 - **Not tied to one surface.** The same link opens the same card on the web (`/b/{shortId}`) and inside
   the X timeline; the calls API (`GET` card / `POST` unsigned transaction) lets other renderers do the same.
@@ -317,7 +349,7 @@ flowchart LR
    commission and credits the creator. The server verifies the receipt on chain and credits MOI points.
 
 More: [docs/overview.md](docs/overview.md) (glossary, architecture), [docs/protocol.md](docs/protocol.md)
-(the calls API), [docs/registry.md](docs/registry.md) (blocks, commission, points),
+(the calls API and the stats API; the same reference with examples is on the site at [/guide/api][site-api]), [docs/registry.md](docs/registry.md) (blocks, commission, points),
 [docs/contracts.md](docs/contracts.md), [docs/web.md](docs/web.md), [docs/extension.md](docs/extension.md),
 [docs/operations.md](docs/operations.md), [docs/deployment.md](docs/deployment.md).
 
@@ -329,7 +361,7 @@ on the GIWA explorer API on 2026-11-29.
 
 | Contract | Address | What it does | Source verified |
 | --- | --- | --- | --- |
-| JebiRouter | [`0x7E05B723abf92141474b7cF6d54c4447828c6f65`](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65#code) | Commission router: routes allowed calls, adds 1% on top (capped at 5%), 70% of the fee to the card creator, pull withdrawals | yes |
+| JebiRouter | [`0x7E05B723abf92141474b7cF6d54c4447828c6f65`](https://sepolia-explorer.giwa.io/address/0x7E05B723abf92141474b7cF6d54c4447828c6f65#code) | Commission router: routes allowed calls, forwards the routed amount in full and charges a 1% fee on it (capped at 5%), 70% of the fee to the card creator, pull withdrawals | yes |
 | JebiFeeVault | [`0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58`](https://sepolia-explorer.giwa.io/address/0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58#code) | Holds token commissions until withdrawn; created by the router | yes |
 | JebiRegistry | [`0x4668a1dd990041Bc187ac50cb788B0882c3B7f12`](https://sepolia-explorer.giwa.io/address/0x4668a1dd990041Bc187ac50cb788B0882c3B7f12#code) | On-chain block registry: block status and spec hash; contract owners can propose their own | yes |
 | JebiNames | [`0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc`](https://sepolia-explorer.giwa.io/address/0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc#code) | Soulbound `.jebi` names, one per DOJANG-verified wallet; resolves X handles for MOI | yes |
@@ -346,8 +378,9 @@ the manifest's `legacy` section and in [docs/contracts.md](docs/contracts.md#leg
 
 ```
 apps/
-  web/          Next.js app: the site (/, /explore, /b/{id}, /compose, /points, /registry, /guide),
-                the calls API, sponsorship (relayer, paymaster), points; Prisma schema and migrations
+  web/          Next.js app: the site (/, /explore, /b/{id}, /compose, /points, /registry,
+                /registry/performance, /guide, /guide/api), the calls API, the stats API, sponsorship
+                (relayer, paymaster), points; Prisma schema and migrations
   extension/    Chrome MV3 extension (WXT): cards in the X timeline, per-post JEBI menu, panel
 packages/
   core/         Shared logic: chain constants, block registry seed, transaction builders, DOJANG read,
@@ -362,7 +395,7 @@ render.yaml     Render blueprint for the web service (render.bundler.yaml: optio
 
 ## Tech stack
 
-- **Web:** Next.js 16 (App Router), React 19, Tailwind CSS 4, wagmi 2 + viem 2, ConnectKit, TanStack Query
+- **Web:** Next.js 16 (App Router), React 19, Tailwind CSS 4, wagmi 2 + viem 2 (own wallet picker over EIP-6963), TanStack Query
 - **Data:** PostgreSQL with Prisma 6
 - **Extension:** WXT 0.20, Chrome Manifest V3, React 19, Shadow DOM
 - **Contracts:** Solidity 0.8.28, Hardhat 2.29, OpenZeppelin 5.6.1; ERC-4337 EntryPoint v0.8, EIP-7702, EIP-5792
@@ -389,15 +422,13 @@ cp apps/web/.env.example apps/web/.env
 # then edit apps/web/.env:  DATABASE_URL="postgresql://jebi:jebi@localhost:5432/jebi"
 ```
 
-Optional, to behave like the live site (commission router, on-chain registry marks, contract addresses),
+Optional, to behave like the live site (commission router, on-chain registry marks),
 append the deployed addresses (a later line wins over the empty one above it):
 
 ```bash
 cat >> apps/web/.env <<'EOF'
 JEBI_ROUTER=0x7E05B723abf92141474b7cF6d54c4447828c6f65
 JEBI_REGISTRY=0x4668a1dd990041Bc187ac50cb788B0882c3B7f12
-NEXT_PUBLIC_JEBI_NFT=0xf91DF55310F03943E5aE8737D0F68Fe137819692
-NEXT_PUBLIC_JEBI_NAMES=0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc
 EOF
 ```
 
@@ -429,8 +460,8 @@ runs too, otherwise it is skipped):
 pnpm -r test
 ```
 
-At commit `0a3dc69` this ran 565 tests, all passing: contracts 113, `@jebi/core` 91, `@jebi/ui` 58,
-extension 121, web 182. Production build of the site: `pnpm --filter web build`.
+On 2026-11-30 this ran 664 tests, all passing: contracts 113, `@jebi/core` 125, `@jebi/ui` 73,
+extension 130, web 223 (plus the 3 Postgres-backed image tests, skipped without a database). Production build of the site: `pnpm --filter web build`.
 
 **Extension:**
 
@@ -464,13 +495,20 @@ in [contracts/README.md](contracts/README.md).
   accrued fees.
 - **Abuse limits:** sponsored gas and points have per-wallet and global daily caps; API rate limits;
   card creation requires the creator's signature.
+- **Headers:** pages are served with HSTS, `X-Frame-Options: DENY` / `frame-ancestors 'none'`,
+  `nosniff`, a referrer policy and a permissions policy (`apps/web/next.config.ts`); API responses add
+  `default-src 'none'` (`apps/web/src/lib/cors.ts`).
 - Two early demo wallets had their keys shared during development; they are treated as public and own
   only retired contracts ([docs/wallets.md](docs/wallets.md)).
 
 ## Roadmap
 
 Live today on testnet: cards on the web and in X, 16 blocks, chain calls, commission router (ETH and
-tokens), on-chain registry, sponsored mint, MOI points. Next:
+tokens), on-chain registry, sponsored mint, MOI points, the per-block performance dashboard and stats API,
+creator earnings with withdrawal on `/points`, the standalone card page with the wallet-app hand-off on
+phones, and the API reference at `/guide/api`. Built and tested in code but not yet confirmed with a real
+wallet: one-confirmation chain calls (EIP-5792), wallet-driven paymaster sponsorship, the wallet-app deep
+links, and the extension on a real X account. Next:
 
 1. **Trust:** curated blocks today → contract owners propose their own blocks (supported by JebiRegistry,
    reviewed by JEBI) → automated pre-screening of submitted contracts.

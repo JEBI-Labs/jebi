@@ -1,0 +1,68 @@
+/**
+ * Opening the current page inside a wallet app's own browser, for browsers that have no wallet
+ * (a phone's browser, X's in-app browser). Pure functions, so the encoding is unit-tested.
+ *
+ * Formats, as documented by the wallets (checked 2026-11):
+ *  - MetaMask: `https://link.metamask.io/dapp/{dappUrl}` (docs.metamask.io, "Use deeplinks"). The app
+ *    takes everything after `/dapp/` verbatim (path, query and fragment) and adds `https://` when the
+ *    scheme is missing (metamask-mobile, DeeplinkManager/handlers/intent/handleDappUrl.ts). The
+ *    documented form has no scheme, so an https URL is passed without it.
+ *  - OKX Wallet: `okx://wallet/dapp/url?dappUrl={encodeURIComponent(url)}`, wrapped in the universal
+ *    link `https://www.okx.com/download?deeplink={encodeURIComponent(deeplink)}` (OKX Web3 Build docs,
+ *    "App Universal Link"): the dapp URL is encoded once inside the deeplink, and the deeplink once
+ *    more inside the universal link.
+ */
+
+export const METAMASK_DAPP_BASE = "https://link.metamask.io/dapp/";
+export const OKX_UNIVERSAL_BASE = "https://www.okx.com/download?deeplink=";
+export const OKX_DAPP_SCHEME = "okx://wallet/dapp/url?dappUrl=";
+
+/** MetaMask's dapp link for `pageUrl`: https URLs without their scheme, anything else as is. */
+export function metamaskDappLink(pageUrl: string): string {
+  const rest = pageUrl.startsWith("https://") ? pageUrl.slice("https://".length) : pageUrl;
+  return METAMASK_DAPP_BASE + rest;
+}
+
+/** The okx:// deeplink that opens `pageUrl` in OKX Wallet's Discover browser. */
+export function okxDeeplink(pageUrl: string): string {
+  return OKX_DAPP_SCHEME + encodeURIComponent(pageUrl);
+}
+
+/** OKX Wallet's universal link for `pageUrl` (opens the app, or its download page without it). */
+export function okxDappLink(pageUrl: string): string {
+  return OKX_UNIVERSAL_BASE + encodeURIComponent(okxDeeplink(pageUrl));
+}
+
+/**
+ * A phone or tablet browser, from its user agent. iPadOS reports a desktop Mac UA, so a Mac UA
+ * with a multi-touch screen counts as a tablet.
+ */
+export function isMobileBrowser(ua: string, maxTouchPoints = 0): boolean {
+  if (/Android|iPhone|iPad|iPod|Mobile|Windows Phone|webOS|BlackBerry|Opera Mini/i.test(ua)) return true;
+  return /Macintosh/.test(ua) && maxTouchPoints > 1;
+}
+
+/**
+ * What the wallet controls offer in this browser:
+ *  - "checking": before hydration, or while wallets may still announce themselves (EIP-6963);
+ *  - "available": at least one wallet was found;
+ *  - "install": none on a desktop browser, so the picker's install links;
+ *  - "open-in-app": none on a phone (a mobile browser or an app's in-app browser), so open the page
+ *    in a wallet app's browser instead.
+ * Conservative: a wallet that announces itself late flips the state back to "available".
+ */
+export type WalletAvailability = "checking" | "available" | "install" | "open-in-app";
+
+export function walletAvailability(input: {
+  mounted: boolean;
+  discoveryDone: boolean;
+  walletCount: number;
+  mobile: boolean;
+}): WalletAvailability {
+  if (input.walletCount > 0) return "available";
+  if (!input.mounted || !input.discoveryDone) return "checking";
+  return input.mobile ? "open-in-app" : "install";
+}
+
+/** How long wallets get to announce themselves after load before "no wallet" is concluded. */
+export const DISCOVERY_WINDOW_MS = 700;

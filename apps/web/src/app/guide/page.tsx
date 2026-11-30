@@ -45,6 +45,7 @@ export default function GuidePage() {
               <a key={s.id} href={`#${s.id}`} className="rounded-sm py-1 text-text-muted hover:text-text">{s.title}</a>
             ))}
             <Link href="/registry" className="mt-4 rounded-sm py-1 text-text-muted hover:text-text">Block registry</Link>
+            <Link href="/registry/performance" className="rounded-sm py-1 text-text-muted hover:text-text">Block performance</Link>
             <Link href="/guide/api" className="rounded-sm py-1 text-text-muted hover:text-text">API reference</Link>
           </nav>
         </aside>
@@ -59,6 +60,7 @@ export default function GuidePage() {
             <p className="meta mt-4 leading-7 lg:hidden">
               {SECTIONS.map((s) => <span key={s.id}><a className="hover:text-text" href={`#${s.id}`}>{s.title}</a></span>)}
               <span><Link className="hover:text-text" href="/registry">Block registry</Link></span>
+              <span><Link className="hover:text-text" href="/registry/performance">Block performance</Link></span>
               <span><Link className="hover:text-text" href="/guide/api">API reference</Link></span>
             </p>
           </header>
@@ -137,13 +139,18 @@ export default function GuidePage() {
               Open <Link className="link" href="/compose">Compose</Link>, pick one block or chain up to five, fill
               in the details, sign to publish (no gas) and you get a link to share. The first run by someone else earns{" "}
               <span className="num text-amber-text">+{MOI_POINTS.cardCreate} MOI</span>, and each run by someone
-              else earns <span className="num text-amber-text">+{MOI_POINTS.creatorExecute} MOI</span>. ETH calls
-              routed through JebiRouter carry a 1% commission that is shared with you.
+              else earns <span className="num text-amber-text">+{MOI_POINTS.creatorExecute} MOI</span>. Steps that send ETH
+              or spend a token (WETH, tETH, USDC) through JebiRouter include a 1% commission in the amount; 70% of it is yours to
+              withdraw from <Link className="link" href="/points#earnings">Points</Link>.
             </p>
           </Section>
 
           <Section n={6} id="extension" title="Cards on X">
-            <p>The JEBI extension for Chrome opens card links into the card inside the X timeline, and adds a tip button to posts.</p>
+            <p>
+              The JEBI extension for Chrome renders card links as runnable cards inside the X timeline, and adds a JEBI menu
+              to every post: Send MOI (an ETH tip to the author), Reply with a card, Compose a card, and Mint this post as
+              an NFT.
+            </p>
             <ol className="row-list panel px-5 text-[15px]">
               <li className="flex flex-wrap items-center justify-between gap-3 py-4">
                 <span className="flex gap-4"><span className="step-num mt-1">1</span><span>Download the extension and unzip it.</span></span>

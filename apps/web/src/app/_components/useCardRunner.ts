@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig, useSendTransaction, useSignTypedData, useSwitchChain } from "wagmi";
-import { getBalance, waitForTransactionReceipt } from "wagmi/actions";
+import { getBalance, getPublicClient, waitForTransactionReceipt } from "wagmi/actions";
 import type { BakState } from "@jebi/ui";
-import { CHAIN_ID, type CallGetResponse, type LinkedCall, type TxPayload } from "@jebi/core";
+import { CHAIN_ID, runStepSends, sendFailureMessage, type CallGetResponse, type LinkedCall, type RpcRead, type TxPayload } from "@jebi/core";
 import { isChainMismatch, isInsufficientFunds, isUserRejection, shortMessage } from "../_lib/errors";
 import { batchGroup, callsId, claimBody, flattenCalls, isBatchUnavailable, paymasterServiceFor, readCallsStatus, sendCallsRequest, supportsAtomicBatch } from "../_lib/batch";
 import { useWalletProvider, useWalletUI } from "./wallet";
@@ -367,32 +367,53 @@ export function useCardRunner(initialMeta: CallGetResponse) {
           // A failed balance read is not fatal; the wallet will refuse an unaffordable tx itself.
         }
 
-        const send = async (tx: TxPayload) => {
-          const id = tx.chainId ?? stageChainId;
-          const hash = await sendTransactionAsync({ to: tx.to, data: tx.data, value: BigInt(tx.value), chainId: id });
-          setState({ phase: "pending", txHash: hash });
-          setLastTx({ hash, chainId: id });
-          // First receipt from the canonical RPC or (if configured, GIWA only) the Flashblocks RPC.
-          const fast = FLASHBLOCKS_RPC && id === CHAIN_ID ? (signal: AbortSignal) => pollReceipt(FLASHBLOCKS_RPC, hash, { signal }) : undefined;
-          const receipt = await raceReceipts(
-            async () => ({ ok: (await waitForTransactionReceipt(wagmiConfig, { hash, chainId: id as 91342 })).status === "success" }),
-            fast,
-          );
-          return { hash, ok: receipt.ok };
+        // 5. ERC-20 approvals first (skipped when the allowance already covers them; each confirmed
+        // and its allowance visible through our RPC), then the call with our own gas estimate.
+        // A wallet that estimates against state it has not seen yet (a Flashblocks receipt is a
+        // preconfirmation) falls back to a gas limit the GIWA RPC refuses: "gas limit too high".
+        const readFor = (id: number): RpcRead => {
+          const client = getPublicClient(wagmiConfig, { chainId: id as 91342 });
+          if (!client) return async () => { throw new Error(`no RPC for chain ${id}`); };
+          return (method, params) => client.request({ method: method as "eth_call", params: params as never });
         };
-
-        // 5. ERC-20 approvals first, each confirmed, then the call itself.
-        for (const approval of approvals) {
-          if (!(await send(approval)).ok) {
-            setState({ phase: "error", message: "The token approval reverted on-chain." });
-            return;
-          }
-        }
-        const { hash, ok } = await send(transaction);
-        if (!ok) {
-          setState({ phase: "error", message: "The transaction reverted on-chain. Nothing was charged except gas." });
+        const out = await runStepSends({
+          account: address,
+          readFor,
+          send: async (tx, _kind, gas) => {
+            const id = tx.chainId ?? stageChainId;
+            const hash = await sendTransactionAsync({ to: tx.to, data: tx.data, value: BigInt(tx.value), chainId: id, ...(gas ? { gas } : {}) });
+            setState({ phase: "pending", txHash: hash });
+            setLastTx({ hash, chainId: id });
+            return hash;
+          },
+          wait: async (hash, tx) => {
+            const id = tx.chainId ?? stageChainId;
+            // First receipt from the canonical RPC or (if configured, GIWA only) the Flashblocks RPC.
+            const fast = FLASHBLOCKS_RPC && id === CHAIN_ID ? (signal: AbortSignal) => pollReceipt(FLASHBLOCKS_RPC, hash, { signal }) : undefined;
+            const receipt = await raceReceipts(
+              async () => ({ ok: (await waitForTransactionReceipt(wagmiConfig, { hash: hash as `0x${string}`, chainId: id as 91342 })).status === "success" }),
+              fast,
+            );
+            return receipt.ok ? "success" : "reverted";
+          },
+        }, approvals, transaction, stageChainId);
+        if (out.kind === "funds") {
+          setState({ phase: "idle" });
+          setHelp({ kind: "insufficient-funds", chainId: txChainId, afterBridge: arrivingFrom !== null });
           return;
         }
+        if (out.kind === "would-revert") {
+          setState({ phase: "error", message: out.message });
+          return;
+        }
+        if (out.kind === "failed") {
+          setState({
+            phase: "error",
+            message: out.which === "approval" ? "The token approval reverted on-chain." : "The transaction reverted on-chain. Nothing was charged except gas.",
+          });
+          return;
+        }
+        const { hash } = out;
 
         const multi = (meta.stages?.length ?? 1) > 1;
         void claimPoints(href, hash, multi ? [meta.stage ?? 0] : undefined);
@@ -412,6 +433,11 @@ export function useCardRunner(initialMeta: CallGetResponse) {
         if (isChainMismatch(err)) {
           setState({ phase: "idle" });
           setHelp({ kind: "wrong-network", chainId: stageChainId });
+          return;
+        }
+        const explained = sendFailureMessage(err);
+        if (explained) {
+          setState({ phase: "error", message: explained });
           return;
         }
         const message = shortMessage(err);

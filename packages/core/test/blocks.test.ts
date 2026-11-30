@@ -105,7 +105,8 @@ describe('seed blocks build the same tx as the legacy builders', () => {
     const block = blockRegistry.get('jebi.names.claim')!;
     const tx = buildBlockTx(block, ctx({ userParams: { name: 'jebi-dev' } }));
     expect(tx).toEqual(buildRegisterNameTx({ registrar: JEBI_NAMES_ADDRESS, name: 'jebi-dev' }));
-    expect(() => buildBlockTx(block, ctx({ userParams: { name: 'BAD' } }))).toThrow('invalid name');
+    expect(() => buildBlockTx(block, ctx({ userParams: { name: 'BAD_NAME' } })))
+      .toThrow('Your name: use lowercase letters, numbers and hyphens, 3–32 characters, not starting or ending with a hyphen.');
   });
 });
 
@@ -132,7 +133,7 @@ describe('input validation', () => {
   });
   it('string length bounds and pattern', () => {
     const stamp = blockRegistry.get('jebi.eas.stamp')!;
-    expect(() => resolveCreatorParams(stamp, { eventId: 'x'.repeat(257) })).toThrow('invalid eventId: must be 1-256 characters');
+    expect(() => resolveCreatorParams(stamp, { eventId: 'x'.repeat(257) })).toThrow('Event ID: use up to 256 characters.');
     expect(() => resolveCreatorParams(stamp, { eventId: '' })).toThrow('missing eventId');
     expect(resolveCreatorParams(stamp, { eventId: '  hi  ' })).toEqual({ eventId: 'hi' });
   });
@@ -214,8 +215,8 @@ describe('partner seed blocks', () => {
   });
   it('UP name: lowercase 3-32 chars', () => {
     const b = get('giwa.upname.register');
-    expect(() => buildBlockTx(b, ctx({ userParams: { name: 'ab' } }))).toThrow('must be 3-32 characters');
-    expect(() => buildBlockTx(b, ctx({ userParams: { name: 'Alice' } }))).toThrow('does not match');
+    expect(() => buildBlockTx(b, ctx({ userParams: { name: 'ab' } }))).toThrow('Your name: use lowercase letters, numbers and hyphens, 3–32 characters.');
+    expect(() => buildBlockTx(b, ctx({ userParams: { name: 'Alice' } }))).toThrow('Your name: use lowercase letters, numbers and hyphens');
     expect(decodeFunctionData({ abi: parseAbi([b.abi]), data: buildBlockTx(b, ctx({ userParams: { name: 'alice' } })).data }).args).toEqual(['alice']);
   });
   it('ammora: the curve is picked from a closed list, is the target and the WETH spender; recipient = account, referrer = card creator', () => {

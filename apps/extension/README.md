@@ -26,4 +26,4 @@ pnpm --filter extension test    # vitest
 ```
 
 Copy `.env.example` to `.env` to point the extension at a deployed JEBI site (production:
-`WXT_API_BASE=https://www.jebi.app`, `WXT_EXTRA_HOSTS=jebi.app,jebi.onrender.com`).
+`WXT_API_BASE=https://jebi.app`, `WXT_EXTRA_HOSTS=www.jebi.app,api.jebi.app,jebi-app.onrender.com`).

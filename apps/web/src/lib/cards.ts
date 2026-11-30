@@ -102,8 +102,11 @@ export type CreateCardResult =
 const PRESET_RE = /^\/img\/cards\/[a-z0-9-]{1,40}\.(?:jpg|jpeg|png|webp)$/;
 const UPLOAD_RE = /^\/api\/images\/[A-Za-z0-9_-]{16,32}$/;
 const DEFAULT_ICONS = new Set(['/card-icon.png', '/card-icon.svg']);
-/** The JEBI site's public hostnames (the same list the card renderer trusts for pictures). */
-const JEBI_ORIGINS = ['https://www.jebi.app', 'https://jebi.app', 'https://jebi-app.onrender.com'];
+/**
+ * The JEBI site's public origins: the site, its API alias, the www redirect and the Render service.
+ * The same list the card renderer trusts for pictures (@jebi/ui DEFAULT_IMAGE_ORIGINS; test/images.test.ts).
+ */
+export const JEBI_ORIGINS = ['https://jebi.app', 'https://www.jebi.app', 'https://api.jebi.app', 'https://jebi-app.onrender.com'];
 
 /**
  * A card icon must be one of this site's pictures (web audit C-1): https (http only when the site

@@ -9,6 +9,9 @@ import {
 } from '../src/lib/images';
 import { imageSessionMessage, newImageSessionFields, parseImageSessionMessage, sessionStillValid } from '../src/lib/image-session';
 import { sourceRect } from '../src/app/compose/crop';
+import { DEFAULT_IMAGE_ORIGINS, isJebiPicture } from '@jebi/ui';
+import { JEBI_ORIGINS, normaliseIcon } from '../src/lib/cards';
+import { sessionOrigins } from '../src/lib/image-deps';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(resolve(__dirname, 'fixtures/images', name)));
 const wallet = privateKeyToAccount('0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba');
@@ -240,6 +243,21 @@ describe('serving, takedown and plumbing helpers', () => {
     expect(ownImageId('https://jebi.app/api/images/Ab3dEf6hIj9kLm2n', 'https://www.jebi.app')).toBeNull();
     expect(ownImageId('https://www.jebi.app/api/images/Ab3dEf6hIj9kLm2n?x', 'https://www.jebi.app')).toBeNull();
     expect(ownImageId('https://www.jebi.app/img/cards/tip.jpg', 'https://www.jebi.app')).toBeNull();
+  });
+  it('every JEBI host is accepted the same way: jebi.app, www, the api alias and the Render service', () => {
+    expect([...JEBI_ORIGINS].sort()).toEqual([...DEFAULT_IMAGE_ORIGINS].sort());
+    for (const origin of ['https://jebi.app', 'https://www.jebi.app', 'https://api.jebi.app', 'https://jebi-app.onrender.com']) {
+      // A card picture on any of them is a JEBI picture to the renderer…
+      expect(isJebiPicture(`${origin}/api/images/Ab3dEf6hIj9kLm2n`)).toBe(true);
+      expect(isJebiPicture(`${origin}/img/cards/tip.jpg`)).toBe(true);
+      // …and accepted at publish, stored on the site's own origin, where the upload check applies.
+      expect(normaliseIcon(`${origin}/api/images/Ab3dEf6hIj9kLm2n`, 'https://jebi.app')).toBe('https://jebi.app/api/images/Ab3dEf6hIj9kLm2n');
+      expect(ownImageId(normaliseIcon(`${origin}/api/images/Ab3dEf6hIj9kLm2n`, 'https://jebi.app'), 'https://jebi.app')).toBe('Ab3dEf6hIj9kLm2n');
+    }
+    expect(isJebiPicture('https://evil-jebi.app/img/cards/tip.jpg')).toBe(false);
+    expect(normaliseIcon('https://jebi.app.evil.test/img/cards/tip.jpg', 'https://jebi.app')).toBeNull();
+    // An image session may name the configured site or the request's own host (an alias serving the page).
+    expect(sessionOrigins('https://api.jebi.app')).toContain('https://api.jebi.app');
   });
   it('the browser crop maps zoom and position to a 4:3 source window inside the picture', () => {
     expect(sourceRect({ width: 4000, height: 3000 }, { zoom: 1, x: 0.5, y: 0.5 })).toEqual({ sx: 0, sy: 0, sw: 4000, sh: 3000 });

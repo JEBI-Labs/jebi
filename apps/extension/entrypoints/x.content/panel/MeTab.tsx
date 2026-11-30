@@ -13,7 +13,7 @@ interface PointsBody { account: string; total: number; eventCount: number; event
 const REASONS: Record<string, string> = {
   execute: 'You ran a card',
   creator_execute: 'Someone ran your card',
-  card_create: 'You published a card',
+  card_create: 'First run of your card by someone else',
 };
 
 function ago(iso: string): string {

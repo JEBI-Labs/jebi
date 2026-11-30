@@ -69,7 +69,8 @@ prints and simulates every transaction; `--execute` (with `JEBI_ADMIN_KEY`) send
 `transferOwnership`; `--accept` (with `NEW_OWNER_KEY`) sends `acceptOwnership`, or
 `--safe-json=batch.json` writes a Safe Transaction Builder batch; `--cancel` clears a pending
 transfer; `--write-manifest` records the new roles once the chain shows them. `EXPECT_OWNER=… pnpm
-status` checks the result. See [deployed contracts and roles](../docs/contracts.md#roles).
+status` checks the result. Contracts, roles and owners: [docs/contracts.md](../docs/contracts.md); key
+rotation: [docs/operations.md](../docs/operations.md#key-rotation).
 
 `scripts/dev/` holds proof scripts (they send real testnet transactions): `smoke-cards.ts` drives a
 running web app through ETH, NFT, SAE, Ammora and name cards; `sponsored-userop.ts` runs an

@@ -1,0 +1,73 @@
+"use client";
+
+import { useId, useState } from "react";
+import { trendDays, type Trend } from "../../_lib/stats-client";
+
+/**
+ * Runs per UTC day as small bars, one series in the text colour, today emphasised. Each bar has a
+ * native tooltip and the counts are also given as text for screen readers.
+ */
+export function Sparkline({ trend, width = 112, height = 28, label }: { trend: Trend; width?: number; height?: number; label: string }) {
+  const max = Math.max(1, ...trend.counts);
+  const n = trend.counts.length;
+  const gap = 2;
+  const bw = (width - gap * (n - 1)) / n;
+  const days = trendDays(trend);
+  const total = trend.counts.reduce((a, b) => a + b, 0);
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${total} runs in the last ${n} days`} className="spark">
+      <line x1="0" x2={width} y1={height - 0.5} y2={height - 0.5} className="spark-base" />
+      {trend.counts.map((c, i) => {
+        const h = c === 0 ? 0 : Math.max(2, (c / max) * (height - 2));
+        return (
+          <rect key={i} x={i * (bw + gap)} y={height - h} width={bw} height={h} rx={Math.min(1.5, bw / 2)} className={i === n - 1 ? "spark-bar spark-today" : "spark-bar"}>
+            <title>{`${days[i]}: ${c} ${c === 1 ? "run" : "runs"}`}</title>
+          </rect>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The detail page's 14-day chart: bars with a hover/focus readout, honest minimal axes. */
+export function TrendChart({ trend }: { trend: Trend }) {
+  const id = useId();
+  const [hover, setHover] = useState<number | null>(null);
+  const days = trendDays(trend);
+  const n = trend.counts.length;
+  const max = Math.max(1, ...trend.counts);
+  const W = 560, H = 140, pad = 4;
+  const slot = W / n;
+  // Thin bars centred in their day's slot; the whole slot is the hover target.
+  const bw = Math.min(18, slot * 0.6);
+  const shown = hover ?? n - 1;
+  return (
+    <figure className="trend" aria-labelledby={`${id}-cap`}>
+      <figcaption id={`${id}-cap`} className="flex items-baseline justify-between gap-4">
+        <span className="label">Runs per day, last {n} days (UTC)</span>
+        <span className="num text-[13px] text-text-muted" aria-live="polite">{days[shown]}: {trend.counts[shown]} {trend.counts[shown] === 1 ? "run" : "runs"}</span>
+      </figcaption>
+      <div className="trend-plot mt-3">
+        <span className="trend-max num" aria-hidden="true">{max}</span>
+        <svg viewBox={`0 0 ${W} ${H + pad}`} preserveAspectRatio="none" className="trend-svg" aria-hidden="true" onMouseLeave={() => setHover(null)}>
+          <line x1="0" x2={W} y1={pad} y2={pad} className="trend-grid" />
+          <line x1="0" x2={W} y1={H + pad - 0.5} y2={H + pad - 0.5} className="spark-base" />
+          {trend.counts.map((c, i) => {
+            const h = c === 0 ? 0 : Math.max(3, (c / max) * H);
+            return (
+              <g key={i} onMouseEnter={() => setHover(i)}>
+                <rect x={i * slot} y={0} width={slot} height={H + pad} fill="transparent" />
+                <rect x={i * slot + (slot - bw) / 2} y={H + pad - h} width={bw} height={h} rx="3" className={`spark-bar${i === shown ? " spark-today" : ""}`} />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+      <div className="mt-2 flex justify-between text-[12px] text-text-subtle" aria-hidden="true"><span>{days[0]}</span><span>Today</span></div>
+      <table className="sr-only">
+        <caption>Runs per day</caption>
+        <tbody>{trend.counts.map((c, i) => <tr key={i}><th scope="row">{days[i]}</th><td>{c}</td></tr>)}</tbody>
+      </table>
+    </figure>
+  );
+}

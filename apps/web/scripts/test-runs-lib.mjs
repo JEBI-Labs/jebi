@@ -105,7 +105,7 @@ export function parseKeys(raw, name = 'RUNNER_KEYS') {
  * The run list: `runs` entries, cards round-robin, runners round-robin per card cycle, and the
  * amounts round-robin over the runs that need one.
  */
-export function planRuns({ runs, cards, amounts, runners, needsAmount = () => true }) {
+export function planRuns({ runs, cards, amounts, runners, needsAmount = (_shortId) => true }) {
   if (!runners.length) throw new UsageError('no runners');
   const total = runs ?? runners.length * cards.length * PER_RUNNER_PER_CARD_DAILY;
   const out = [];

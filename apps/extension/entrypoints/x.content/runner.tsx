@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BakCard, type BakBatch, type BakState } from '@jebi/ui';
 import { timelinePicture } from '../../utils/picture';
-import type { CallGetResponse, CallPostResponse, LinkedCall } from '@jebi/core';
+import { approvalsStillNeeded, runStepSends, sendFailureMessage, type CallGetResponse, type CallPostResponse, type LinkedCall } from '@jebi/core';
 import { isUserRejection } from '../../utils/bridge';
 import { api, callGet, callPost, isBackgroundError } from '../../utils/messages';
 import { chainName, explorerTxUrl, faucetsFor, GIWA_ID } from '../../utils/chains';
@@ -18,7 +18,7 @@ import { IMAGE_ORIGINS, MARK_DATA_URI, SITE } from './config';
 import { Callout, toast } from './ui/kit';
 import { useIcon } from './icons';
 import {
-  atomicBatchSupported, balanceOf, connectWallet, sendCalls, sendTx, signTypedData, switchChain, tokenBalanceOf, useWallet,
+  atomicBatchSupported, balanceOf, connectWallet, rpcRead, sendCalls, sendTx, signTypedData, switchChain, tokenBalanceOf, useWallet,
   waitForCalls, waitForReceipt,
 } from './wallet';
 
@@ -94,6 +94,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
   const [lastTx, setLastTx] = useState<{ hash: string; chainId: number } | null>(null);
   const [arrivingFrom, setArrivingFrom] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
+  /** The server's plain-words review of what the wallet is about to ask (approvals, spender, call), as on the site. */
+  const [review, setReview] = useState<string | null>(null);
   const busy = useRef(false);
   const wallet = useWallet();
   /** One confirmation for the same-chain stages from here on, when the wallet can batch. */
@@ -206,6 +208,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
       if (busy.current) return;
       busy.current = true;
       setHelp(null);
+      setReview(null);
       try {
         // 1. Wallet: connecting is its own press, so the wallet never prompts twice unasked.
         let account = wallet.status === 'connected' ? wallet.account : null;
@@ -321,6 +324,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
           setState({ phase: 'error', message: res.error });
           return;
         }
+        // Shown on the card before the wallet opens (web audit C-2/C-3).
+        setReview(typeof res.review?.summary === 'string' ? res.review.summary : null);
         const sends = plannedSends(res, stageChainId);
 
         // 4. Balance up front: an empty wallet is the most common first-run dead end.
@@ -332,32 +337,54 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
           return;
         }
 
-        // 5. Approvals and the call: one confirmation when the wallet batches, else one at a time.
+        // 5. Approvals and the call. An approve the existing allowance already covers is skipped
+        // (a retry used to approve twice). With approvals left: one confirmation when the wallet
+        // batches; else one at a time, each approve confirmed AND its allowance visible through
+        // our RPC, then the call with our own gas estimate (a wallet that estimates against state
+        // it has not seen yet falls back to a gas limit GIWA refuses).
+        const read = rpcRead(txChain);
+        const approvals = await approvalsStillNeeded(read, account, res.approvals ?? []);
         let finalHash = '';
-        if (sends.length > 1 && !batchOff && sends.every((x) => x.chainId === stageChainId)
+        if (approvals.length > 0 && !batchOff && sends.every((x) => x.chainId === stageChainId)
           && (await atomicBatchSupported(account, stageChainId))) {
-          const hash = await sendBatch([res], stageChainId);
+          const hash = await sendBatch([{ ...res, approvals }], stageChainId);
           if (hash === null) return;
           if (hash !== 'fallback') finalHash = hash;
         }
-        for (const send of finalHash ? [] : sends) {
-          const hash = await sendTx(send.tx, send.chainId);
-          setState({ phase: 'pending', txHash: hash });
-          setLastTx({ hash, chainId: send.chainId });
-          const outcome = await waitForReceipt(hash, send.chainId);
-          if (outcome !== 'success') {
+        if (!finalHash) {
+          const out = await runStepSends({
+            account,
+            readFor: rpcRead,
+            send: async (tx, _kind, gas) => {
+              const hash = await sendTx(tx, tx.chainId ?? stageChainId, gas);
+              setState({ phase: 'pending', txHash: hash });
+              setLastTx({ hash, chainId: tx.chainId ?? stageChainId });
+              return hash;
+            },
+            wait: (hash, tx) => waitForReceipt(hash, tx.chainId ?? stageChainId),
+          }, approvals, res.transaction, stageChainId);
+          if (out.kind === 'funds') {
+            setState({ phase: 'idle' });
+            setHelp({ kind: 'insufficient-funds', chainId: txChain, afterBridge: arrivingFrom !== null });
+            return;
+          }
+          if (out.kind === 'would-revert') {
+            setState({ phase: 'error', message: out.message });
+            return;
+          }
+          if (out.kind === 'failed') {
             setState({
               phase: 'error',
               message:
-                outcome === 'timeout'
+                out.outcome === 'timeout'
                   ? 'Timed out waiting for confirmation. Check the explorer before retrying.'
-                  : send.kind === 'approval'
+                  : out.which === 'approval'
                     ? 'The token approval reverted on-chain.'
                     : 'The transaction reverted on-chain. Nothing was charged except gas.',
             });
             return;
           }
-          finalHash = hash;
+          finalHash = out.hash;
         }
 
         // 6. Points, then the next stage.
@@ -386,6 +413,11 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
         if (isChainMismatch(err)) {
           setState({ phase: 'idle' });
           setHelp({ kind: 'wrong-network', chainId: stageChainId });
+          return;
+        }
+        const explained = sendFailureMessage(err);
+        if (explained) {
+          setState({ phase: 'error', message: explained });
           return;
         }
         setState({ phase: 'error', message: 'Something went wrong talking to the network.' });
@@ -432,6 +464,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
   return {
     meta, state, help, claim, lastTx, arrivingFrom, finished, stageChainId, wallet, plan: batchOff ? null : plan, onExecuteBatch,
     sponsored,
+    /** The review line of the step being run (null before the server answered and once it is done). */
+    review: state.phase === 'executing' || state.phase === 'pending' ? review : null,
     upcomingCrossChain: upcomingCrossChain(meta),
     onExecute, onNext, onRetry,
   };
@@ -547,6 +581,9 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
         The next step runs on {chainName(r.upcomingCrossChain.to)}. Your funds take about 1–3 minutes to arrive there;
         the card switches your wallet network for you.
       </Callout>
+    ),
+    !help && r.review && (
+      <Callout key="review" testId="approve-review" role="note">{r.review}</Callout>
     ),
     !help && connected && wallet.chainId !== chain && state.phase === 'idle' && (
       <Callout key="switch">This step runs on {chainName(chain)}. Your wallet will ask to switch network.</Callout>

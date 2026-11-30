@@ -10,6 +10,7 @@ import { ComposeTab } from './ComposeTab';
 import { MeTab } from './MeTab';
 import { SendTab } from './SendTab';
 import { PANEL_CSS } from './styles';
+import { ISLAND_ATTR } from '../../../utils/keyguard';
 
 /**
  * The general JEBI panel: a round launcher pinned bottom-right on x.com and the card-sized panel
@@ -189,6 +190,7 @@ export function mountPanel(): void {
   if (document.querySelector('[data-jebi-panel-host]')) return;
   const host = document.createElement('div');
   host.dataset.jebiPanelHost = '1';
+  host.setAttribute(ISLAND_ATTR, '');
   const shadow = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = TOKENS + UI_CSS + NOTICE_CSS + PANEL_CSS;

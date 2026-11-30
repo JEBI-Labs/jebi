@@ -1,6 +1,6 @@
-import { encodeFunctionData, keccak256, parseAbi, stringToBytes, isAddress } from 'viem';
+import { encodeFunctionData, formatUnits, keccak256, parseAbi, stringToBytes, isAddress } from 'viem';
 import type { TxPayload } from './types';
-import { blockTarget, type BlockDef } from './blocks';
+import { blockTarget, blockUserParams, type BlockDef } from './blocks';
 import { blockSelector } from './onchain';
 import { CHAIN_ID } from './chain';
 
@@ -80,6 +80,31 @@ export function quoteTokenFee(amount: bigint, feeBps: number): { fee: bigint; to
   const bps = BigInt(feeBps);
   const fee = amount === 0n || bps === 0n ? 0n : (amount * bps + 9_999n) / 10_000n;
   return { fee, total: amount + fee };
+}
+
+/**
+ * Fee-inclusive amounts: the runner types the TOTAL they spend and the commission comes out of it.
+ * Returns the largest amount `a` the target may receive (ETH) or spend (tokens) such that
+ * `a + fee(a) <= total`, with exactly the router's rounding (`quote`: fee rounded down for ETH;
+ * `quoteToken`: fee rounded up for tokens). Starts from floor(total * 10000 / (10000 + feeBps))
+ * and only ever steps by single units, so the result never makes the spend exceed `total`.
+ * 0 when `total` cannot carry any amount (e.g. 1 unit of a token at a non-zero fee).
+ */
+export function amountBeforeFee(total: bigint, feeBps: number, mode: 'eth' | 'token'): bigint {
+  if (total < 0n) throw new Error('amount must not be negative');
+  if (total === 0n || feeBps <= 0) return total;
+  const quoteOf = mode === 'eth' ? quoteRouterFee : quoteTokenFee;
+  let a = (total * 10_000n) / (10_000n + BigInt(feeBps));
+  while (a > 0n && quoteOf(a, feeBps).total > total) a -= 1n;
+  while (quoteOf(a + 1n, feeBps).total <= total) a += 1n;
+  return a;
+}
+
+/** The split of a fee-inclusive total: what the target gets, the fee, and what is actually sent. */
+export function splitInclusive(total: bigint, feeBps: number, mode: 'eth' | 'token'): { amount: bigint; fee: bigint; total: bigint } {
+  const amount = amountBeforeFee(total, feeBps, mode);
+  const q = (mode === 'eth' ? quoteRouterFee : quoteTokenFee)(amount, feeBps);
+  return { amount, fee: q.fee, total: q.total };
 }
 
 /** The bytes32 card id echoed in router events: keccak256 of the shortId string. */
@@ -223,4 +248,84 @@ export function routerCallsFor(blocks: readonly BlockDef[]): RouterCall[] {
     if (b.tokenRoute) for (const t of targets) add(t, selector, b, watch);
   }
   return [...byKey.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Fee-inclusive typed amounts
+// ---------------------------------------------------------------------------
+
+/** A runner-typed amount param whose commission is taken out of it (see amountBeforeFee). */
+export interface InclusiveParam {
+  param: string;
+  /** 'eth': msg.value (quote, fee rounded down); 'token': routeToken amountIn (quoteToken, rounded up). */
+  mode: 'eth' | 'token';
+  /** Decimals of the param's unit (18 for ether, n for {decimals:n}, 0 for raw). */
+  decimals: number;
+}
+
+/**
+ * Which of a routed block's amounts are typed by the runner and therefore fee-inclusive.
+ * Only `user` params qualify: a fixed price (`value.source: 'fixed'`, `tokenRoute.amount`) or a
+ * creator-set one stays exact for the target, so its commission is charged on top. Empty when the
+ * block is not routed under this config.
+ */
+export function feeInclusiveParams(
+  block: BlockDef, router: RouterConfig | undefined, tokenRouter: RouterConfig | undefined,
+  creatorParams?: Record<string, unknown>,
+): InclusiveParam[] {
+  const user = new Map(blockUserParams(block).map((f) => [f.name, f]));
+  const decimalsOf = (name: string) => {
+    const f = user.get(name)!;
+    return f.decimals ?? (f.unit === 'raw' ? 0 : 18);
+  };
+  const out: InclusiveParam[] = [];
+  const ethParam = block.value && block.value.source === 'user' && user.has(block.value.param) ? block.value.param : undefined;
+  if (isTokenRouted(block, tokenRouter, creatorParams)) {
+    const p = block.tokenRoute!.amountParam;
+    if (p && user.has(p)) out.push({ param: p, mode: 'token', decimals: decimalsOf(p) });
+    // The same param in both legs keeps the stricter (token) rounding only.
+    if (ethParam && ethParam !== p) out.push({ param: ethParam, mode: 'eth', decimals: 18 });
+  } else if (isRouted(block, router) && ethParam) {
+    out.push({ param: ethParam, mode: 'eth', decimals: 18 });
+  }
+  return out;
+}
+
+/** "0.001" → raw units, strictly (no rounding); null for anything the block builder would reject. */
+function parseExact(raw: unknown, decimals: number): bigint | null {
+  const s = typeof raw === 'string' ? raw.trim() : typeof raw === 'number' || typeof raw === 'bigint' ? String(raw) : '';
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return null;
+  const frac = m[2] ?? '';
+  if (frac.length > decimals) return null;
+  return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt((frac + '0'.repeat(decimals)).slice(0, decimals) || '0');
+}
+
+export class FeeInclusiveError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FeeInclusiveError';
+  }
+}
+
+/**
+ * Rewrites the typed values of fee-inclusive params to the amount the target receives, so the
+ * block builds with it and the router's pull (`amount + fee`) is at most what was typed. Values
+ * that do not parse are left alone (the builder reports them). Throws FeeInclusiveError when a
+ * typed amount is too small to carry the commission.
+ */
+export function applyFeeInclusive(
+  userParams: Record<string, unknown>, params: InclusiveParam[], feeBps: number,
+): { userParams: Record<string, unknown>; splits: Array<InclusiveParam & { typed: bigint; amount: bigint; fee: bigint; total: bigint }> } {
+  const next: Record<string, unknown> = { ...userParams };
+  const splits: Array<InclusiveParam & { typed: bigint; amount: bigint; fee: bigint; total: bigint }> = [];
+  for (const p of params) {
+    const typed = parseExact(userParams[p.param], p.decimals);
+    if (typed === null || typed === 0n) continue;
+    const s = splitInclusive(typed, feeBps, p.mode);
+    if (s.amount === 0n) throw new FeeInclusiveError(`The amount is too small to cover the ${feeBps / 100}% JEBI commission.`);
+    next[p.param] = p.decimals === 0 ? s.amount.toString() : formatUnits(s.amount, p.decimals);
+    splits.push({ ...p, typed, ...s });
+  }
+  return { userParams: next, splits };
 }

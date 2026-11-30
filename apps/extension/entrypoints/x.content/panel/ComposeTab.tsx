@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BakCard } from '@jebi/ui';
+import { BakCard, PRESETS, PRESET_NAMES, THUMBS, presetUrl, type Preset } from '@jebi/ui';
 import type { BlockInfo, CallGetResponse, ParamField } from '@jebi/core';
 import { api, apiError, isBackgroundError } from '../../../utils/messages';
 import { chainName, GIWA_ID, shortAddress } from '../../../utils/chains';
@@ -8,7 +8,7 @@ import {
   stageErrorOf, stageNotes, toComposerBlock, validateDraft, type ComposerBlock, type DraftErrors, type StageDraft,
   signedCreateRequest,
 } from '../../../utils/compose';
-import { SITE } from '../config';
+import { API_BASE, SITE } from '../config';
 import { connectWallet, signTypedData, useWallet } from '../wallet';
 import { Callout, Select, SkeletonRows, toast } from '../ui/kit';
 import { useIcon } from '../icons';
@@ -48,7 +48,9 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
   const [stages, setStages] = useState<StageDraft[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [icon, setIcon] = useState('');
+  // The card picture: a JEBI preset, or null for the default (the photograph follows the call type).
+  const [picture, setPicture] = useState<Preset | null>(null);
+  const icon = picture ? presetUrl(API_BASE, picture) : '';
   const [errors, setErrors] = useState<DraftErrors>({});
   const [apiErr, setApiErr] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -181,7 +183,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
     setStages([]);
     setTitle('');
     setDescription('');
-    setIcon('');
+    setPicture(null);
     setErrors({});
     setApiErr(null);
     setStep(1);
@@ -192,7 +194,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
     <div className="jx-box" data-testid="compose-earnings">
       <p className="jx-h">What you earn</p>
       <ul className="jx-earn">
-        <li><span className="jx-points">+{POINTS.create} MOI</span> when you publish.</li>
+        <li><span className="jx-points">+{POINTS.create} MOI</span> when someone else first runs it.</li>
         <li><span className="jx-points">+{POINTS.creatorExecute} MOI</span> each time someone else runs it.</li>
         {earnings.map((line) => <li key={line}>{line}</li>)}
       </ul>
@@ -490,10 +492,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
           <textarea id="jx-desc" className="jx-textarea" rows={2} value={description} placeholder="One tap: ETH from Sepolia to GIWA, then into the token."
             aria-invalid={!!errors.description} onChange={(e) => { setDescription(e.target.value); clearError('description'); }} />
         </Field>
-        <Field id="jx-icon" label="Icon URL" optional error={errors.icon} hint="A square image. Leave empty to use the JEBI icon.">
-          <input id="jx-icon" className="jx-input" value={icon} placeholder={SITE.defaultIcon}
-            aria-invalid={!!errors.icon} onChange={(e) => { setIcon(e.target.value); clearError('icon'); }} />
-        </Field>
+        <PicturePresets value={picture} onChange={(p) => { setPicture(p); clearError('icon'); }} error={errors.icon} />
       </fieldset>
 
       <div className="jx-box" style={{ marginBottom: 10 }}>
@@ -573,5 +572,34 @@ function ParamInput({ id, field: f, value, error, onChange, myAddress }: {
         )}
       </div>
     </Field>
+  );
+}
+
+/**
+ * The card picture, as on the site: the default (the call type's own photograph) or one of the JEBI
+ * house photographs. Native radios, so arrow keys move the choice. Uploads stay on the site.
+ */
+export function PicturePresets({ value, onChange, error }: { value: Preset | null; onChange: (p: Preset | null) => void; error?: string }) {
+  const options: Array<{ key: string; preset: Preset | null; name: string }> = [
+    { key: 'default', preset: null, name: 'Default' },
+    ...PRESETS.map((p) => ({ key: p, preset: p, name: PRESET_NAMES[p] })),
+  ];
+  return (
+    <fieldset className="jx-field jx-pics-field" data-testid="picture-presets">
+      <legend className="jx-label">Picture <span>(optional)</span></legend>
+      <div className="jx-pics" role="presentation">
+        {options.map((o) => (
+          <label key={o.key} className="jx-pic" title={o.name}>
+            <input type="radio" name="jx-picture" className="jx-sr" checked={value === o.preset} onChange={() => onChange(o.preset)} aria-label={o.preset ? o.name : 'Default: the photograph for this kind of call'} />
+            {o.preset
+              ? <img src={THUMBS[o.preset]} alt="" draggable={false} />
+              : <span className="jx-pic__default">Default</span>}
+          </label>
+        ))}
+      </div>
+      <p className={error ? 'jx-msg jx-msg--err' : 'jx-msg'} role={error ? 'alert' : undefined}>
+        {error ?? (value ? `${PRESET_NAMES[value]}. To use your own picture, compose on the site.` : 'The photograph for this kind of call. To use your own picture, compose on the site.')}
+      </p>
+    </fieldset>
   );
 }

@@ -25,7 +25,7 @@ preset/upload URL.
 
 `packages/ui` decides (`picture.ts`, `jebiPicture()`): an icon that is exactly a preset or upload URL
 on an allowed origin is the card's full-bleed photograph and is not repeated as the small icon.
-Allowed origins: `www.jebi.app`, `jebi.app`, `jebi-app.onrender.com`, the page's own origin and the
+Allowed origins: `jebi.app`, `www.jebi.app`, `api.jebi.app`, `jebi-app.onrender.com`, the page's own origin and the
 `imageOrigins` prop (the web app passes `NEXT_PUBLIC_BASE_URL`; the extension passes its card hosts).
 Anything else (other hosts, queries, fragments, credentials, unknown preset names, other paths) stays
 a small creator icon and the photograph follows the call type, exactly as before. `call-logic` is

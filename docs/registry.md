@@ -246,15 +246,24 @@ chain 91342 is built as a router call:
 - any other call → `router.route(target, data, creator, cardId, maxFeeBps)` — the (target, selector)
   must be allowed on the router (`configure`)
 
-`cardId = keccak256(utf8(shortId))`. The fee is on top, matching `JebiRouter.quote`:
-`fee = floor(amount × feeBps / 10000)`, `value = amount + fee`, with `feeBps` from
+`cardId = keccak256(utf8(shortId))`. On chain the fee is on top of the routed amount, matching
+`JebiRouter.quote`: `fee = floor(amount × feeBps / 10000)`, `value = amount + fee`, with `feeBps` from
 `JEBI_FEE_BPS` (default 100 = 1%; must match the deployed router). `maxFeeBps` = that same value,
 so if the on-chain fee were raised after the card was built the transaction reverts instead of
 charging more. On chain the fee is charged on what the target kept; a refund carries its share of
-the fee back. The POST response then carries
-`commission: { bps, router, fee, amount, total }` (wei strings) and the message says it in words,
-e.g. `Sending 0.01 ETH to 0x…. Includes a 1% JEBI commission: 0.0001 ETH on top of 0.01 ETH
-(0.0101 ETH total).` Zero-value routed calls say there is no commission. Legacy templates are
+the fee back.
+
+**Fee-inclusive typed amounts.** For the card's runner the typed amount is the total they spend:
+when the routed amount comes from a `user` param, the server builds the block with the largest
+`amount` such that `amount + fee(amount) <= typed` (`amountBeforeFee`, `feeInclusiveParams`,
+`applyFeeInclusive` in [`router.ts`](../packages/core/src/router.ts), the router's rounding). The
+router still forwards `amount` in full to the target and charges its fee on it. A fixed or
+creator-set price keeps the target's amount exact and carries the commission on top (no routed
+block has one today). The POST response then carries
+`commission: { bps, router, fee, amount, total, inclusive }` (wei strings) and the message says it
+in words, e.g. `Sending 0.01 ETH to 0x…. Includes a 1% JEBI commission: 0.000099009900990099 ETH of
+the 0.01 ETH you send (0.009900990099009901 ETH reaches the app).` Zero-value routed calls say there
+is no commission. Legacy templates are
 never routed. With `JEBI_ROUTER` unset everything is built directly, as before.
 
 ## Token commission routing (routeToken)
@@ -291,17 +300,19 @@ builtin, and (with `onlyTargets`) its target is listed (`isTokenRouted` in
 
 - `transaction` = `JebiRouter.routeToken(target, data, tokenIn, amount, sweep, creator, cardId,
   maxFeeBps)` to the router, `value` = block value + the ETH fee (0 for every seed block);
-- `approvals` = **one** `tokenIn.approve(router, amount + fee)` with the fee **rounded up**
+- `approvals` = **one** `tokenIn.approve(router, amount + fee)` with the fee **rounded up**; for a
+  typed amount, `amount` is chosen so that `amount + fee` is at most what was typed (as above)
   (`quoteTokenFee`, = `JebiRouter.quoteToken`) — replacing the block's approval to the target
   (Giwater, Ammora) or adding one where the target pulled without approval (SAE);
-- `commission: { bps, router, fee, amount, total, token, symbol, decimals }` (raw token units; `fee`
+- `commission: { bps, router, fee, amount, total, token, symbol, decimals, inclusive }` (raw token units; `fee`
   is the most charged — on chain it is charged on what the target actually spent, the rest returns);
-- a message such as `Buying with 0.01 tETH on SAE. Includes a 1% JEBI commission: 0.0001 tETH on top
-  of 0.01 tETH (0.0101 tETH total). You approve the JEBI router for 0.0101 tETH instead of the app;
-  the commission is charged only on what the app actually spends, the rest comes back.`
+- a message such as (live, Giwater, `amount=1`) `Depositing 1 USDC into Giwater Earn. Includes a 1%
+  JEBI commission: at most 0.009901 USDC of the 1 USDC you spend (the app gets up to 0.990099 USDC).
+  You approve the JEBI router for 1 USDC instead of the app; the commission is charged only on what
+  the app actually spends, the rest comes back.`
 
-GET marks the stage `routed: true` and adds `commission: { bps, router, token, symbol }`; the card
-says "The tETH you spend carries a 1% JEBI commission on top, shared with the card creator."
+GET marks the stage `routed: true` and adds `commission: { bps, router, token, symbol, inclusive }`;
+the card says "A 1% JEBI commission is included in the tETH amount, shared with the card creator."
 `POST /api/points/claim` accepts the router as `to` for such a stage when the receipt holds the
 router's `TokenCallRouted` event for this card's `cardId`, the stage's target and selector, the
 block's `tokenIn` and `spent > 0` (single transaction or batch alike; see [MOI points](#moi-points)).

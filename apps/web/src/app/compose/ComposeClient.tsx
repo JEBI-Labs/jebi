@@ -9,7 +9,7 @@ import { useAccount, useSignTypedData } from "wagmi";
 import { BakCard, cardKindOf, presetUrl } from "@jebi/ui";
 import { CHAIN_ID, CARD_PUBLISH_NOTICE, cardPublishTypedData, type CallGetResponse, type ParamField, type StageSummary } from "@jebi/core";
 import type { ComposerBlock } from "../_lib/blocks";
-import { CATEGORY_LABELS, chainName, shareOnXUrl, shortAddress } from "../_lib/site";
+import { chainName, shareOnXUrl, shortAddress } from "../_lib/site";
 import { useWalletUI } from "../_components/wallet";
 import { CopyButton } from "../_components/CopyButton";
 import { CARD_PICTURES, IMAGE_ORIGINS } from "../_components/RunnableCard";
@@ -578,7 +578,7 @@ function earningLines(blocks: ComposerBlock[], commission: Commission | null): s
   if (routed.length && commission) {
     const effective = (commission.feeBps * commission.creatorShareBps) / 10_000;
     lines.push(
-      `Commission on ${routed.map((b) => b.name).join(", ")}: runners pay ${pct(commission.feeBps)} on top of the ${routed.some((b) => b.tokenRoute) ? "ETH or token" : "ETH"} they ${routed.some((b) => b.tokenRoute) ? "spend" : "send"}, and ${pct(commission.creatorShareBps)} of that fee (${pct(effective)} of the amount) is yours, claimable from the JebiRouter.`,
+      `Commission on ${routed.map((b) => b.name).join(", ")}: a ${pct(commission.feeBps)} commission is included in the ${routed.some((b) => b.tokenRoute) ? "ETH or token" : "ETH"} runners ${routed.some((b) => b.tokenRoute) ? "spend" : "send"}, and ${pct(commission.creatorShareBps)} of that fee (${pct(effective)} of the amount) is yours, claimable from the JebiRouter.`,
     );
   }
   for (const b of blocks.filter((x) => x.referral)) {
@@ -641,7 +641,7 @@ function StageNotes({ block: b, commission, index, prev }: { block: ComposerBloc
   const notes: { tone: "earn" | "info"; text: string }[] = [];
   if (b.routed && commission) {
     const effective = (commission.feeBps * commission.creatorShareBps) / 10_000;
-    notes.push({ tone: "earn", text: `You earn: runners pay a ${pct(commission.feeBps)} commission on top of the ETH they send here; ${pct(effective)} of every amount goes to you through the JebiRouter.` });
+    notes.push({ tone: "earn", text: `You earn: a ${pct(commission.feeBps)} commission is included in what runners spend here; ${pct(effective)} of every amount goes to you through the JebiRouter.` });
   }
   if (b.referral) notes.push({ tone: "earn", text: `You earn: you are set as the referrer, so ${b.project.name}'s referral share of the fee goes to your wallet.` });
   if (b.gated) notes.push({ tone: "info", text: "Runners need a Dojang-verified wallet for this block." });

@@ -20,6 +20,7 @@ import {
 } from 'viem';
 import type { TxPayload } from './types';
 import { buildRegisterNameTx, buildStampTx } from './builders';
+import { textRuleServerError } from './text-rule';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -418,10 +419,9 @@ function coerceParam(field: ParamField, abiType: string | undefined, input: unkn
   if (unit === 'string') {
     const min = field.minLength ?? 1;
     const max = field.maxLength ?? DEFAULT_MAX_LENGTH;
-    if (raw.length < min || raw.length > max) throw new BlockError(`invalid ${p}: must be ${min}-${max} characters`);
-    if (field.pattern && !new RegExp(`^(?:${field.pattern})$`).test(raw)) {
-      throw new BlockError(`invalid ${p}: ${raw} does not match the required format`);
-    }
+    // Plain words, shown on the card as is: "Your name: use lowercase letters, numbers and hyphens, 3–32 characters."
+    const problem = textRuleServerError({ label: field.label, pattern: field.pattern, minLength: min, maxLength: max }, raw);
+    if (problem) throw new BlockError(problem);
     return raw;
   }
   if (unit === 'bool') {

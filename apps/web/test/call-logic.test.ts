@@ -17,6 +17,12 @@ const BASE_URL = 'https://jebi.test';
 const postOpts = (demoAttestations: Record<string, `0x${string}`>) =>
   ({ baseUrl: BASE_URL, stampSchemaUid: STAMP_SCHEMA, now: 1n, demoAttestations });
 
+const NAME_PARAM = {
+  name: 'name', label: 'Your name (a-z, 0-9, -)', required: true,
+  pattern: '[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])', minLength: 3, maxLength: 32,
+  hint: 'Use lowercase letters, numbers and hyphens, 3–32 characters, not starting or ending with a hyphen.',
+};
+
 describe('toGetResponse', () => {
   it('transfer: exposes amount input bound to POST href', () => {
     const blink = { ...base, template: 'transfer', params: JSON.stringify({ recipient: base.creator, token: null }) };
@@ -36,7 +42,7 @@ describe('toGetResponse', () => {
     expect(res.label).toBe('Claim name');
     expect(res.links.calls[0].href).toBe('https://jebi.test/api/calls/ab12cd34?name={name}');
     expect(res.links.calls[0].parameters).toEqual([
-      { name: 'name', label: 'Your name (a-z, 0-9, -)', required: true },
+      NAME_PARAM,
     ]);
   });
 });
@@ -123,7 +129,7 @@ describe('flow', () => {
     expect(res.label).toBe('Stage 2/2 — Claim name');
     expect(res.links.calls[0].href).toBe('https://jebi.test/api/calls/ab12cd34?stage=1&name={name}');
     expect(res.links.calls[0].parameters).toEqual([
-      { name: 'name', label: 'Your name (a-z, 0-9, -)', required: true },
+      NAME_PARAM,
     ]);
   });
 

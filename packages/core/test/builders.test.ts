@@ -69,7 +69,7 @@ describe('buildRegisterNameTx', () => {
   it('rejects names the registrar would reject', () => {
     for (const name of ['ab', 'a'.repeat(33), 'UPPER', 'has_underscore', '-lead', 'trail-', 'has space', '']) {
       expect(() => buildRegisterNameTx({ registrar: B, name }), name)
-        .toThrow('invalid name: 3-32 chars of a-z, 0-9, hyphen');
+        .toThrow(/^Your name: /);
     }
   });
   it('accepts names at the length boundaries', () => {

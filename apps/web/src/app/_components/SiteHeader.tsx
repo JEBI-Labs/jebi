@@ -10,8 +10,9 @@ import { Icon } from "./ui/Icon";
 const NAV = [
   { href: "/explore", label: "Cards", match: ["/explore", "/b"] },
   { href: "/compose", label: "Compose", match: ["/compose"] },
+  { href: "/registry", label: "Blocks", match: ["/registry"] },
   { href: "/points", label: "Points", match: ["/points"] },
-  { href: "/guide", label: "Docs", match: ["/guide", "/registry"] },
+  { href: "/guide", label: "Docs", match: ["/guide"] },
 ];
 
 export function SiteHeader() {
@@ -41,7 +42,7 @@ export function SiteHeader() {
       </nav>
       <Dialog open={open} onClose={() => setOpen(false)} title="Menu" labelledBy="menu-title">
         <ul className="row-list mt-4">
-          {[...NAV, { href: "/registry", label: "Block registry", match: [] as string[] }].map((item) => (
+          {[...NAV.slice(0, 3), { href: "/registry/performance", label: "Block performance", match: [] as string[] }, ...NAV.slice(3)].map((item) => (
             <li key={item.href}>
               <Link href={item.href} onClick={() => setOpen(false)} className="flex h-14 items-center justify-between text-[17px] text-text" aria-current={pathname === item.href ? "page" : undefined}>
                 {item.label}

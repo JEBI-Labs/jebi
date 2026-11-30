@@ -5,6 +5,7 @@ import { blockRegistry, onchainInfo, toBlockInfo, type OnchainBlockInfo } from "
 import { router } from "@/lib/server-config";
 import { registryAddress, registryRecords } from "@/lib/onchain-registry";
 import { ListContract } from "./ListContract";
+import { RegistryNav } from "./RegistryNav";
 import { toComposerBlock, type ComposerBlock } from "../_lib/blocks";
 import { CATEGORY_LABELS, chainName, explorerAddressUrl } from "../_lib/site";
 import { Address } from "../_components/ui/bits";
@@ -42,6 +43,7 @@ export default async function RegistryPage() {
           Every card is built from these registered contract calls. <span className="num">{blocks.length}</span> blocks
           from <span className="num">{groups.size}</span> projects.
         </p>
+        <RegistryNav current="blocks" />
       </header>
 
       <section aria-labelledby="listing" className="mt-10">
@@ -96,7 +98,7 @@ export default async function RegistryPage() {
                   return (
                     <li key={b.id} className="grid gap-x-8 gap-y-2 py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)]">
                       <div className="min-w-0">
-                        <p className="h-item">{b.name}</p>
+                        <p className="h-item"><Link href={`/registry/${b.id}`} className="hover:underline decoration-[var(--line-strong)] underline-offset-4">{b.name}</Link></p>
                         <p className="mt-1 text-[14px] leading-5 text-text-muted">{b.description}</p>
                         <p className="meta mt-2">
                           <span>{CATEGORY_LABELS[b.category] ?? b.category}</span>
@@ -105,6 +107,7 @@ export default async function RegistryPage() {
                           {b.referral && <span>Creator is the referrer</span>}
                           {b.gated && <span>Needs Dojang</span>}
                           {onchain.get(b.id) && <OnchainMark info={onchain.get(b.id)!} href={registryUrl!} />}
+                          <span><Link className="hover:text-text" href={`/registry/${b.id}`}>Performance</Link></span>
                         </p>
                       </div>
                       <dl className="grid content-start gap-1 text-[13px] md:justify-items-end md:text-right">

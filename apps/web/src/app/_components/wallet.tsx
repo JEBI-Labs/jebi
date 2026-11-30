@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useConnect, useConnectors, useDisconnect, type Connector } from "wagmi";
@@ -9,10 +9,12 @@ import { CHAIN_ID_HEX } from "@jebi/core";
 import { FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, chainName, shortAddress } from "../_lib/site";
 import { isUserRejection } from "../_lib/errors";
 import { useMounted } from "../_lib/hooks";
+import { DISCOVERY_WINDOW_MS, isMobileBrowser, metamaskDappLink, okxDappLink, walletAvailability, type WalletAvailability } from "../_lib/open-in-wallet";
 import { Dialog } from "./ui/Dialog";
 import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
 import { AddNetworkButton } from "./AddNetworkButton";
+import { CopyButton } from "./CopyButton";
 
 type ConnectResult = "connected" | "no-wallet" | "rejected" | "failed" | "dismissed";
 
@@ -30,11 +32,17 @@ interface WalletUI {
   /** Opens the dialog that explains how to add GIWA Sepolia and get test ETH. */
   openNetworkHelp: () => void;
   connectError: string | null;
+  /**
+   * Whether this browser has a wallet. "open-in-app" (a phone with none, e.g. X's in-app browser):
+   * connecting opens the "Open in a wallet app" sheet instead of the picker.
+   */
+  availability: WalletAvailability;
 }
 
 const Ctx = createContext<WalletUI | null>(null);
 
 const LAST_WALLET_KEY = "jebi.wallet";
+const noopSubscribe = () => () => {};
 const METAMASK_RDNS = ["io.metamask", "io.metamask.flask", "io.metamask.mobile"];
 const OKX_RDNS = ["com.okex.wallet", "com.okx.wallet"];
 /** Named, supported wallets: listed even when not installed, as install links. */
@@ -91,7 +99,17 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
   const [networkOpen, setNetworkOpen] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [appSheetUrl, setAppSheetUrl] = useState<string | null>(null);
   const waiting = useRef<((r: ConnectResult) => void) | null>(null);
+  const mounted = useMounted();
+  // EIP-6963 wallets announce themselves right after load; "none" is only concluded after a window.
+  const [discoveryDone, setDiscoveryDone] = useState(false);
+  const mobile = useSyncExternalStore(noopSubscribe, () => isMobileBrowser(navigator.userAgent, navigator.maxTouchPoints ?? 0), () => false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDiscoveryDone(true), DISCOVERY_WINDOW_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  const availability = walletAvailability({ mounted, discoveryDone, walletCount: wallets.length, mobile });
 
   const settle = useCallback((r: ConnectResult) => {
     waiting.current?.(r);
@@ -121,6 +139,14 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
 
   const connectWallet = useCallback(async (): Promise<ConnectResult> => {
     setConnectError(null);
+    // A phone browser without a wallet cannot connect one: offer the wallet apps' own browsers.
+    if (!wallets.length && mobile) {
+      settle("dismissed");
+      setAppSheetUrl(window.location.href);
+      return new Promise<ConnectResult>((resolve) => {
+        waiting.current = resolve;
+      });
+    }
     const remembered = lastWallet();
     const direct = wallets.find((w) => w.id === remembered) ?? (wallets.length === 1 ? wallets[0] : undefined);
     if (direct) {
@@ -133,15 +159,16 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
     return new Promise<ConnectResult>((resolve) => {
       waiting.current = resolve;
     });
-  }, [connectWith, settle, wallets]);
+  }, [connectWith, mobile, settle, wallets]);
 
   const openPicker = useCallback(() => {
     setConnectError(null);
-    setPickerOpen(true);
-  }, []);
+    if (!wallets.length && mobile) setAppSheetUrl(window.location.href);
+    else setPickerOpen(true);
+  }, [mobile, wallets.length]);
 
   return (
-    <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), connectError }}>
+    <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), connectError, availability }}>
       {children}
       <WalletPicker
         open={pickerOpen}
@@ -158,6 +185,13 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
         }}
       />
       <NetworkHelpDialog open={networkOpen} onClose={() => setNetworkOpen(false)} />
+      <OpenInWalletSheet
+        url={appSheetUrl}
+        onClose={() => {
+          setAppSheetUrl(null);
+          settle("no-wallet");
+        }}
+      />
     </Ctx.Provider>
   );
 }
@@ -254,6 +288,47 @@ function WalletPicker({
   );
 }
 
+/**
+ * A phone browser with no wallet (X's in-app browser, a plain mobile browser): the card runs in a
+ * wallet app's own browser, so hand the exact page URL over to one.
+ */
+function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () => void }) {
+  const href = url ?? "";
+  return (
+    <Dialog open={!!url} onClose={onClose} title="Open in a wallet app" labelledBy="open-in-wallet-title">
+      <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="open-in-wallet-lede">
+        This browser has no wallet. Open the card in your wallet app&apos;s browser to run it.
+      </p>
+      <ul className="row-list mt-4" data-testid="open-in-wallet-list">
+        <li>
+          <a className="wallet-row" href={href ? metamaskDappLink(href) : undefined} data-open-in="metamask">
+            <WalletIcon name="MetaMask" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-medium text-text">Open in MetaMask</span>
+              <span className="meta block"><span>Opens the app, or its download page</span></span>
+            </span>
+            <Icon name="open" className="text-text-subtle" />
+          </a>
+        </li>
+        <li>
+          <a className="wallet-row" href={href ? okxDappLink(href) : undefined} data-open-in="okx">
+            <WalletIcon name="OKX Wallet" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
+              <span className="meta block"><span>Opens the app, or its download page</span></span>
+            </span>
+            <Icon name="open" className="text-text-subtle" />
+          </a>
+        </li>
+      </ul>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <CopyButton value={href} label="Copy link" />
+        <span className="text-[13px] text-text-subtle">Then paste it into any wallet&apos;s browser.</span>
+      </div>
+    </Dialog>
+  );
+}
+
 function WalletIcon({ src, name }: { src?: string; name: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
@@ -302,7 +377,7 @@ function NetworkHelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
 export function WalletButton() {
   const { address, isConnected, chainId, connector } = useAccount();
   const { disconnect } = useDisconnect();
-  const { connectWallet, connectError, openNetworkHelp, openPicker } = useWalletUI();
+  const { connectWallet, connectError, openNetworkHelp, openPicker, availability } = useWalletUI();
   const points = usePoints(address);
   const [menuOpen, setMenuOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -351,7 +426,7 @@ export function WalletButton() {
           }}
         >
           {connecting && <span className="spinner" aria-hidden="true" />}
-          {connecting ? "Connecting…" : "Connect wallet"}
+          {availability === "open-in-app" ? "Open in wallet" : connecting ? "Connecting…" : "Connect wallet"}
         </button>
         {connectError && (
           <p role="alert" className="callout callout-danger absolute right-0 top-full z-30 mt-2 w-72">

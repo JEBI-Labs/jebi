@@ -33,14 +33,14 @@ describe('token routing — GET', () => {
   it('marks the token-routed stage and shows the commission in the token', () => {
     const res = toGetResponse(sae, { baseUrl: BASE_URL, dojang, stage: 1, routerV2: V2 });
     expect(res.stages!.map((s) => s.routed)).toEqual([false, true]);
-    expect(res.commission).toEqual({ bps: 100, router: V2.address, token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH' });
+    expect(res.commission).toEqual({ bps: 100, router: V2.address, token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', inclusive: true });
     // The claim stage spends nothing: no commission there.
     expect(toGetResponse(sae, { baseUrl: BASE_URL, dojang, stage: 0, routerV2: V2 }).commission).toBeUndefined();
   });
 
   it('the one router (JEBI_ROUTER) token-routes too; with no router the card is built directly', () => {
     const on = toGetResponse(sae, { baseUrl: BASE_URL, dojang, stage: 1, router: ROUTER });
-    expect(on.commission).toEqual({ bps: 100, router: ROUTER.address, token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH' });
+    expect(on.commission).toEqual({ bps: 100, router: ROUTER.address, token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', inclusive: true });
     expect(on.stages![1]).toMatchObject({ routed: true, target: PARTNER_ADDRESSES.saeLaunchpad.toLowerCase(), spenders: [ROUTER.address] });
     const off = toGetResponse(sae, { baseUrl: BASE_URL, dojang, stage: 1 });
     expect(off.commission).toBeUndefined();
@@ -55,22 +55,24 @@ describe('token routing — GET', () => {
 });
 
 describe('token routing — POST', () => {
-  it('SAE buy → routeToken with the router approval (amount + fee) and a token commission', () => {
+  it('SAE buy → routeToken with the router approval (amount + fee, at most the typed figure) and a token commission', () => {
     const res = toPostResponse(sae, { stage: '1', amount: '0.01' }, ACCT, postOpts({ routerV2: V2, router: ROUTER }));
     expect(res.transaction.to).toBe(V2.address);
     expect(res.transaction.value).toBe('0');
     const d = decodeFunctionData({ abi: JEBI_ROUTER_V2_ABI, data: res.transaction.data });
     expect(d.functionName).toBe('routeToken');
     expect(d.args[0]).toBe(PARTNER_ADDRESSES.saeLaunchpad);
-    expect(d.args.slice(2)).toEqual([PARTNER_ADDRESSES.saeTestEth, parseEther('0.01'), [SDOG], CREATOR, cardIdOf('tok12345'), 100]);
+    // Typed 0.01 tETH is the total: the launchpad may spend 0.0099009900990099, the router pulls it + fee.
+    expect(d.args.slice(2)).toEqual([PARTNER_ADDRESSES.saeTestEth, 9_900_990_099_009_900n, [SDOG], CREATOR, cardIdOf('tok12345'), 100]);
     expect(res.approvals).toHaveLength(1);
     expect(res.approvals![0].to).toBe(PARTNER_ADDRESSES.saeTestEth);
-    expect(decodeFunctionData({ abi: APPROVE, data: res.approvals![0].data }).args).toEqual([V2.address, parseEther('0.0101')]);
+    expect(decodeFunctionData({ abi: APPROVE, data: res.approvals![0].data }).args).toEqual([V2.address, 9_999_999_999_999_999n]);
     expect(res.commission).toEqual({
-      bps: 100, router: V2.address, fee: parseEther('0.0001').toString(), amount: parseEther('0.01').toString(),
-      total: parseEther('0.0101').toString(), token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', decimals: 18,
+      bps: 100, router: V2.address, fee: '99009900990099', amount: '9900990099009900',
+      total: '9999999999999999', token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', decimals: 18, inclusive: true,
     });
-    expect(res.message).toBe('Buying with 0.01 tETH on SAE. Includes a 1% JEBI commission: 0.0001 tETH on top of 0.01 tETH (0.0101 tETH total). You approve the JEBI router for 0.0101 tETH instead of the app; the commission is charged only on what the app actually spends, the rest comes back.');
+    expect(BigInt(res.commission!.total)).toBeLessThanOrEqual(parseEther('0.01'));
+    expect(res.message).toBe('Buying with 0.01 tETH on SAE. Includes a 1% JEBI commission: at most 0.000099009900990099 tETH of the 0.009999999999999999 tETH you spend (the app gets up to 0.0099009900990099 tETH). You approve the JEBI router for 0.009999999999999999 tETH instead of the app; the commission is charged only on what the app actually spends, the rest comes back.');
   });
 
   it('Giwater deposit: the vault approval is replaced by the router approval', () => {
@@ -79,8 +81,17 @@ describe('token routing — POST', () => {
     expect(decodeFunctionData({ abi: APPROVE, data: off.approvals![0].data }).args).toEqual([PARTNER_ADDRESSES.giwaterEarnUsd, 10_000_000n]);
     const on = toPostResponse(giwater, { amount: '10' }, ACCT, postOpts({ routerV2: V2 }));
     expect(on.transaction.to).toBe(V2.address);
-    expect(decodeFunctionData({ abi: APPROVE, data: on.approvals![0].data }).args).toEqual([V2.address, 10_100_000n]);
+    // 10 USDC typed (6 decimals): the router may pull exactly 10, the vault gets 9.90099.
+    expect(decodeFunctionData({ abi: APPROVE, data: on.approvals![0].data }).args).toEqual([V2.address, 10_000_000n]);
+    expect(on.commission).toMatchObject({ amount: '9900990', fee: '99010', total: '10000000', inclusive: true });
     expect(on.commission?.decimals).toBe(6);
+  });
+
+  it('a typed token amount too small to carry the commission (1 unit of USDC) is refused in plain words', () => {
+    expect(() => toPostResponse(giwater, { amount: '0.000001' }, ACCT, postOpts({ routerV2: V2 }))).toThrow('too small to cover the 1% JEBI commission');
+    // 2 units: 1 to the vault, 1 unit fee (rounded up), total 2.
+    const two = toPostResponse(giwater, { amount: '0.000002' }, ACCT, postOpts({ routerV2: V2 }));
+    expect(two.commission).toMatchObject({ amount: '1', fee: '1', total: '2' });
   });
 
   it('Ammora on a listed curve is token-routed; any other curve is refused', () => {

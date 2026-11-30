@@ -3,10 +3,11 @@ import {
   buildMintTx, buildRegisterNameTx, buildStampTx, buildTransferTx,
   buildBlockTx, buildBlockApprovals, renderBlockMessage, blockUserParams, blockTarget,
   blockRegistry, isRouted, routeTx, cardIdOf, isTokenRouted, routeTokenTx, resolveTokenRoute,
+  feeInclusiveParams, applyFeeInclusive, FeeInclusiveError, textRuleHint, JEBI_NAME_RULE,
   ADDRESSES, CHAIN_ID, JEBI_NAMES_ADDRESS, JEBI_NFT_ADDRESS, JEBI_DEPLOYMENTS, CHAIN_MAX_STAGES, CHAIN_MIN_STAGES,
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
-  type ChainStage, type StageSummary, type RegistryRecord, onchainInfo, KNOWN_TOKEN_SYMBOLS,
+  type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
 
@@ -94,6 +95,28 @@ const tokenRouter = (opts: RegistryOpts) => opts.routerV2 ?? opts.router;
 const LEGACY_NAMES = JEBI_DEPLOYMENTS.legacy['JebiNames (demo)'];
 const registrarOf = (p: KindParams) => (same(p.registrar, LEGACY_NAMES) ? JEBI_NAMES_ADDRESS : p.registrar);
 
+/**
+ * A text input's rules on the card (pattern, length, the rule in words), so the card can check
+ * what is typed before anything is sent. The server checks the same rules again.
+ */
+function textParameter(
+  p: CallParameter, rule: { label: string; pattern?: string; minLength?: number; maxLength?: number },
+): CallParameter {
+  const out: CallParameter = { ...p };
+  if (rule.pattern) out.pattern = rule.pattern;
+  if (rule.minLength !== undefined) out.minLength = rule.minLength;
+  if (rule.maxLength !== undefined) out.maxLength = rule.maxLength;
+  const hint = textRuleHint(rule);
+  if (hint) out.hint = hint;
+  return out;
+}
+
+/** A block's user input as a card parameter; string inputs carry their rules. */
+function blockParameter(f: ParamField): CallParameter {
+  const p: CallParameter = { name: f.name, label: f.label, required: f.required };
+  return f.unit === 'string' ? textParameter(p, f) : p;
+}
+
 /** The card shape of one kind: its button label, its query placeholders, its inputs. */
 const CARD_BY_KIND: Record<StageKind, { label: string; query: string; parameters?: CallParameter[] }> = {
   transfer: {
@@ -104,7 +127,7 @@ const CARD_BY_KIND: Record<StageKind, { label: string; query: string; parameters
   stamp: { label: 'Stamp it', query: '' },
   name: {
     label: 'Claim name', query: 'name={name}',
-    parameters: [{ name: 'name', label: 'Your name (a-z, 0-9, -)', required: true }],
+    parameters: [textParameter({ name: 'name', label: JEBI_NAME_RULE.label, required: true }, JEBI_NAME_RULE)],
   },
 };
 
@@ -310,13 +333,15 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
     const fields = blockUserParams(block);
     const query = fields.map((f) => `${f.name}={${f.name}}`).join('&');
     const parameters = fields.length
-      ? fields.map((f): CallParameter => ({ name: f.name, label: f.label, required: f.required }))
+      ? fields.map(blockParameter)
       : undefined;
     byTemplate = card(label, query, parameters, multi ? `stage=${index}` : '');
     const tr = tokenRouter(opts);
-    if (isRouted(block, opts.router)) commission = { bps: opts.router.feeBps, router: opts.router.address };
+    // A typed amount includes the commission; a fixed or creator-set price carries it on top.
+    const inclusive = feeInclusiveParams(block, opts.router, tr, stage.params).length > 0;
+    if (isRouted(block, opts.router)) commission = { bps: opts.router.feeBps, router: opts.router.address, inclusive };
     else if (isTokenRouted(block, tr, stage.params)) {
-      commission = { bps: tr.feeBps, router: tr.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol };
+      commission = { bps: tr.feeBps, router: tr.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol, inclusive };
     }
   } else if (isStageKind(blink.template)) {
     byTemplate = kindCard(CARD_BY_KIND[blink.template].label, blink.template);
@@ -376,16 +401,22 @@ export function formatBps(bps: number): string {
   return `${(bps / 100).toString()}%`;
 }
 
-/** Plain-words commission note appended to a routed call's message. */
-export function commissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint): string {
+/**
+ * Plain-words commission note appended to a routed call's message. `inclusive`: the runner typed
+ * the amount and the commission came out of it; otherwise (a fixed price) it is on top.
+ */
+export function commissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint, inclusive = false): string {
   if (amount === 0n) return `Routed through the JEBI router — no commission, since this call sends no ETH.`;
-  return `Includes a ${formatBps(bps)} JEBI commission: ${formatEther(fee)} ETH on top of ${formatEther(amount)} ETH (${formatEther(total)} ETH total).`;
+  if (inclusive) return `Includes a ${formatBps(bps)} JEBI commission: ${formatEther(fee)} ETH of the ${formatEther(total)} ETH you send (${formatEther(amount)} ETH reaches the app).`;
+  return `Includes a ${formatBps(bps)} JEBI commission: ${formatEther(fee)} ETH on top of the ${formatEther(amount)} ETH price (${formatEther(total)} ETH total).`;
 }
 
 /** Plain-words commission note for a token-routed call (JebiRouter routeToken). */
-export function tokenCommissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint, decimals: number, symbol: string): string {
+export function tokenCommissionMessage(bps: number, amount: bigint, fee: bigint, total: bigint, decimals: number, symbol: string, inclusive = false): string {
   const f = (v: bigint) => `${formatUnits(v, decimals)} ${symbol}`;
-  return `Includes a ${formatBps(bps)} JEBI commission: ${f(fee)} on top of ${f(amount)} (${f(total)} total). You approve the JEBI router for ${f(total)} instead of the app; the commission is charged only on what the app actually spends, the rest comes back.`;
+  const tail = `You approve the JEBI router for ${f(total)} instead of the app; the commission is charged only on what the app actually spends, the rest comes back.`;
+  if (inclusive) return `Includes a ${formatBps(bps)} JEBI commission: at most ${f(fee)} of the ${f(total)} you spend (the app gets up to ${f(amount)}). ${tail}`;
+  return `Includes a ${formatBps(bps)} JEBI commission: ${f(fee)} on top of the ${f(amount)} price (${f(total)} total). ${tail}`;
 }
 
 /** Encodes one registry block's transaction, routed through JebiRouter when configured and allowed. */
@@ -393,8 +424,21 @@ function buildForBlock(
   blink: BlinkRow, block: BlockDef, stage: ChainStage, query: Record<string, string>,
   account: `0x${string}`, opts: PostOpts,
 ): CallPostResponse {
+  const tr = tokenRouter(opts);
+  // Fee-inclusive typed amounts: the runner's figure is the total spent, so the block is built
+  // with the amount that leaves room for the commission (a + fee(a) <= typed, router rounding).
+  const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params);
+  const feeBps = isTokenRouted(block, tr, stage.params) ? tr.feeBps : opts.router?.feeBps ?? 0;
+  let userParams: Record<string, unknown> = query;
+  try {
+    if (inclusiveParams.length) userParams = applyFeeInclusive(query, inclusiveParams, feeBps).userParams;
+  } catch (e) {
+    if (e instanceof FeeInclusiveError) throw new CallError(e.message, 400);
+    throw e;
+  }
+  const inclusive = inclusiveParams.length > 0;
   const ctx = {
-    creatorParams: stage.params, userParams: query, account,
+    creatorParams: stage.params, userParams, account,
     creator: blink.creator.toLowerCase(), now: opts.now,
     builtin: { stampSchemaUid: opts.stampSchemaUid },
   };
@@ -402,12 +446,12 @@ function buildForBlock(
   try {
     const transaction = buildBlockTx(block, ctx);
     const approvals = buildBlockApprovals(block, ctx);
-    res = { transaction, message: renderBlockMessage(block, ctx) };
+    // The message names what the runner typed, not the amount net of the commission.
+    res = { transaction, message: renderBlockMessage(block, { ...ctx, userParams: query }) };
     if (approvals.length) res.approvals = approvals;
   } catch (e) {
     throw new CallError((e as Error).message, 400);
   }
-  const tr = tokenRouter(opts);
   if (isTokenRouted(block, tr, stage.params)) {
     const route = resolveTokenRoute(block, ctx)!;
     const routed = routeTokenTx(res.transaction, {
@@ -418,21 +462,22 @@ function buildForBlock(
     // The user approves the router (amount + fee) instead of the target (validation guarantees the
     // block's only approvals are of tokenIn).
     res.approvals = [routed.approval];
-    res.message = `${res.message}. ${tokenCommissionMessage(tr.feeBps, routed.amount, routed.fee, routed.total, route.decimals, route.symbol)}`;
+    const tokenInclusive = inclusiveParams.some((p) => p.mode === 'token');
+    res.message = `${res.message}. ${tokenCommissionMessage(tr.feeBps, routed.amount, routed.fee, routed.total, route.decimals, route.symbol, tokenInclusive)}`;
     res.commission = {
       bps: tr.feeBps, router: tr.address,
       fee: routed.fee.toString(), amount: routed.amount.toString(), total: routed.total.toString(),
-      token: route.tokenIn, symbol: route.symbol, decimals: route.decimals,
+      token: route.tokenIn, symbol: route.symbol, decimals: route.decimals, inclusive: tokenInclusive,
     };
   } else if (isRouted(block, opts.router)) {
     const routed = routeTx(res.transaction, {
       router: opts.router, creator: blink.creator.toLowerCase() as `0x${string}`, cardId: cardIdOf(blink.shortId),
     });
     res.transaction = routed.transaction;
-    res.message = `${res.message}. ${commissionMessage(opts.router.feeBps, routed.amount, routed.fee, routed.total)}`;
+    res.message = `${res.message}. ${commissionMessage(opts.router.feeBps, routed.amount, routed.fee, routed.total, inclusive)}`;
     res.commission = {
       bps: opts.router.feeBps, router: opts.router.address,
-      fee: routed.fee.toString(), amount: routed.amount.toString(), total: routed.total.toString(),
+      fee: routed.fee.toString(), amount: routed.amount.toString(), total: routed.total.toString(), inclusive,
     };
   }
   // The decimals of each approved token: from the amount param's unit (the block definition).

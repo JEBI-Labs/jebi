@@ -58,7 +58,11 @@ describe('BakCard', () => {
     const pic = container.querySelector('.jebi-bak__ph') as HTMLImageElement;
     expect(pic.getAttribute('src')).toBe('/img/cards/tip.jpg');
     expect(screen.getByText('Tip')).toBeTruthy();
-    expect(screen.getByTestId('bak-cost').textContent).toBe('Any amount');
+    // No amount yet: a plain "Enter an amount ↑" prompt, no "Any amount" capsule that reads like a field.
+    expect(screen.getByRole('button', { name: 'Enter an amount above' })).toBeTruthy();
+    expect(screen.queryByTestId('bak-cost')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Amount (ETH)'), { target: { value: '0.01' } });
+    expect(screen.getByTestId('bak-cost').textContent).toBe('0.01 ETH');
     expect(container.querySelector('.jebi-bak')!.getAttribute('data-lamp')).toBe('lit');
   });
 
@@ -300,25 +304,27 @@ describe('BakCard', () => {
     };
     const balance240 = vi.fn(async () => 240_000_000n);
 
-    it('waits for an amount: muted pill, "+1% fee", chips; no balance or Max without a wallet reader', () => {
+    it('waits for an amount: the "Enter an amount ↑" prompt, chips; no balance or Max without a wallet reader', () => {
       render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
       const input = screen.getByLabelText('Amount (USDC)') as HTMLInputElement;
       expect(input.getAttribute('inputmode')).toBe('decimal');
       expect(input.placeholder).toBe('0');
-      const btn = screen.getByRole('button', { name: 'Enter an amount (+1% fee)' }) as HTMLButtonElement;
-      expect(btn.disabled).toBe(true);
+      // Blocked only by the missing amount: enabled, so a press can send the runner to the figure.
+      const btn = screen.getByRole('button', { name: 'Enter an amount above' }) as HTMLButtonElement;
+      expect(btn.disabled).toBe(false);
+      expect(screen.queryByTestId('bak-cost')).toBeNull();
       expect([...screen.getByTestId('bak-chips').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['10', '50', '100']);
       expect(screen.queryByTestId('bak-balance')).toBeNull();
     });
 
-    it('a chip fills the amount and shows selected; the pill carries the total with the fee', () => {
+    it('a chip fills the amount and shows selected; the pill carries the typed total (the fee is included)', () => {
       const onExecute = vi.fn();
       render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
       fireEvent.click(screen.getByRole('button', { name: '50' }));
       expect((screen.getByLabelText('Amount (USDC)') as HTMLInputElement).value).toBe('50');
       expect(screen.getByRole('button', { name: '50' }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByRole('button', { name: '10' }).getAttribute('aria-pressed')).toBe('false');
-      const btn = screen.getByRole('button', { name: 'Deposit (50.5 USDC)' }) as HTMLButtonElement;
+      const btn = screen.getByRole('button', { name: 'Deposit (50 USDC)' }) as HTMLButtonElement;
       expect(btn.disabled).toBe(false);
       fireEvent.click(btn);
       expect(onExecute).toHaveBeenCalledWith(earn.links.calls[0], { amount: '50' });
@@ -329,10 +335,13 @@ describe('BakCard', () => {
       expect((await screen.findByTestId('bak-balance')).textContent).toBe('Balance 240');
       expect(balance240).toHaveBeenCalledWith({ chainId: 91342, token: usdc });
       fireEvent.click(screen.getByRole('button', { name: /^Max/ }));
-      expect((screen.getByLabelText('Amount (USDC)') as HTMLInputElement).value).toBe('237.6237');
+      // The commission is included in the amount, so Max is the whole balance.
+      expect((screen.getByLabelText('Amount (USDC)') as HTMLInputElement).value).toBe('240');
       expect(screen.getByRole('button', { name: /^Deposit \(/ })).toBeTruthy();
       fireEvent.change(screen.getByLabelText('Amount (USDC)'), { target: { value: '240' } });
-      const btn = screen.getByRole('button', { name: 'Not enough USDC (242.4 USDC)' }) as HTMLButtonElement;
+      expect((screen.getByRole('button', { name: 'Deposit (240 USDC)' }) as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.change(screen.getByLabelText('Amount (USDC)'), { target: { value: '240.000001' } });
+      const btn = screen.getByRole('button', { name: 'Not enough USDC (240.000001 USDC)' }) as HTMLButtonElement;
       expect(btn.disabled).toBe(true);
       expect(screen.getByTestId('bak-amount').getAttribute('data-tone')).toBe('error');
     });
@@ -376,12 +385,228 @@ describe('BakCard', () => {
       expect(btn.className).toBe('jebi-bak__button');
     });
 
+    it('pressing the blocked button focuses the amount (text selected), pulses its row, and never runs the call', () => {
+      const onExecute = vi.fn();
+      render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Amount (USDC)') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'abc' } }); // invalid counts as missing
+      input.blur();
+      fireEvent.click(screen.getByRole('button', { name: 'Enter an amount above' }));
+      expect(onExecute).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(input);
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
+      expect(screen.getByTestId('bak-amount').getAttribute('data-pulse')).toBe('a');
+      fireEvent.click(screen.getByRole('button', { name: 'Enter an amount above' }));
+      expect(screen.getByTestId('bak-amount').getAttribute('data-pulse')).toBe('b'); // restarts the pulse
+      expect(onExecute).not.toHaveBeenCalled();
+    });
+
+    it('"Not enough" stays a disabled state', async () => {
+      render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} getBalance={balance240} />);
+      await screen.findByTestId('bak-balance');
+      fireEvent.change(screen.getByLabelText('Amount (USDC)'), { target: { value: '500' } });
+      expect((screen.getByRole('button', { name: /^Not enough USDC/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('a click anywhere on the amount row (not a chip) focuses the figure', () => {
+      render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Amount (USDC)') as HTMLInputElement;
+      fireEvent.click(screen.getByTestId('bak-chips'));
+      expect(document.activeElement).toBe(input);
+      expect(screen.getByTestId('bak-amount').hasAttribute('data-empty')).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: '10' }));
+      expect(input.value).toBe('10');
+      expect(screen.getByTestId('bak-amount').hasAttribute('data-empty')).toBe(false);
+    });
+
+    it('says the commission is included in a typed amount, and on top of a fixed price', () => {
+      const { unmount } = render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: true } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the USDC amount, shared with the card creator.');
+      unmount();
+      const eth = render(<BakCard meta={{ ...meta, commission: { bps: 100, router: earn.commission.router } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the amount, shared with the card creator.');
+      eth.unmount();
+      render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: false } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').textContent).toContain('added on top of the USDC price');
+    });
+
+    describe('a batch plan that arrives or goes away while idle (chain call 2 of 3)', () => {
+      const wrap = {
+        ...meta, title: 'Bridge to GIWA and buy', label: 'Stage 2/3 — Wrap ETH',
+        stages: [
+          { index: 0, total: 3, blockId: 'giwa.bridge.deposit-eth', blockName: 'Bridge', projectName: 'GIWA', projectVerified: true, chainId: 11155111, label: 'Bridge ETH', routed: false },
+          { index: 1, total: 3, blockId: 'giwa.weth.wrap', blockName: 'Wrap', projectName: 'GIWA', projectVerified: true, chainId: 91342, label: 'Wrap ETH', routed: false },
+          { index: 2, total: 3, blockId: 'ammora.curve.buy', blockName: 'Buy', projectName: 'Ammora', projectVerified: true, chainId: 91342, label: 'Buy', routed: true },
+        ],
+        stage: 1, chainId: 91342,
+        links: { calls: [{ href: '/api/calls/x?stage=1&amount={amount}', label: 'Stage 2/3 — Wrap ETH', parameters: [{ name: 'amount', label: 'Amount (ETH)', required: true }] }] },
+      };
+      const plan = {
+        stages: [1, 2],
+        inputs: [
+          { stage: 1, label: 'Wrap ETH', parameters: [{ name: 'amount', label: 'Amount (ETH)', required: true }] },
+          { stage: 2, label: 'Buy', parameters: [{ name: 'amount', label: 'Amount (WETH)', required: true }] },
+        ],
+      };
+      const amountInput = () => screen.getAllByRole('textbox')[0] as HTMLInputElement;
+
+      it('a plan that arrives after typing keeps the typed value and the same field (no swap mid-typing)', () => {
+        const onExecute = vi.fn();
+        const { rerender } = render(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+        const before = amountInput();
+        fireEvent.change(before, { target: { value: '0.0' } });
+        rerender(<BakCard meta={{ ...wrap }} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} batch={plan} onExecuteBatch={() => {}} />);
+        expect(amountInput()).toBe(before); // same DOM node: focus and caret survive
+        expect(amountInput().value).toBe('0.0');
+        fireEvent.change(amountInput(), { target: { value: '0.001' } });
+        expect(screen.queryByTestId('bak-batch-inputs')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /^Wrap ETH/ }));
+        expect(onExecute).toHaveBeenCalledWith(wrap.links.calls[0], { amount: '0.001' });
+      });
+
+      it('a plan withdrawn after typing in it carries the current step\'s value back to the single form', () => {
+        const onExecute = vi.fn();
+        const { rerender } = render(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} batch={plan} onExecuteBatch={() => {}} />);
+        expect(screen.getByTestId('bak-batch-inputs')).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('Step 2: Amount (ETH)'), { target: { value: '0.002' } });
+        rerender(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+        expect(amountInput().value).toBe('0.002');
+        fireEvent.click(screen.getByRole('button', { name: /^Wrap ETH/ }));
+        expect(onExecute).toHaveBeenCalledWith(wrap.links.calls[0], { amount: '0.002' });
+      });
+
+      it('in a batch, the blocked button focuses the first amount still missing', () => {
+        const onExecuteBatch = vi.fn();
+        render(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} batch={plan} onExecuteBatch={onExecuteBatch} />);
+        fireEvent.change(screen.getByLabelText('Step 2: Amount (ETH)'), { target: { value: '0.001' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Enter an amount above' }));
+        expect(document.activeElement).toBe(screen.getByLabelText('Step 3: Amount (WETH)'));
+        expect(onExecuteBatch).not.toHaveBeenCalled();
+      });
+
+      it('a plan that arrives before anything is typed still offers one confirmation', () => {
+        const { rerender } = render(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+        rerender(<BakCard meta={wrap} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} batch={plan} onExecuteBatch={() => {}} />);
+        expect(screen.getByTestId('bak-batch-inputs')).toBeTruthy();
+      });
+    });
+
     it('a non-amount input keeps a box with its label above', () => {
       const name = { ...meta, links: { calls: [{ href: '/x?name={name}', label: 'Claim', parameters: [{ name: 'name', label: 'Your name', required: true }] }] } };
       const { container } = render(<BakCard meta={name} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
       expect(container.querySelector('.jebi-bak__field-label')!.textContent).toBe('Your name');
       expect(screen.getByLabelText('Your name').className).toBe('jebi-bak__input');
       expect(screen.queryByTestId('bak-amount')).toBeNull();
+    });
+  });
+
+  describe('text input rules (pattern, length)', () => {
+    const nameParam = {
+      name: 'name', label: 'Your name (a-z, 0-9, -)', required: true,
+      pattern: '[a-z0-9-]{3,32}', minLength: 3, maxLength: 32,
+      hint: 'Use lowercase letters, numbers and hyphens, 3–32 characters.',
+    };
+    const upname = { ...meta, label: 'Register your UP name', links: { calls: [{ href: '/x?name={name}', label: 'Register your UP name', parameters: [nameParam] }] } };
+    const HINT = 'Use lowercase letters, numbers and hyphens, 3–32 characters.';
+
+    it('lowercases what is typed, flags a character it cannot take, and blocks the call with a clear label', () => {
+      const onExecute = vi.fn();
+      render(<BakCard meta={upname} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Your name (a-z, 0-9, -)') as HTMLInputElement;
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      expect(screen.queryByTestId('bak-field-error')).toBeNull();
+      fireEvent.change(input, { target: { value: 'JEBI_MASTER' } });
+      // Capitals become lowercase; the underscore is kept, never silently replaced.
+      expect(input.value).toBe('jebi_master');
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const err = screen.getByTestId('bak-field-error');
+      expect(err.textContent).toBe(HINT);
+      expect(input.getAttribute('aria-describedby')).toBe(err.id);
+      const btn = screen.getByRole('button', { name: 'Check your name above' });
+      expect(btn.textContent).toContain('Check your name');
+      input.blur();
+      fireEvent.click(btn);
+      expect(onExecute).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(input);
+      expect(err.parentElement!.getAttribute('data-pulse')).toBe('a');
+    });
+
+    it('a valid value clears the error and runs the call with it', () => {
+      const onExecute = vi.fn();
+      render(<BakCard meta={upname} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Your name (a-z, 0-9, -)') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'ab' } });
+      expect(screen.getByTestId('bak-field-error').textContent).toBe(HINT); // too short
+      fireEvent.change(input, { target: { value: 'Jebi-Master' } });
+      expect(input.value).toBe('jebi-master');
+      expect(screen.queryByTestId('bak-field-error')).toBeNull();
+      expect(input.getAttribute('aria-invalid')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Register your UP name/ }));
+      expect(onExecute).toHaveBeenCalledWith(upname.links.calls[0], { name: 'jebi-master' });
+    });
+
+    it('does not lowercase when the pattern takes capitals, and falls back to the label when the pattern has no words', () => {
+      const ticker = { name: 'tag', label: 'Ticker', pattern: 'JB-[A-Z]{2,4}' };
+      const m = { ...meta, links: { calls: [{ href: '/x?tag={tag}', label: 'Go', parameters: [ticker] }] } };
+      render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Ticker') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'jb-x' } });
+      expect(input.value).toBe('jb-x');
+      expect(screen.getByTestId('bak-field-error').textContent).toBe("This doesn't match the required format: Ticker.");
+      expect(screen.getByRole('button', { name: 'Check ticker above' })).toBeTruthy();
+      fireEvent.change(input, { target: { value: 'JB-XY' } });
+      expect(screen.queryByTestId('bak-field-error')).toBeNull();
+    });
+
+    it('an input without rules is not checked (older servers)', () => {
+      const m = { ...meta, links: { calls: [{ href: '/x?name={name}', label: 'Claim', parameters: [{ name: 'name', label: 'Your name', required: true }] }] } };
+      const onExecute = vi.fn();
+      render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+      fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'JEBI_MASTER' } });
+      expect(screen.queryByTestId('bak-field-error')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Claim/ }));
+      expect(onExecute).toHaveBeenCalledWith(m.links.calls[0], { name: 'JEBI_MASTER' });
+    });
+
+    it('without a wallet the error shows but the button still connects', () => {
+      const onExecute = vi.fn();
+      render(<BakCard meta={upname} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} buttonLabel="Connect wallet" />);
+      fireEvent.change(screen.getByLabelText('Your name (a-z, 0-9, -)'), { target: { value: 'a_b' } });
+      expect(screen.getByTestId('bak-field-error').textContent).toBe(HINT);
+      fireEvent.click(screen.getByRole('button', { name: /^Connect wallet/ }));
+      expect(onExecute).toHaveBeenCalled();
+    });
+
+    it('in a batch, fields keyed by step are checked and the blocked button focuses the bad one', () => {
+      const stages = [0, 1].map((i) => ({
+        index: i, total: 2, blockId: ['giwa.dojang.verify', 'giwa.upname.register'][i], blockName: 'b', projectName: 'GIWA',
+        projectVerified: true, chainId: 91342, label: ['Get verified', 'Register name'][i], routed: false,
+      }));
+      const chain = {
+        ...meta, label: 'Stage 1/2 — Get verified', stages, stage: 0, chainId: 91342,
+        links: { calls: [{ href: '/api/calls/x?stage=0', label: 'Stage 1/2 — Get verified' }] },
+        trust: { dojang: meta.creator.dojang, blocksVerified: true },
+      };
+      const batch = { stages: [0, 1], inputs: [{ stage: 0, label: 'Get verified', parameters: [] }, { stage: 1, label: 'Register name', parameters: [nameParam] }] };
+      const onExecuteBatch = vi.fn();
+      render(<BakCard meta={chain} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} batch={batch} onExecuteBatch={onExecuteBatch} />);
+      const input = screen.getByLabelText('Step 2: Your name (a-z, 0-9, -)') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'JEBI MASTER' } });
+      expect(input.value).toBe('jebi master');
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByTestId('bak-field-error').textContent).toBe(HINT);
+      input.blur();
+      fireEvent.click(screen.getByRole('button', { name: 'Check your name above' }));
+      expect(document.activeElement).toBe(input);
+      expect(onExecuteBatch).not.toHaveBeenCalled();
+      fireEvent.change(input, { target: { value: 'jebi-master' } });
+      fireEvent.click(screen.getByRole('button', { name: /^Run all 2 steps/ }));
+      expect(onExecuteBatch).toHaveBeenCalledWith({ 0: {}, 1: { name: 'jebi-master' } });
+    });
+
+    it('shows the server\'s plain-words refusal on the card', () => {
+      render(<BakCard meta={upname} state={{ phase: 'error', message: 'Your name: use lowercase letters, numbers and hyphens, 3–32 characters.' }} onExecute={() => {}} onRetry={() => {}} />);
+      expect(screen.getByRole('alert').textContent).toBe('Your name: use lowercase letters, numbers and hyphens, 3–32 characters.');
     });
   });
 });
