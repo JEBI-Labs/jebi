@@ -34,7 +34,7 @@ model Blink {
 model PointEvent {
   id        String   @id @default(cuid())
   account   String   // lowercase 0x address credited
-  reason    String   // 'execute' | 'creator_execute' | 'card_create'
+  reason    String   // See POINT_REASONS in @jebi/core.
   points    Int
   txHash    String?  // lowercase tx hash; null for card_create
   shortId   String?  // the card the event belongs to
@@ -64,6 +64,26 @@ model PointClaim {
 
   @@index([executor, createdAt])
   @@index([shortId, createdAt])
+}
+
+model ReferralCode {
+  account   String     @id
+  code      String     @unique
+  createdAt DateTime   @default(now())
+  invites   Referral[]
+}
+
+/// An invitee may accept one code. Qualification and both MOI entries are committed with the receipt.
+model Referral {
+  invitee          String   @id
+  inviter          String
+  createdAt        DateTime @default(now())
+  qualifiedAt      DateTime?
+  qualifyingTxHash String?  @unique
+  inviterPoints    Int      @default(0)
+  code             ReferralCode @relation(fields: [inviter], references: [account], onDelete: Restrict)
+
+  @@index([inviter, qualifiedAt])
 }
 
 /// The relayer key's transactions (sponsored calls and bundles), one row per nonce: the

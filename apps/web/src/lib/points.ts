@@ -56,6 +56,7 @@ export interface VerifiedExecution {
   routed: boolean;
   /** The step moved no value (nothing spent, no ETH sent): capped separately in the ledger. */
   free: boolean;
+  minedAt?: Date;
   credits: Credit[];
 }
 
@@ -345,7 +346,9 @@ async function assertAfterCreation(client: ReceiptClient, receipt: { blockNumber
   if (receipt.blockNumber === undefined || !client.getBlock) throw new PointsError('cannot tell when the transaction was mined', 502);
   let ts: bigint;
   try { ts = (await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })).timestamp; } catch { throw new PointsError('rpc error reading the block', 502); }
-  if (Number(ts) * 1000 < createdAt.getTime()) throw new PointsError('this transaction was mined before the card was created');
+  const minedAt = new Date(Number(ts) * 1000);
+  if (minedAt < createdAt) throw new PointsError('this transaction was mined before the card was created');
+  return minedAt;
 }
 
 export interface VerifyArgs {
@@ -403,7 +406,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
   }
   if (!receipt || !client) throw new PointsError(pending ? 'transaction receipt not available yet — retry shortly' : 'transaction not found', 409);
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
-  await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+  const minedAt = await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
 
   const to = (receipt.to ?? '').toLowerCase();
   const from = receipt.from.toLowerCase();
@@ -418,7 +421,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
     for (const m of onChain.filter((x) => x.t.routed)) {
       const r = matchRouterEvent(m, logs, new Set(), cardId, (m.t.router ?? routerAddr), from);
       if (typeof r === 'number') {
-        return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), credits: executionCredits(from, blink.creator) };
+        return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), ...(minedAt && { minedAt }), credits: executionCredits(from, blink.creator) };
       }
       reasons.push(r);
     }
@@ -445,7 +448,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
   for (const m of candidates) {
     const r = matchDirect(m, { input: tx.input, value: tx.value ?? 0n }, executor, blink.creator.toLowerCase(), logs, args.stampSchemaUid);
     if (r === null) {
-      return { txHash: hash, executor, stage: m.t.index, chainId, routed: false, free: !stageMovesValue(m), credits: executionCredits(executor, blink.creator) };
+      return { txHash: hash, executor, stage: m.t.index, chainId, routed: false, free: !stageMovesValue(m), ...(minedAt && { minedAt }), credits: executionCredits(executor, blink.creator) };
     }
     reason = r;
   }
@@ -472,6 +475,7 @@ export interface VerifiedBatch {
   stages: BatchStageResult[];
   /** Every credited stage moved no value. */
   free: boolean;
+  minedAt?: Date;
   /** Summed credits for the evidenced stages (one row per account and reason). */
   credits: Credit[];
 }
@@ -505,7 +509,7 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
   const executor = receipt.from.toLowerCase();
   if ((receipt.to ?? '').toLowerCase() !== executor) throw new NotABatchError('transaction is not a batch sent to the sender’s own account');
-  await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+  const minedAt = await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
 
   const logs = (receipt.logs ?? []) as Log[];
   const used = new Set<number>();
@@ -536,5 +540,5 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
   if (credited.length === 0) throw new PointsError('no claimed stage is evidenced by the transaction');
   const free = credited.every((s) => !stageMovesValue(all[s.stage]));
   const credits = executionCredits(executor, blink.creator).map((c) => ({ ...c, points: c.points * credited.length }));
-  return { txHash: hash, executor, chainId, stages, free, credits };
+  return { txHash: hash, executor, chainId, stages, free, ...(minedAt && { minedAt }), credits };
 }

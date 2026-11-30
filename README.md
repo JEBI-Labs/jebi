@@ -235,9 +235,14 @@ only after the transaction is verified on chain:
 | You run a card (per confirmed transaction) | +10 MOI |
 | Someone else runs your card | +5 MOI to you |
 | Your card's first run by someone else | +20 MOI to you, once per card |
+| A wallet you invited completes an eligible run | +20 MOI to you, for up to five wallets |
+| You complete an eligible run after accepting an invite | +10 MOI to you, once per wallet |
 
 Daily limits apply (per wallet, per card, per creator). Runs of your own card earn you the runner's
 points but no creator points.
+
+The Points page tracks daily and weekly GIWA Sepolia runs. Create or accept an invite with a wallet
+signature. See the [MOI program](docs/moi-program.md) for qualification rules and mission resets.
 
 The same balances are on chain for anyone to check: JebiRouter's `claimable(account)` /
 `withdraw()` for ETH and `claimableToken(token, account)` / `withdrawToken(token)` for tokens
