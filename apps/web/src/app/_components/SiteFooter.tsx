@@ -32,6 +32,7 @@ export function SiteFooter() {
           <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
             <li><Link className="hover:text-text" href="/guide">Docs</Link></li>
             <li><Link className="hover:text-text" href="/guide/api">API reference</Link></li>
+            <li><Link className="hover:text-text" href="/media-kit">Media kit</Link></li>
             <li><a className="hover:text-text" href={EXTENSION_ZIP} download>X extension</a></li>
             {GITHUB_URL && <li><a className="hover:text-text" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>}
           </ul>

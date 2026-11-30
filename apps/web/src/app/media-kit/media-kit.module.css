@@ -1,0 +1,141 @@
+.kit {
+  display: grid;
+  gap: clamp(36px, 6vw, 76px);
+}
+
+.hero {
+  display: grid;
+  align-items: center;
+  gap: 28px;
+}
+
+.intro {
+  padding-block: 8px;
+}
+
+.format {
+  font: var(--jebi-text-data);
+  opacity: 0.65;
+}
+
+.brandPlate {
+  display: grid;
+  place-items: center;
+  min-height: 212px;
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--jebi-radius-card);
+  background: radial-gradient(ellipse at 50% 86%, color-mix(in srgb, var(--jebi-logo-seed) 18%, transparent), transparent 70%), var(--jebi-logo-ink);
+}
+
+.brandPlate img {
+  width: clamp(168px, 34vw, 292px);
+  max-width: 100%;
+  height: auto;
+}
+
+.section {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(22px, 3vw, 36px);
+}
+
+.sectionHead,
+.contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.description {
+  max-width: 74ch;
+  margin-top: 18px;
+  font-size: clamp(16px, 2vw, 20px);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.logos,
+.screenshots {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.logos {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+.asset {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--jebi-radius-media);
+  background: var(--surface-raised);
+}
+
+.logoPreview {
+  display: grid;
+  place-items: center;
+  min-height: 142px;
+  padding: 20px;
+}
+
+.ink { background-color: var(--jebi-logo-ink); }
+.cream { background-color: var(--jebi-logo-cream); }
+.seed { background-color: var(--jebi-logo-seed); }
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 19px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.palette li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.screenshot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+@media (min-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 42px;
+  }
+
+  .brandPlate {
+    min-height: 290px;
+  }
+
+  .screenshots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
