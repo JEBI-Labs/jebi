@@ -28,7 +28,7 @@ Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deploy
 
 | Contract | Address | Owner / control | Notes |
 | --- | --- | --- | --- |
-| JebiRouter | `0x7E05B723abf92141474b7cF6d54c4447828c6f65` | owner + treasury: **admin** | The one commission router (ETH `route`/`pay`, tokens `routeToken`); fee vault `0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58` |
+| JebiRouter | `0x7E05B723abf92141474b7cF6d54c4447828c6f65` | owner: **admin**; treasury: see roles below | The one commission router (ETH `route`/`pay`, tokens `routeToken`); fee vault `0xd70Dd6CBB043e447c429f8bb31F046dE6A3AEd58` |
 | JebiRegistry | `0x4668a1dd990041Bc187ac50cb788B0882c3B7f12` | owner: **admin** | Curated blocks; verifies / rejects / removes proposals |
 | JebiNames | `0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc` | owner: **admin** (attester ids only) | Dojang-gated on chain |
 | JebiNFT | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | none (ownerless sample) | The sponsorable mint |
@@ -36,12 +36,12 @@ Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deploy
 | EntryPoint v0.8 (canonical) | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | — | |
 | Simple7702Account v0.8 (canonical) | `0xe6Cae83BdE06E4c305530e199D7217f42808555B` | — | What EOAs delegate to |
 
-Keys (none of them is in the repository; they are in the operator hand-off file
-`secrets/jebi-ops-v2.env`, mode 600, outside the repo):
+Signing keys are managed by the operator outside the repository:
 
 | Key | Address | Where it is used |
 | --- | --- | --- |
-| `JEBI_ADMIN_KEY` | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Owner of router, registry, names, paymaster; treasury. Used only by `configure` and owner operations — never on the web service. |
+| `JEBI_ADMIN_KEY` | `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` | Owner of router, registry, names, and paymaster. Used by `configure` and other owner operations. |
+| Treasury wallet | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Receives the router treasury share. |
 | `JEBI_PAYMASTER_SIGNER_KEY` | `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Web service secret (signs paymaster data). |
 | `JEBI_RELAYER_KEY` | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | Web service secret (sponsored calls, private bundler). |
 

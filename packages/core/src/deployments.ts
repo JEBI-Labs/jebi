@@ -11,7 +11,7 @@ export const JEBI_DEPLOYMENTS = {
   names: '0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc',
   nft: '0xf91DF55310F03943E5aE8737D0F68Fe137819692',
   paymaster: '0x3bbd9429295340fE252F9ceAD9aAFa4763da144a',
-  admin: '0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d',
+  admin: '0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30',
   /** Retired contracts, read-only history. */
   legacy: {
     "JebiRouter (V1)": '0x3842B4065D9aE77EC5A79Cd6A0B9437165BeE947',

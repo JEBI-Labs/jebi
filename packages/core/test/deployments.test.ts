@@ -16,14 +16,18 @@ describe('deployments', () => {
     expect(JEBI_DEPLOYMENTS.chainId).toBe(manifest.chainId);
     expect(Object.values(JEBI_DEPLOYMENTS.legacy)).toEqual(Object.values(manifest.legacy).map((l: { address: string }) => l.address));
   });
-  it('the seed uses the deployed NFT and names contracts; owners and treasury are the admin, never the deployer', () => {
+  it('uses the deployed seed contracts and preserves the original ownership parameters', () => {
     expect(JEBI_NFT_ADDRESS).toBe(JEBI_DEPLOYMENTS.nft);
     expect(JEBI_NAMES_ADDRESS).toBe(JEBI_DEPLOYMENTS.names);
     expect(isAddress(manifest.roles.admin)).toBe(true);
-    expect(manifest.contracts.JebiRouter.constructorArgs.slice(0, 2)).toEqual([manifest.roles.admin, manifest.roles.treasury]);
-    expect(manifest.contracts.JebiRegistry.constructorArgs).toEqual([manifest.roles.admin]);
-    expect(manifest.contracts.JebiNames.constructorArgs[1]).toBe(manifest.roles.admin);
-    expect(manifest.contracts.VerifyingPaymaster.deployer).toBe(manifest.roles.admin);
+    expect(isAddress(manifest.roles.treasury)).toBe(true);
+    const initialAdmin = manifest.contracts.VerifyingPaymaster.deployer;
+    const [initialRouterOwner, initialTreasury] = manifest.contracts.JebiRouter.constructorArgs;
+    expect(isAddress(initialAdmin)).toBe(true);
+    expect(isAddress(initialTreasury)).toBe(true);
+    expect(initialRouterOwner).toBe(initialAdmin);
+    expect(manifest.contracts.JebiRegistry.constructorArgs).toEqual([initialAdmin]);
+    expect(manifest.contracts.JebiNames.constructorArgs[1]).toBe(initialAdmin);
     expect(manifest.compiler).toMatchObject({ solc: '0.8.28', evmVersion: 'cancun', optimizer: { enabled: true, runs: 200 }, viaIR: false });
   });
 });

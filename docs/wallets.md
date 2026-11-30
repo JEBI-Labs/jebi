@@ -7,7 +7,8 @@ try JEBI or to run it locally: use your own test wallet (see [Make your own test
 
 | Address | Role |
 | --- | --- |
-| `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | **Admin.** Owns JebiRouter, JebiRegistry, JebiNames (attester ids only) and the VerifyingPaymaster, and is the router's treasury. Its key has never been in this repository. |
+| `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` | **Admin.** Owns JebiRouter, JebiRegistry, JebiNames (attester ids only), and VerifyingPaymaster. |
+| `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | **Router treasury.** Receives the treasury share and was the original contract owner. |
 | `0x0a1301df431cC9B855620149B865a3aC62d35A75` | **Deployer / demo wallet 1.** Paid deployment gas, created the showcase cards (so it is the "creator" of those cards and receives their creator share), holds the `.jebi` name `jebi`. It owns only the **retired** contracts listed in [contracts.md](contracts.md#legacy). |
 | `0x664bB672e306DC304ADAE5F0d0663844fEB74984` | **Demo wallet 2.** A second test wallet used in demos; holds the `.jebi` name `jameskim-cp`. |
 | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | **Relayer.** Sends sponsored (gas-free) calls for eligible wallets. |
