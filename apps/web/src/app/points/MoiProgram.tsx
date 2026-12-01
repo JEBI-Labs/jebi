@@ -8,11 +8,21 @@ import { useSignMessage } from "wagmi";
 import { INVITE_CODE_RE, referralMessage, type MoiProgramState, type ReferralAction } from "@/lib/moi-program";
 import { Icon } from "../_components/ui/Icon";
 
-export function MoiProgram({ account, origin, invite, onConnect }: {
+const X_OUTCOMES = new Map([
+  ["cancelled", "X authorization was cancelled."],
+  ["conflict", "This X account or wallet is already linked to another account."],
+  ["expired", "Your X link session expired. Start again."],
+  ["unavailable", "X could not verify your account. Try again."],
+]);
+
+export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAvailable, xOutcome }: {
   account?: `0x${string}`;
   origin: string;
   invite?: string;
   onConnect: () => Promise<void>;
+  requiresX: boolean;
+  xAvailable: boolean;
+  xOutcome?: string;
 }) {
   const queryClient = useQueryClient();
   const { signMessageAsync } = useSignMessage();
@@ -20,6 +30,8 @@ export function MoiProgram({ account, origin, invite, onConnect }: {
   const [action, setAction] = useState<ReferralAction>();
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState("");
   const state = useQuery({
     queryKey: ["points", "program", account?.toLowerCase()],
     enabled: !!account,
@@ -29,12 +41,40 @@ export function MoiProgram({ account, origin, invite, onConnect }: {
       return await response.json() as MoiProgramState;
     },
   });
-  const referral = state.data?.referral;
+  const canParticipate = !requiresX || !!state.data?.xLinked;
+  const referral = canParticipate ? state.data?.referral : undefined;
   const shareUrl = referral?.code ? `${origin}/points?ref=${referral.code}` : undefined;
   const inviteCode = code.trim().toLowerCase();
 
+  async function connectX() {
+    if (!account || linking) return;
+    setLinking(true);
+    setLinkError("");
+    try {
+      async function request(body: object) {
+        const response = await fetch("/api/identity/x", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account, ...body }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? "X linking is temporarily unavailable.");
+        return result;
+      }
+      const { message } = await request({ action: "begin", invite });
+      const signature = await signMessageAsync({ account, message });
+      const { url } = await request({ action: "authorize", signature });
+      const destination = new URL(url);
+      if (destination.origin !== "https://x.com" || destination.pathname !== "/i/oauth2/authorize") throw new Error("X authorization could not start.");
+      window.location.assign(destination.href);
+    } catch (cause) {
+      setLinkError(cause instanceof Error ? cause.message.split("\n")[0] : "X authorization could not start.");
+      setLinking(false);
+    }
+  }
+
   async function submit(next: ReferralAction) {
-    if (!account || action) return;
+    if (!account || action || !canParticipate) return;
     setAction(next);
     setError("");
     try {
@@ -74,12 +114,27 @@ export function MoiProgram({ account, origin, invite, onConnect }: {
   }
 
   const missions = [
-    { title: "Run a card today", period: "Daily · 00:00 UTC", limit: MOI_PROGRAM.dailyRuns, runs: state.data?.daily.runs },
-    { title: `Run ${MOI_PROGRAM.weeklyRuns} cards this week`, period: "Weekly · Monday 00:00 UTC", limit: MOI_PROGRAM.weeklyRuns, runs: state.data?.weekly.runs },
+    { title: "Run a card today", period: "Daily · 00:00 UTC", limit: MOI_PROGRAM.dailyRuns, runs: canParticipate ? state.data?.daily.runs : undefined },
+    { title: `Run ${MOI_PROGRAM.weeklyRuns} cards this week`, period: "Weekly · Monday 00:00 UTC", limit: MOI_PROGRAM.weeklyRuns, runs: canParticipate ? state.data?.weekly.runs : undefined },
   ];
 
   return (
     <div className="mt-12 grid items-start gap-4 lg:grid-cols-2">
+      {(requiresX || xAvailable) && (
+        <section className="panel panel-pad lg:col-span-2" aria-labelledby="moi-account">
+          <h2 id="moi-account" className="h-section">MOI access</h2>
+          <p className="mt-2 text-[15px] text-text-muted">{requiresX ? "Connect your wallet and link X to earn MOI and use referrals." : "Link X to verify your account for the MOI program."}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {account ? <span className="meta">Wallet connected</span> : <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>}
+            {account && (state.data?.xLinked ? <span className="meta" role="status">X linked</span> :
+              <button className="btn btn-light btn-sm" type="button" onClick={connectX} disabled={linking || state.isPending || !xAvailable}>
+                {linking ? "Connecting to X…" : "Link X"}
+              </button>)}
+          </div>
+          {account && !xAvailable && !state.data?.xLinked && <p className="meta mt-3">X linking is temporarily unavailable.</p>}
+          {(linkError || X_OUTCOMES.get(xOutcome ?? "")) && <p className="mt-3 text-[14px] text-text-muted" role="alert">{linkError || X_OUTCOMES.get(xOutcome ?? "")}</p>}
+        </section>
+      )}
       <section className="panel panel-pad" aria-labelledby="moi-missions">
         <h2 id="moi-missions" className="h-section">MOI missions</h2>
         <p className="mt-2 text-[15px] text-text-muted">Track verified runs that earned MOI on GIWA Sepolia.</p>
@@ -107,13 +162,15 @@ export function MoiProgram({ account, origin, invite, onConnect }: {
         {!account ? (
           <div className="mt-5">
             {invite && <p className="mb-3 text-[14px] text-amber-text">You have an invite code.</p>}
-            <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>
+            {!requiresX && !xAvailable && <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>}
           </div>
         ) : state.isError ? (
           <div className="mt-5 flex items-center gap-3" role="alert">
             <p className="text-[14px] text-text-muted">Invites could not be loaded.</p>
             <button className="btn btn-quiet btn-sm" type="button" onClick={() => state.refetch()}>Retry</button>
           </div>
+        ) : !canParticipate && state.data ? (
+          <p className="meta mt-5">Link X to create or accept an invite.</p>
         ) : referral ? (
           <>
             <dl className="my-5 grid grid-cols-3 gap-3 border-y border-line py-4">

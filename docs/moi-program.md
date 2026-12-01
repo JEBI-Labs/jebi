@@ -27,3 +27,11 @@ Apply the additive migration with `pnpm --filter web exec prisma migrate deploy`
 ## Initial measurement
 
 Track accepted invites, qualification rate, time to first eligible run, and seven-day return rate after qualification. The `Referral` timestamps and `PointClaim` rows support these measures. Grouped counts are enough for the initial rollout. Review the qualifications with unusually concentrated card or inviter usage. The wallet cap limits payouts. A wallet signature proves control of an address, so multiple wallets can still belong to one person. Review that risk and the retention data before introducing higher limits or seasonal rewards.
+
+## Wallet and X identity
+
+With `JEBI_REQUIRE_X_LINK=true`, anyone can view cards, existing points and the leaderboard. New MOI and invite participation require a wallet signature and an X account linked on `/points`. The receipt must be mined after the wallet is linked. The creator must also be linked to earn creator MOI, and both invite participants must be linked for the referral to qualify. Existing points and accepted invites remain in the ledger. Eligibility is based on the receipt's verified sender, including claims from the extension.
+
+Create a confidential OAuth 2.0 app for JEBI in the X Developer Console with the callback `https://jebi.app/api/identity/x/callback`. Put its client ID and secret in Render as `JEBI_X_CLIENT_ID` and `JEBI_X_CLIENT_SECRET`. Use the canonical JEBI origin for `NEXT_PUBLIC_BASE_URL`. The wallet signature is tied to a short-lived browser challenge. OAuth uses state and PKCE, preserves a pending invite link across the redirect, and saves the numeric X ID without retaining OAuth tokens. Each wallet and X ID can be paired once. [X OAuth documentation](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code)
+
+The additive identity migration creates two tables. Deploy with the gate disabled until credentials are ready. With test OAuth credentials, verify a successful authorization, an identity collision, and credit from a new test receipt. Enable `JEBI_REQUIRE_X_LINK` in Render after that check. Card execution and withdrawals continue through their existing wallet flows.

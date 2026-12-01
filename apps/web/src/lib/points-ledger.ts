@@ -17,6 +17,8 @@ import type { PointsLimits } from './config';
 import { cardCreateCredit, type Credit } from './points';
 import { withLock, type Tx } from './reservation';
 import { qualifyReferral } from './referrals';
+import { HttpError } from './http';
+import { linkedAt, pointsRequireX, X_LINK_REQUIRED } from './x-identity';
 
 export interface ClaimInput {
   txHash: string;
@@ -46,7 +48,7 @@ export interface Usage {
 export interface Decided { credits: Credit[]; capped: string[] }
 
 /** Pure: which credits fit the limits, given today's usage. */
-export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits): Decided {
+export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits, creditCreator = true): Decided {
   const capped: string[] = [];
   const exec = c.executor.toLowerCase();
   const creator = c.creator.toLowerCase();
@@ -56,7 +58,7 @@ export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits): Decided
   if (execUnits < c.units) capped.push('executor daily limit reached');
   const credits: Credit[] = [];
   if (execUnits > 0) credits.push({ account: exec, reason: POINT_REASONS.execute, points: MOI_POINTS.execute * execUnits });
-  if (creator !== exec) {
+  if (creditCreator && creator !== exec) {
     // The creator earns only for runs that earned their executor something (no farming through capped wallets).
     let cu = Math.min(execUnits, l.perCardDaily - u.cardCreatorUnits, l.perCreatorDaily - u.creatorUnits);
     cu = Math.max(0, cu);
@@ -102,10 +104,19 @@ export async function recordClaim(db: PrismaClient, c: ClaimInput, limits: Point
       const rows = await tx.pointEvent.findMany({ where: { txHash } });
       return { status: 'already' as const, shortId: prior.shortId, credits: rows.map((r) => ({ account: r.account, reason: r.reason as Credit['reason'], points: r.points })) };
     }
-    const d = decideCredits(c, await usage(tx, c, now), limits);
+    const requireX = pointsRequireX();
+    let creditCreator = true;
+    if (requireX) {
+      const executor = await linkedAt(tx, c.executor.toLowerCase());
+      if (!executor) throw new HttpError(403, X_LINK_REQUIRED);
+      if (!c.minedAt || c.minedAt < executor.linkedAt) throw new HttpError(422, 'This transaction was mined before your wallet linked X.');
+      const creator = await linkedAt(tx, c.creator.toLowerCase());
+      creditCreator = !!creator && creator.linkedAt <= c.minedAt;
+    }
+    const d = decideCredits(c, await usage(tx, c, now), limits, creditCreator);
     const execPoints = d.credits.find((x) => x.reason === POINT_REASONS.execute)?.points ?? 0;
     await tx.pointClaim.create({ data: { txHash, shortId: c.shortId, executor: c.executor.toLowerCase(), chainId: c.chainId, free: c.free, executorPoints: execPoints, createdAt: now } });
-    d.credits.push(...await qualifyReferral(tx, { ...c, txHash }, execPoints, now));
+    d.credits.push(...await qualifyReferral(tx, { ...c, txHash }, execPoints, now, requireX));
     for (const cr of d.credits) {
       await tx.pointEvent.create({
         data: { ...cr, txHash: cr.reason === POINT_REASONS.cardCreate ? null : txHash, shortId: c.shortId, stage: c.stage, chainId: c.chainId, createdAt: now },

@@ -12,13 +12,16 @@ import { Icon } from "../_components/ui/Icon";
 import { Earnings } from "./Earnings";
 import { MoiProgram } from "./MoiProgram";
 
-export function PointsClient({ rules, viewAccount, invalidAccount, origin, invite }: {
+export function PointsClient({ rules, viewAccount, invalidAccount, origin, invite, requiresX, xAvailable, xOutcome }: {
   rules: { execute: number; creatorExecute: number; cardCreate: number };
   /** ?account=: another wallet, shown read only. */
   viewAccount?: string;
   invalidAccount?: boolean;
   origin: string;
   invite?: string;
+  requiresX: boolean;
+  xAvailable: boolean;
+  xOutcome?: string;
 }) {
   const { address: connected, isConnected } = useAccount();
   const { connectWallet } = useWalletUI();
@@ -84,7 +87,16 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         <p className="meta mt-4"><span>Runs are verified on-chain before points are credited, once per transaction.</span></p>
       </section>
 
-      {!other && <MoiProgram key={`${connected ?? "guest"}:${invite ?? ""}`} account={mounted && isConnected ? connected : undefined} origin={origin} invite={invite} onConnect={connect} />}
+      {!other && <MoiProgram
+        key={`${connected ?? "guest"}:${invite ?? ""}`}
+        account={mounted && isConnected ? connected : undefined}
+        origin={origin}
+        invite={invite}
+        onConnect={connect}
+        requiresX={requiresX}
+        xAvailable={xAvailable}
+        xOutcome={xOutcome}
+      />}
 
       <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
         <section aria-labelledby="mine">

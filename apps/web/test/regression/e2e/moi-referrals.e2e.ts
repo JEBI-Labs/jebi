@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { CHAIN_ID, MOI_PROGRAM, POINT_REASONS } from '@jebi/core';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -13,7 +13,7 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(dbUrl.hostname) || !/^\/jebi_a
 }
 
 const origin = 'http://localhost:3330';
-Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false' });
+Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false', JEBI_REQUIRE_X_LINK: 'false' });
 
 type Wallet = ReturnType<typeof privateKeyToAccount>;
 type RequestHandler = (req: NextRequest) => Promise<Response>;
@@ -27,6 +27,8 @@ let getReferral: RequestHandler;
 let getPoints: RequestHandler;
 let getLeaderboard: RequestHandler;
 let recordClaim: typeof import('../../../src/lib/points-ledger').recordClaim;
+let postX: RequestHandler;
+let finishX: RequestHandler;
 let receiptClient: ReceiptClient | undefined;
 
 vi.mock('../../../src/lib/server-config', async (importOriginal) => {
@@ -47,14 +49,17 @@ beforeAll(async () => {
   getPoints = (await import('../../../src/app/api/points/route')).GET;
   getLeaderboard = (await import('../../../src/app/api/points/leaderboard/route')).GET;
   recordClaim = (await import('../../../src/lib/points-ledger')).recordClaim;
+  postX = (await import('../../../src/app/api/identity/x/route')).POST;
+  finishX = (await import('../../../src/app/api/identity/x/callback/route')).GET;
 });
 
 afterAll(async () => { await prisma?.$disconnect(); });
 
-function request(path: string, body?: object) {
-  return new NextRequest(`${origin}${path}`, body ? {
-    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
-  } : undefined);
+function request(path: string, body?: object, headers: Record<string, string> = {}) {
+  return new NextRequest(`${origin}${path}`, {
+    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+    headers: { 'content-type': 'application/json', ...headers },
+  });
 }
 
 async function signAction(account: Wallet, action: ReferralAction, code = '', options: { site?: string; issuedAt?: number } = {}) {
@@ -188,5 +193,109 @@ describe('MOI referrals with PostgreSQL', () => {
     });
     expect(inviteePoints).toHaveLength(6);
     for (const entry of inviteePoints) expect(entry).toMatchObject({ _count: { _all: 1 }, _sum: { points: MOI_PROGRAM.inviteeBonus } });
+  });
+});
+
+describe('wallet and X identity', () => {
+  it('binds wallet approval and X PKCE to one browser, consumes the callback once, and prevents reuse of the X ID', async () => {
+    const [account, second] = [wallet(), wallet()];
+    const invite = '0123456789abcdef';
+    const endpoint = '/api/identity/x';
+    const begin = (owner: Wallet, headers: Record<string, string>) => postX(request(endpoint, { action: 'begin', account: owner.address, invite }, headers));
+    vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
+    vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
+    let challenge: string | null = null;
+    const profileId = BigInt(`0x${randomBytes(8).toString('hex')}`).toString();
+    const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === 'https://api.x.com/2/oauth2/token') {
+        const form = init?.body as URLSearchParams;
+        expect(form.get('redirect_uri')).toBe(`${origin}${endpoint}/callback`);
+        expect(form.get('code')).toBe('provider-code');
+        expect(createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url')).toBe(challenge);
+        expect(init?.headers).toMatchObject({ Authorization: `Basic ${Buffer.from('test-client:test-secret').toString('base64')}` });
+        return Response.json({ access_token: 'test-access-token' });
+      }
+      expect(url).toBe('https://api.x.com/2/users/me');
+      expect(init?.headers).toMatchObject({ Authorization: 'Bearer test-access-token' });
+      return Response.json({ data: { id: profileId, username: 'safe-mock' } });
+    });
+    try {
+      expect((await begin(account, { origin: 'https://other.example' })).status).toBe(403);
+
+      for (const [owner, expected] of [[account, 'linked'], [second, 'conflict']] as const) {
+        const started = await begin(owner, { origin });
+        expect(started.status).toBe(200);
+        const browserCookie = started.headers.get('set-cookie') ?? '';
+        expect(browserCookie).toMatch(/HttpOnly/i);
+        expect(browserCookie).toMatch(/SameSite=lax/i);
+        const cookie = browserCookie.split(';')[0];
+        const { message } = await started.json();
+        expect(message).toContain(owner.address.toLowerCase());
+        const signature = await owner.signMessage({ message });
+        const signed = { action: 'authorize', account: owner.address, signature };
+        expect((await postX(request(endpoint, signed, { origin }))).status).toBe(409);
+        const wrong = await wallet().signMessage({ message });
+        expect((await postX(request(endpoint, { ...signed, signature: wrong }, { origin, cookie }))).status).toBe(401);
+        const authorized = await postX(request(endpoint, signed, { origin, cookie }));
+        expect(authorized.status).toBe(200);
+        const url = new URL((await authorized.json()).url);
+        challenge = url.searchParams.get('code_challenge');
+        expect(url.origin + url.pathname).toBe('https://x.com/i/oauth2/authorize');
+        expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+        expect((await postX(request(endpoint, signed, { origin, cookie }))).status).toBe(409);
+
+        const callback = `${endpoint}/callback?code=provider-code&state=${url.searchParams.get('state')}`;
+        const ignored = await finishX(request(callback));
+        expect(ignored.headers.get('location')).toBe(`${origin}/points?x=expired`);
+        const response = await finishX(request(callback, undefined, { cookie }));
+        expect(response.headers.get('location')).toBe(`${origin}/points?ref=${invite}&x=${expected}`);
+        const replay = await finishX(request(callback, undefined, { cookie }));
+        expect(replay.headers.get('location')).toBe(`${origin}/points?x=expired`);
+      }
+      expect(provider).toHaveBeenCalledTimes(4);
+      expect(await prisma.walletXIdentity.count({ where: { xUserId: profileId } })).toBe(1);
+      expect((await program(account)).xLinked).toBe(true);
+      expect((await program(second)).xLinked).toBe(false);
+    } finally {
+      provider.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('preserves prior claims and requires linked wallets for future MOI and referrals', async () => {
+    const [inviter, invitee, creator] = Array.from({ length: 3 }, wallet);
+    const existing = execution(inviter, creator);
+    const before = await recordClaim(prisma, existing, limits);
+    const code = await createCode(inviter);
+    vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
+    try {
+      expect((await act(invitee, 'accept-code', code)).status).toBe(403);
+      const unlinked = execution(invitee, creator);
+      await expect(recordClaim(prisma, unlinked, limits)).rejects.toMatchObject({ status: 403 });
+      expect(await prisma.pointClaim.count({ where: { txHash: unlinked.txHash } })).toBe(0);
+      expect(await recordClaim(prisma, existing, limits)).toMatchObject({ status: 'already', credits: before.credits });
+
+      const linkedAt = new Date();
+      const bind = (owner: Wallet) => prisma.walletXIdentity.create({ data: {
+        account: owner.address.toLowerCase(), xUserId: BigInt(`0x${randomBytes(8).toString('hex')}`).toString(), linkedAt,
+      } });
+      await bind(invitee);
+      expect((await act(invitee, 'accept-code', code)).status).toBe(409);
+      await bind(inviter);
+      expect((await act(invitee, 'accept-code', code)).status).toBe(200);
+      await expect(recordClaim(prisma, execution(invitee, creator, { minedAt: new Date(linkedAt.getTime() - 1) }), limits)).rejects.toMatchObject({ status: 422 });
+
+      const run = await recordClaim(prisma, execution(invitee, creator), limits);
+      expect(run.credits.map(({ reason, points }) => [reason, points])).toEqual([
+        [POINT_REASONS.execute, 10], [POINT_REASONS.referralInvitee, 10], [POINT_REASONS.referralInviter, 20],
+      ]);
+      await bind(creator);
+      const next = await recordClaim(prisma, execution(invitee, creator), limits);
+      expect(next.credits.map(({ reason, points }) => [reason, points])).toEqual([
+        [POINT_REASONS.execute, 10], [POINT_REASONS.creatorExecute, 5],
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
