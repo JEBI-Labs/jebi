@@ -345,7 +345,14 @@ async function assertAfterCreation(client: ReceiptClient, receipt: { blockNumber
   if (!createdAt) return;
   if (receipt.blockNumber === undefined || !client.getBlock) throw new PointsError('cannot tell when the transaction was mined', 502);
   let ts: bigint;
-  try { ts = (await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })).timestamp; } catch { throw new PointsError('rpc error reading the block', 502); }
+  try {
+    ts = (await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })).timestamp;
+  } catch (e) {
+    // GIWA's RPC serves the receipt of a flashblock-preconfirmed transaction before its block can
+    // be read: that is "not yet", not a failure, so the clients retry (they retry on 409 only).
+    if (isNotFound(e)) throw new PointsError('transaction receipt not available yet — retry shortly', 409);
+    throw new PointsError('rpc error reading the block', 502);
+  }
   const minedAt = new Date(Number(ts) * 1000);
   if (minedAt < createdAt) throw new PointsError('this transaction was mined before the card was created');
   return minedAt;
