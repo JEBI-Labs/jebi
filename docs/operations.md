@@ -123,7 +123,8 @@ off until an operator pastes the secrets in the Render dashboard.
 ## Running the web service
 
 Render (`render.yaml`, service `jebi-app`): build = `pnpm install … && prisma generate && prisma migrate
-deploy && pnpm --filter web build`; start = `pnpm --filter web start`. The build applies the
+deploy && pnpm --filter web build`; start = `cd apps/web && NODE_OPTIONS=--max-old-space-size=320
+./node_modules/.bin/next start` (see [deployment.md](./deployment.md#render-start-command)). The build applies the
 migrations, all additive: `20261129150000_sponsored_call` (`SponsoredCall`),
 `20261129180000_uploaded_image`, and `20261130100000_security_hardening` (web audit fixes: card
 proof columns on `Blink` with every existing card marked `legacy`; `SponsoredCall.kind`; the

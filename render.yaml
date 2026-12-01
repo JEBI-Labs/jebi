@@ -14,7 +14,9 @@ services:
     autoDeploy: false
     healthCheckPath: /
     buildCommand: pnpm install --frozen-lockfile --prod=false --filter web... && pnpm --filter web exec prisma generate && pnpm --filter web exec prisma migrate deploy && pnpm --filter web build
-    startCommand: pnpm --filter web start
+    # Next directly, with a heap cap: the pnpm wrapper plus an uncapped heap went over the 512 MB
+    # instance limit. NODE_OPTIONS lives here, not in envVars (there it also reaches the build and breaks it).
+    startCommand: cd apps/web && NODE_OPTIONS=--max-old-space-size=320 ./node_modules/.bin/next start
     envVars:
       - key: NODE_VERSION
         value: "22"

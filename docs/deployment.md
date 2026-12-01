@@ -13,3 +13,16 @@ longer maintained.
 
 Canonical hosts: the site and card links are `https://jebi.app`; `https://api.jebi.app` is an alias of
 the same service for API use; `www.jebi.app` redirects to `https://jebi.app`.
+
+## Render start command
+
+The web service `jebi-app` starts with:
+
+```sh
+cd apps/web && NODE_OPTIONS=--max-old-space-size=320 ./node_modules/.bin/next start
+```
+
+It runs Next directly with a 320 MB heap cap. The earlier `pnpm --filter web start` kept the pnpm
+wrapper in memory next to an uncapped Node heap and went over the instance's 512 MB limit. Keep
+`NODE_OPTIONS` in the start command (`render.yaml` `startCommand`, and the same text in the Render
+dashboard): set as an environment variable it also applies to the build, which then fails.
