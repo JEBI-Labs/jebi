@@ -8,14 +8,13 @@ import { useAccount } from "wagmi";
 import { POINT_REASON_LABELS, explorerTxUrlFor, shortAddress } from "../_lib/site";
 import { usePoints, useWalletUI } from "../_components/wallet";
 import { useMounted } from "../_lib/hooks";
-import { Address, CountUp, RowsSkeleton } from "../_components/ui/bits";
+import { CountUp, RowsSkeleton } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { Earnings } from "./Earnings";
 import { MoiProgram } from "./MoiProgram";
 import { GenesisRewards } from "./GenesisRewards";
-import { MoiBadges } from "./MoiBadges";
-import type { MoiBadge } from "./reward-types";
+import { Leaderboard } from "./Leaderboard";
 import { RankShare } from "./RankShare";
 import { formatMoiRank, type MoiStanding } from "./rank-card";
 
@@ -39,16 +38,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   const own = !!connected && !!address && connected.toLowerCase() === address.toLowerCase();
   const other = !!viewAccount && !own;
   const points = usePoints(address);
-  const board = useQuery({
-    queryKey: ["points", "leaderboard"],
-    queryFn: async () => {
-      const res = await fetch("/api/points/leaderboard?limit=20&badges=1");
-      if (!res.ok) throw new Error("Could not load the leaderboard");
-      return (await res.json()) as { leaderboard: { rank: number; account: string; points: number }[]; badges?: Record<string, MoiBadge[]> };
-    },
-  });
   const mounted = mountedEarly;
-  const me = connected?.toLowerCase();
   const rankAccount = address?.toLowerCase();
   const standing = useQuery({
     queryKey: ["points", "rank", rankAccount],
@@ -136,6 +126,8 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
 
         {!other && <GenesisRewards account={mounted && isConnected ? connected : undefined} onConnect={connect} />}
 
+        <Leaderboard account={mounted && isConnected ? connected?.toLowerCase() : undefined} />
+
         <div className="points-columns points-history">
           <section id="history" className="scroll-mt-24" aria-labelledby="mine">
             <h2 id="mine" className="h-section">{other ? "Points" : "Your points"}</h2>
@@ -194,63 +186,18 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
             )}
           </section>
 
-          <section id="leaderboard" className="scroll-mt-24" aria-labelledby="board">
-            <h2 id="board" className="h-section">Leaderboard</h2>
-            {board.isLoading ? (
-              <div className="mt-6"><RowsSkeleton rows={6} label="Loading the leaderboard" /></div>
-            ) : board.isError ? (
-              <div className="callout callout-danger mt-6 items-center" role="alert">
-                <Icon name="alert" /><span className="flex-1">The leaderboard could not be loaded.</span>
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => board.refetch()}>Retry</button>
-              </div>
-            ) : board.data!.leaderboard.length === 0 ? (
-              <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
-                <p className="text-[15px] text-text-muted">Nobody has points yet. The first run takes the top row.</p>
-                <Link className="btn btn-light btn-sm" href="/explore">Browse cards</Link>
-              </div>
-            ) : (
-              <table className="mt-6 w-full text-[15px]">
-                <thead>
-                  <tr className="label text-left" style={{ boxShadow: "inset 0 -1px 0 var(--line-strong)" }}>
-                    <th scope="col" className="w-16 pb-3 font-normal">Rank</th>
-                    <th scope="col" className="pb-3 font-normal">Wallet</th>
-                    <th scope="col" className="pb-3 text-right font-normal">MOI</th>
-                  </tr>
-                </thead>
-                <tbody className="row-list">
-                  {board.data!.leaderboard.map((r) => {
-                    const mine = mounted && r.account === me;
-                    return (
-                      <tr key={r.account} aria-current={mine ? "true" : undefined}>
-                        <td className="num py-3 text-[14px] text-text-subtle">{String(r.rank).padStart(2, "0")}</td>
-                        <td className="py-3">
-                          <span className="inline-flex items-center gap-3">
-                            <Address value={r.account} />
-                            {mine && <span className="inline-flex items-center gap-2 text-[13px] text-text-muted"><span className="seed-dot" aria-hidden="true" />You</span>}
-                          </span>
-                          <MoiBadges badges={board.data?.badges?.[r.account]} className="mt-1" />
-                        </td>
-                        <td className="num py-3 text-right">{r.points.toLocaleString("en-US")}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </section>
+          <details className="points-rules panel panel-pad" open>
+            <summary className="h-item cursor-pointer">How MOI is earned</summary>
+            <ul className="row-list mt-2">
+              {earn.map((rule) => (
+                <li key={rule.title} className="flex items-center justify-between gap-3 py-3 last:pb-0">
+                  <div><p className="text-[15px]">{rule.title}</p><p className="meta mt-1">{rule.body}</p></div>
+                  <span className="num shrink-0 text-[14px] text-amber-text">+{rule.pts} MOI</span>
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
-
-        <details className="mt-8 border-t border-line pt-5">
-          <summary className="h-item cursor-pointer">How MOI is earned</summary>
-          <ul className="row-list mt-2">
-            {earn.map((rule) => (
-              <li key={rule.title} className="flex items-center justify-between gap-3 py-3 last:pb-0">
-                <div><p className="text-[15px]">{rule.title}</p><p className="meta mt-1">{rule.body}</p></div>
-                <span className="num shrink-0 text-[14px] text-amber-text">+{rule.pts} MOI</span>
-              </li>
-            ))}
-          </ul>
-        </details>
 
         <section aria-labelledby="earnings-title" className="mt-12 scroll-mt-24" id="earnings">
           <h2 id="earnings-title" className="h-section">{other ? "Creator earnings" : "Your creator earnings"}</h2>

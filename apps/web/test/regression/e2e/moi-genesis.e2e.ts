@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { CHAIN_ID, POINT_REASONS } from "@jebi/core";
+import { NextRequest } from "next/server";
 import type { Address } from "viem";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { GenesisRewards } from "../../../src/app/points/reward-types";
@@ -62,6 +63,13 @@ async function data(account: string): Promise<GenesisRewards> {
   return reply.json();
 }
 
+async function leaderboard(page: number, limit: number) {
+  const { GET } = await import("../../../src/app/api/points/leaderboard/route");
+  const reply = await GET(new NextRequest(`${origin}/api/points/leaderboard?scope=genesis&page=${page}&limit=${limit}`));
+  expect(reply.status).toBe(200);
+  return reply.json();
+}
+
 function action(name: string, authorized = true) {
   return post(new Request(`${origin}${path}`, {
     method: "POST", body: JSON.stringify({ action: name }),
@@ -98,6 +106,10 @@ describe("Genesis rewards with PostgreSQL", () => {
     expect(season.leaderboard.map(({ account, points }) => [account, points]).slice(0, 3)).toEqual([[maker, 30], [early, 20], [late, 20]]);
     expect(season.me).toMatchObject({ rank: 1, cardUsers: 2, runDays: 0, linkedX: true, badges: ["cardMaker"], drawEligible: false, award: null });
     expect((await data(repeat)).me).toMatchObject({ rank: null, points: 20, runDays: 1, badges: ["firstFlight"], drawEligible: true });
+    expect(await leaderboard(2, 2)).toMatchObject({
+      leaderboard: [{ account: late, rank: 3, points: 20 }],
+      pagination: { page: 2, pageSize: 2, total: 3, totalPages: 2 },
+    });
   });
 
   it("counts only new credited card users in the weekly spotlight", async () => {
@@ -126,6 +138,9 @@ describe("Genesis rewards with PostgreSQL", () => {
     expect(pending).toMatchObject({ finalizedAt: null, round: expect.any(Number), ranked: 0, drawn: 0 });
     expect((await data(maker)).season.phase).toBe("drawing");
     expect((await data(maker)).me?.badges).toEqual(["cardMaker"]);
+    const lastPage = await leaderboard(167, 6);
+    expect(lastPage.pagination).toEqual({ page: 167, pageSize: 6, total: 1001, totalPages: 167 });
+    expect(lastPage.leaderboard.map(({ rank }: { rank: number }) => rank)).toEqual([997, 998, 999, 1000, 1001]);
 
     const frozen = await prisma.moiSeasonDraw.findUniqueOrThrow({ where: { seasonId: "genesis" } });
     expect(frozen.candidates).toHaveLength(106);
@@ -145,6 +160,7 @@ describe("Genesis rewards with PostgreSQL", () => {
     const [first, second] = await Promise.all(settled.map((reply) => reply.json()));
     expect(first).toEqual(second);
     expect(first).toMatchObject({ closedAt: pending.closedAt, round: pending.round, ranked: 1000, drawn: 100 });
+    expect(await leaderboard(167, 6)).toEqual(lastPage);
     expect((await action("close")).status).toBe(200);
     expect((await data(early)).me).toMatchObject({
       rank: 2, points: 20, badges: ["rankedSbt", "top10", "firstFlight"], award: { kind: "ranked", position: 2 },

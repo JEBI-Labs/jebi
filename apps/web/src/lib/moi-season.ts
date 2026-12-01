@@ -8,6 +8,7 @@ import { prisma } from "./db";
 import { drawRosterHash, drawWinners, QUICKNET_HASH, readDrawBeacon, scheduledDrawRound } from "./genesis-draw";
 import { HttpError } from "./http";
 import { readMoiBadges } from "./moi-badges";
+import { readLeaderboardPage } from "./moi-ranking";
 
 type Progress = {
   account: string;
@@ -28,16 +29,9 @@ async function loadSeason(db: Prisma.TransactionClient = prisma) {
  * Score comes from credited card activity. Distinct run days use UTC and audience counts
  * use credited executions by other wallets. Eligibility is scoped to the season cutoff.
  */
-function standings(
-  db: Prisma.TransactionClient,
-  { startsAt, closedAt }: MoiSeason,
-  filter?: { limit: number; account?: string },
-) {
+function seasonProgress({ startsAt, closedAt }: MoiSeason) {
   const cutoff = closedAt ?? new Date();
-  const selected = filter
-    ? Prisma.sql`r.rank <= ${filter.limit} OR p.account = ${filter.account ?? ""}`
-    : Prisma.sql`x.account IS NOT NULL AND p.points > 0`;
-  return db.$queryRaw<Progress[]>`
+  return Prisma.sql`
     WITH scores AS (
       SELECT account, SUM(points) AS points,
         COUNT(DISTINCT "createdAt"::date)::int AS "activeDays",
@@ -69,9 +63,26 @@ function standings(
       (x.account IS NOT NULL AND p.points > 0 AND (r.rank IS NULL OR r.rank > ${GENESIS_REWARD_LIMIT})) AS "drawEligible"
     FROM progress p LEFT JOIN eligible r USING (account)
     LEFT JOIN "WalletXIdentity" x ON x.account = p.account AND x."linkedAt" < ${cutoff}
-    WHERE ${selected}
-    ORDER BY r.rank ASC NULLS LAST
   `;
+}
+
+function standings(db: Prisma.TransactionClient, season: MoiSeason, filter?: { limit: number; account?: string }) {
+  const where = filter
+    ? Prisma.sql`rank <= ${filter.limit} OR account = ${filter.account ?? ""}`
+    : Prisma.sql`rank IS NOT NULL OR "drawEligible"`;
+  return db.$queryRaw<Progress[]>`
+    SELECT * FROM (${seasonProgress(season)}) progress
+    WHERE ${where}
+    ORDER BY rank ASC NULLS LAST
+  `;
+}
+
+export async function readGenesisLeaderboard(page: number, pageSize: number) {
+  const season = await loadSeason();
+  const ranks = season.closedAt
+    ? Prisma.sql`SELECT account, points, rank::bigint FROM "MoiSeasonResult" WHERE "seasonId" = ${season.id}`
+    : Prisma.sql`SELECT account, points, rank FROM (${seasonProgress(season)}) progress WHERE rank IS NOT NULL`;
+  return readLeaderboardPage(ranks, page, pageSize);
 }
 
 export async function readGenesisRewards(account?: string, limit = 20): Promise<GenesisRewards> {
