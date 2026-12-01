@@ -14,7 +14,7 @@ import { HeroStage } from "../_components/landing/HeroStage";
 import { Earnings } from "./Earnings";
 import { MoiProgram } from "./MoiProgram";
 import { RankShare } from "./RankShare";
-import type { MoiStanding } from "./rank-card";
+import { formatMoiRank, type MoiStanding } from "./rank-card";
 
 export function PointsClient({ rules, viewAccount, invalidAccount, origin, invite, requiresX, xAvailable, xOutcome }: {
   rules: { execute: number; creatorExecute: number; cardCreate: number };
@@ -53,10 +53,10 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
     queryFn: async ({ signal }) => {
       const res = await fetch(`/api/points/rank/${rankAccount}`, { signal });
       if (!res.ok) throw new Error("Could not load rank");
-      return ((await res.json()) as { standing: MoiStanding | null }).standing;
+      return ((await res.json()) as { standing: MoiStanding }).standing;
     },
   });
-  const rank = standing.data?.rank;
+  const rank = standing.data ? formatMoiRank(standing.data.rank) : "—";
   const connect = async () => {
     setConnecting(true);
     await connectWallet();
@@ -88,11 +88,10 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
             <div className="points-totals hero-in" style={{ "--i": 3 } as React.CSSProperties}>
               <dl className="grid grid-cols-2 gap-5">
                 <div><dt className="meta">MOI balance</dt><dd className="num mt-1 text-2xl text-amber-text">{points.data?.total.toLocaleString("en-US") ?? "—"}</dd></div>
-                <div><dt className="meta">{other ? "Global rank" : "Your global rank"}</dt><dd className="num mt-1 text-2xl">{rank ? `#${rank.toLocaleString("en-US")}` : "—"}</dd></div>
+                <div><dt className="meta">{other ? "Global rank" : "Your global rank"}</dt><dd className="num mt-1 text-xl sm:text-2xl">{rank}</dd></div>
               </dl>
               <div className="points-rank-action">
                 {mounted && own && standing.data && <RankShare key={rankAccount} standing={standing.data} origin={origin} />}
-                {mounted && own && standing.data === null && <p className="meta">Earn MOI to unlock your rank card.</p>}
                 {standing.isError && <button type="button" className="btn btn-quiet btn-sm" onClick={() => standing.refetch()}>Retry rank</button>}
               </div>
             </div>

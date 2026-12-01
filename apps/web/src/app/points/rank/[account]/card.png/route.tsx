@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og";
 import { shortAddress } from "@/app/_lib/site";
 import { rateLimit } from "@/lib/http";
 import { readMoiStanding } from "@/lib/moi-ranking";
-import { RANK_CARD_SIZE } from "../../../rank-card";
+import { formatMoiRank, RANK_CARD_SIZE } from "../../../rank-card";
 
 export const runtime = "nodejs";
 
@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
     readFile(`${process.cwd()}/public/img/hero.jpg`, "base64"),
     readFile(`${process.cwd()}/public/logo/icon-192.png`, "base64"),
   ]);
-  const rank = `#${standing.rank.toLocaleString("en-US")}`;
+  const rank = formatMoiRank(standing.rank);
   const points = standing.points.toLocaleString("en-US");
 
   /* eslint-disable @next/next/no-img-element -- ImageResponse rasterizes the embedded assets. */
@@ -47,7 +47,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
       </div>
       <div style={{ display: "flex", position: "absolute", top: 175, left: 70, flexDirection: "column" }}>
         <span style={{ color: "#e1d6bf", fontSize: 29 }}>MOI leaderboard</span>
-        <span style={{ fontSize: rank.length > 8 ? 84 : 124, fontWeight: 700, lineHeight: 1.12, color: "#ffbc56" }}>{rank}</span>
+        <span style={{ fontSize: standing.rank === null || rank.length > 8 ? 84 : 124, fontWeight: 700, lineHeight: 1.12, color: "#ffbc56" }}>{rank}</span>
         <span style={{ marginTop: 17, color: "#f5f2ea", fontSize: 34 }}>{points} MOI</span>
       </div>
       <div style={{
