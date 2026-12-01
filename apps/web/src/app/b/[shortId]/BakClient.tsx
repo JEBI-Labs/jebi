@@ -7,6 +7,7 @@ import { RunnableCard } from "../../_components/RunnableCard";
 import { ShareActions } from "../../_components/ShareActions";
 import { Address } from "../../_components/ui/bits";
 import { Icon, Seal } from "../../_components/ui/Icon";
+import { COMMUNITY_PICK_USERS } from "../../points/reward-types";
 import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
 /**
@@ -14,7 +15,7 @@ import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
  * of trust facts, the details behind a disclosure, and quiet ways to share it or find more.
  */
 export function BakClient({
-  meta, shortId, executions, createdAt, picture,
+  meta, shortId, executions, createdAt, picture, cardUsers,
 }: {
   meta: CallGetResponse;
   shortId: string;
@@ -22,6 +23,7 @@ export function BakClient({
   createdAt: string;
   /** The card's photograph, resolved on the server (a taken-down upload already replaced). */
   picture: string;
+  cardUsers: number;
 }) {
   return (
     <>
@@ -32,13 +34,14 @@ export function BakClient({
           <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
         </div>
         <div className="cp-under">
+          {cardUsers >= COMMUNITY_PICK_USERS && <span className="moi-badge mb-3">Community Pick</span>}
           <TrustFacts meta={meta} executions={executions} />
           <details className="cp-details">
             <summary>
               <span>Details</span>
               <Icon name="arrow-right" size={14} className="cp-chev" />
             </summary>
-            <CardPageDetails meta={meta} executions={executions} createdAt={createdAt} shortId={shortId} />
+            <CardPageDetails meta={meta} executions={executions} createdAt={createdAt} shortId={shortId} cardUsers={cardUsers} />
           </details>
           <div className="cp-share">
             <ShareActions shortId={shortId} title={meta.title} />
@@ -105,7 +108,7 @@ function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: n
 }
 
 /** The full trust and details: creator, every step with its project and chain, fees, dates, links. */
-function CardPageDetails({ meta, executions, createdAt, shortId }: { meta: CallGetResponse; executions: number; createdAt: string; shortId: string }) {
+function CardPageDetails({ meta, executions, createdAt, shortId, cardUsers }: { meta: CallGetResponse; executions: number; createdAt: string; shortId: string; cardUsers: number }) {
   const creator = creatorStatus(meta);
   const blocks = blocksLine(meta);
   const stages = meta.stages ?? [];
@@ -122,6 +125,7 @@ function CardPageDetails({ meta, executions, createdAt, shortId }: { meta: CallG
   if (!meta.creator.signed) rows.push(["Signature", <span key="s" className="text-text-muted">Published before cards were signed, so it carries no creator trust mark</span>]);
   if (blocks) rows.push(["Blocks", <span key="b" className={`inline-flex items-center gap-2 ${blocks.tone === "warn" ? "text-warning" : ""}`}><Icon name={blocks.tone === "ok" ? "check" : "warn"} className={blocks.tone === "ok" ? "text-success" : undefined} /> {blocks.label}</span>]);
   rows.push(["Runs", <span key="r" className="num">{executions.toLocaleString("en-US")}</span>]);
+  rows.push(["Community Pick", <span key="pick"><span className="num">{cardUsers.toLocaleString("en-US")}</span> distinct runners · {COMMUNITY_PICK_USERS} to earn the badge</span>]);
   if (meta.commission) rows.push(["Commission", <span key="c"><span className="num">{meta.commission.bps / 100}%</span> {meta.commission.inclusive === false ? "on top of the" : "included in the"} {meta.commission.symbol ? `${meta.commission.symbol} spent` : "ETH sent"}, 70% of it to the creator</span>]);
   rows.push(["Published", new Date(createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })]);
   rows.push(["Card", <span key="id" className="num text-text-muted">{shortId}</span>]);

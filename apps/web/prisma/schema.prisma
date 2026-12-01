@@ -175,3 +175,27 @@ model UploadedImage {
   @@index([creator, createdAt])
   @@index([createdAt])
 }
+
+/// Genesis opens at activation. Operations records the cutoff and final snapshot explicitly.
+model MoiSeason {
+  id            String            @id
+  startsAt      DateTime          @default(now())
+  closedAt      DateTime?
+  finalizedAt   DateTime?
+  merkleRoot    String?
+  claimContract String?
+  claimDeadline DateTime?
+  results       MoiSeasonResult[]
+}
+
+model MoiSeasonResult {
+  seasonId    String
+  account     String
+  rank        Int
+  points      BigInt
+  proof       String[]
+  season      MoiSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@id([seasonId, account])
+  @@unique([seasonId, rank])
+}

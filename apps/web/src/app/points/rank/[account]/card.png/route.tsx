@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { ImageResponse } from "next/og";
 import { shortAddress } from "@/app/_lib/site";
 import { rateLimit } from "@/lib/http";
+import { readMoiBadges } from "@/lib/moi-badges";
+import { BADGE_LABELS } from "../../../reward-types";
 import { readMoiStanding } from "@/lib/moi-ranking";
 import { formatMoiRank, RANK_CARD_SIZE } from "../../../rank-card";
 
@@ -16,9 +18,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
   const standing = await readMoiStanding((await params).account);
   if (!standing) return new Response("Rank not found", { status: 404 });
 
-  const [art, logo] = await Promise.all([
+  const [art, logo, badges] = await Promise.all([
     readFile(`${process.cwd()}/public/img/hero.jpg`, "base64"),
     readFile(`${process.cwd()}/public/logo/icon-192.png`, "base64"),
+    readMoiBadges([standing.account]),
   ]);
   const rank = formatMoiRank(standing.rank);
   const points = standing.points.toLocaleString("en-US");
@@ -49,6 +52,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
         <span style={{ color: "#e1d6bf", fontSize: 29 }}>MOI leaderboard</span>
         <span style={{ fontSize: standing.rank === null || rank.length > 8 ? 84 : 124, fontWeight: 700, lineHeight: 1.12, color: "#ffbc56" }}>{rank}</span>
         <span style={{ marginTop: 17, color: "#f5f2ea", fontSize: 34 }}>{points} MOI</span>
+      </div>
+      <div style={{ display: "flex", position: "absolute", left: 70, bottom: 140, gap: 10 }}>
+        {badges[standing.account]?.map((badge) => (
+          <span key={badge} style={{
+            display: "flex", padding: "7px 12px", borderRadius: 18, fontSize: 19,
+            color: "#f5f2ea", border: "1px solid rgba(240,174,60,.38)", backgroundColor: "rgba(18,15,11,.66)",
+          }}>{BADGE_LABELS[badge]}</span>
+        ))}
       </div>
       <div style={{
         display: "flex", position: "absolute", left: 70, right: 70, bottom: 58, justifyContent: "space-between",

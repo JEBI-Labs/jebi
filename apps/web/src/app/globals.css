@@ -778,6 +778,22 @@ html.scroll-locked { overflow: hidden; }
 }
 .points-workspace { row-gap: clamp(22px, 3vw, 34px); padding-block-start: clamp(22px, 3vw, 38px); }
 .points-access { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.genesis-section { margin-top: clamp(38px, 5vw, 70px); padding-top: clamp(24px, 4vw, 42px); border-top: 1px solid var(--line); }
+.genesis-grid { align-items: start; }
+.genesis-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.genesis-metrics dd { margin-top: 4px; font-size: clamp(20px, 3vw, 28px); }
+.genesis-checks { display: grid; gap: 10px; font-size: 14px; }
+.genesis-checks li { display: flex; align-items: flex-start; gap: 10px; }
+.genesis-checks svg { flex-shrink: 0; margin-top: 2px; color: var(--jebi-seed); }
+.moi-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid rgba(240, 174, 60, .30); border-radius: 999px; color: var(--jebi-amber-text); background: rgba(240, 174, 60, .07); font-size: 11px; line-height: 1.5; }
+.spotlight-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.spotlight-cards a { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.spotlight-cards a:hover { border-color: var(--line-strong); }
+.spotlight-cards a svg { margin-inline-start: auto; flex-shrink: 0; }
+@media (max-width: 680px) {
+  .spotlight-cards { display: flex; overflow-x: auto; padding-bottom: 4px; }
+  .spotlight-cards li { flex: 0 0 min(75%, 220px); }
+}
 .points-section-head { margin-bottom: 16px; }
 .points-history { margin-top: clamp(44px, 6vw, 88px); border-top: 1px solid var(--line); padding-top: clamp(24px, 4vw, 48px); }
 .points-enter { animation: points-rise 220ms var(--ease) both; }

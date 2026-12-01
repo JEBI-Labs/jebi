@@ -15,6 +15,7 @@ import { Segmented, Tabs } from "../_components/ui/Segmented";
 import { Dialog } from "../_components/ui/Dialog";
 import { Icon } from "../_components/ui/Icon";
 import { CardSkeleton, useIsNarrow } from "../_components/ui/bits";
+import { CardSpotlight } from "./CardSpotlight";
 import { useToast } from "../_components/ui/Toast";
 
 export interface BlockLite {
@@ -180,6 +181,7 @@ export function ExploreClient({ blocks }: { blocks: BlockLite[] }) {
             {(q || project || verifiedOnly) && <span className="seed-dot absolute right-2 top-2" aria-hidden="true" />}
           </button>
         </div>
+        {!searching && <CardSpotlight className="mx-auto w-full max-w-[480px] px-3 pb-2" />}
         <SwipeDeck
           key={deckKey}
           items={filtered}
@@ -247,6 +249,7 @@ export function ExploreClient({ blocks }: { blocks: BlockLite[] }) {
           <Select className="w-[200px]" label="Project" value={project} onChange={(v) => setParam({ project: v || null })} options={projectOptions} />
           {verifiedSwitch}
         </form>
+        {!searching && <CardSpotlight className="mt-6" />}
       </div>
 
       {view === "fan" ? (
