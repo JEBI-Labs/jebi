@@ -76,6 +76,12 @@ export async function consumeXFlow(cookie: string, state: string) {
   return deleted.count === 1 ? { account: flow.account, invite: flow.invite, codeVerifier: flow.codeVerifier } : undefined;
 }
 
+export class XProviderError extends Error {
+  constructor(readonly phase: 'exchange' | 'profile', readonly status?: number) {
+    super('X account verification failed');
+  }
+}
+
 export async function xUserId(code: string, codeVerifier: string, oauth: NonNullable<ReturnType<typeof xOAuthConfig>>) {
   const response = await fetch('https://api.x.com/2/oauth2/token', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
@@ -84,17 +90,17 @@ export async function xUserId(code: string, codeVerifier: string, oauth: NonNull
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: oauth.redirectUri, code_verifier: codeVerifier }),
-  });
-  if (!response.ok) throw new Error('X authorization could not be exchanged');
-  const { access_token: accessToken } = await response.json();
-  if (typeof accessToken !== 'string' || !accessToken) throw new Error('X did not return an access token');
+  }).catch(() => { throw new XProviderError('exchange'); });
+  if (!response.ok) throw new XProviderError('exchange', response.status);
+  const accessToken = (await response.json().catch(() => null))?.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) throw new XProviderError('exchange', response.status);
   // Get My User is the free self-lookup. Use the token subject's ID without expansions.
   const profile = await fetch('https://api.x.com/2/users/me', {
     headers: { Authorization: `Bearer ${accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(8_000), cache: 'no-store',
-  });
-  if (!profile.ok) throw new Error('X account verification failed');
-  const { data } = await profile.json();
-  if (typeof data?.id !== 'string' || !/^\d{1,32}$/.test(data.id)) throw new Error('X did not return an account ID');
+  }).catch(() => { throw new XProviderError('profile'); });
+  if (!profile.ok) throw new XProviderError('profile', profile.status);
+  const data = (await profile.json().catch(() => null))?.data;
+  if (typeof data?.id !== 'string' || !/^[1-9]\d{0,31}$/.test(data.id)) throw new XProviderError('profile', profile.status);
   return data.id;
 }
 

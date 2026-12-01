@@ -709,6 +709,30 @@ html.scroll-locked { overflow: hidden; }
 @media (min-width: 821px) { .land-section { padding-block: 88px; } }
 .land-head { max-width: 46rem; }
 
+.points-page { max-width: 1280px; padding-top: clamp(18px, 3vw, 38px); }
+.points-hero { position: relative; isolation: isolate; padding-block: clamp(22px, 4vw, 56px); }
+.points-hero::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 0 42%; pointer-events: none;
+  background: linear-gradient(90deg, var(--bg), transparent), url('/img/hero.jpg') center 45% / cover;
+  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
+  opacity: .24;
+}
+.points-hero .lede { max-width: 31rem; }
+.points-columns { display: grid; gap: clamp(24px, 4vw, 56px); }
+.points-totals { padding-block-start: 16px; border-top: 1px solid var(--line); }
+.points-workspace { row-gap: clamp(22px, 3vw, 34px); padding-block-start: clamp(22px, 3vw, 38px); }
+.points-access { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.points-section-head { margin-bottom: 16px; }
+.points-history { margin-top: clamp(44px, 6vw, 88px); border-top: 1px solid var(--line); padding-top: clamp(24px, 4vw, 48px); }
+.points-enter { animation: points-rise 220ms var(--ease) both; }
+@keyframes points-rise { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@media (min-width: 960px) {
+  .points-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .points-totals { padding: 8px 0 8px 22px; border-top: 0; border-left: 1px solid var(--line); }
+}
+@media (max-width: 600px) { .points-hero::before { inset-inline-start: 18%; opacity: .16; } }
+@media (prefers-reduced-motion: reduce) { .points-enter { animation: none; } }
+
 /* Hero: headline lines rise in on load; the photograph and the fan follow a fine pointer. */
 .hl-line { display: block; overflow: clip; padding-bottom: 0.1em; margin-bottom: -0.1em; }
 .hl-line > span { display: inline-block; animation: hl-rise 0.9s var(--ease) both; animation-delay: calc(var(--i, 0) * 110ms + 60ms); }

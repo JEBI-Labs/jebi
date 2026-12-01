@@ -46,26 +46,26 @@ export function Missions({ program }: { program?: MoiProgramState }) {
 
   return (
     <section id="missions" className="min-w-0 scroll-mt-24" aria-labelledby="moi-missions">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="points-section-head flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="moi-missions" className="h-section">MOI missions</h2>
         <label className="flex items-center gap-2 text-[13px] text-text-muted">
           <input type="checkbox" checked={hideCompleted} onChange={(event) => setHideCompleted(event.target.checked)} disabled={!program} className="accent-amber-text" />
           Hide completed
         </label>
       </div>
-      <div className="my-4 flex w-fit flex-wrap gap-1 rounded-xl border border-line bg-surface p-1" role="group" aria-label="Mission frequency">
+      <div className="mb-3 flex w-fit flex-wrap gap-1" role="group" aria-label="Mission frequency">
         {[{ key: "all", title: "All" } as const, ...periods].map(({ key, title }) => (
-          <button key={key} type="button" className={`btn btn-sm ${period === key ? "btn-quiet" : "btn-ghost"}`} aria-pressed={period === key} onClick={() => setPeriod(key)}>{title}</button>
+          <button key={key} type="button" className={`btn btn-sm ${period === key ? "btn-light" : "btn-ghost"}`} aria-pressed={period === key} onClick={() => setPeriod(key)}>{title}</button>
         ))}
       </div>
-      <div className="grid gap-3">
+      <div key={period} className="points-enter grid gap-5">
         {periods.filter(({ key }) => period === "all" || key === period).map(({ key, title, reset }) => {
           const rows = groups[key];
           const completed = rows.filter(({ progress, target }) => (progress ?? 0) >= target).length;
           const visible = hideCompleted ? rows.filter(({ progress, target }) => (progress ?? 0) < target) : rows;
           return (
-            <section key={key} className="panel panel-pad" aria-labelledby={`mission-${key}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+            <section key={key} className="border-t border-line pt-4" aria-labelledby={`mission-${key}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 id={`mission-${key}`} className="h-item">{title}{program && <span className="num ml-2 text-[13px] text-text-muted">{completed}/{rows.length}</span>}</h3>
                 {reset && <span className="meta">{reset}</span>}
               </div>
@@ -86,7 +86,7 @@ function MissionRow({ item }: { item: Mission }) {
   const complete = progress !== undefined && progress >= target;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-4 last:pb-0 sm:flex-nowrap">
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-surface ${complete ? "text-success" : "text-amber-text"}`}><Icon name={complete ? "check" : icon} /></span>
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line ${complete ? "text-success" : "text-amber-text"}`}><Icon name={complete ? "check" : icon} /></span>
       <div className="min-w-24 flex-1">
         <h4 className="text-[15px] font-medium">{title}</h4>
         <p className="meta mt-1">{detail}</p>

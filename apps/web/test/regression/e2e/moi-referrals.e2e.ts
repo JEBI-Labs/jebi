@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { CHAIN_ID, MOI_PROGRAM, POINT_REASONS } from '@jebi/core';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { missionPeriods, referralMessage, type MoiProgramState, type ReferralAction } from '../../../src/lib/moi-program';
+import { missionPeriods, referralGoals, referralMessage, type MoiProgramState, type ReferralAction } from '../../../src/lib/moi-program';
 import type { ClaimInput } from '../../../src/lib/points-ledger';
 import type { ReceiptClient } from '../../../src/lib/points';
 
@@ -103,6 +103,13 @@ describe('MOI referrals with PostgreSQL', () => {
     expect(missionPeriods(periods.nextWeek).nextWeek.toISOString()).toBe('2026-12-07T00:00:00.000Z');
   });
 
+  it('offers a next referral goal after five and after the named milestones', () => {
+    expect(referralGoals(0)).toEqual([1, 3, 5, 10]);
+    expect(referralGoals(5)).toEqual([5, 10, 25, 50]);
+    expect(referralGoals(99)).toEqual([50, 100, 150, 200]);
+    expect(referralGoals(127)).toEqual([100, 150, 200, 250]);
+  });
+
   it('binds signatures to the site, wallet, and action, and accepts one permanent inviter', async () => {
     const [inviter, another, invitee, existing] = Array.from({ length: 4 }, wallet);
     const code = await createCode(inviter);
@@ -170,7 +177,7 @@ describe('MOI referrals with PostgreSQL', () => {
     expect(JSON.stringify(leaderboard)).toContain(inviter.address.toLowerCase());
   });
 
-  it('ignores free, historical, self-authored, off-network and capped claims and awards at most five invite bonuses under concurrency', async () => {
+  it('ignores ineligible receipts, limits wallet-only rewards, and keeps paying X-verified referrals under concurrency', async () => {
     const inviter = wallet();
     const creator = wallet();
     const invitees = Array.from({ length: 6 }, wallet);
@@ -189,13 +196,21 @@ describe('MOI referrals with PostgreSQL', () => {
     const simultaneous = [...claims, execution(target, creator), claims[0]];
     await Promise.all(simultaneous.map((entry) => recordClaim(prisma, entry, limits)));
     const { referral } = await program(inviter);
-    expect(referral).toMatchObject({ pending: 0, qualified: 6, rewarded: MOI_PROGRAM.rewardedInvites, earned: 100 });
+    expect(referral).toMatchObject({ pending: 0, qualified: 6, rewarded: MOI_PROGRAM.walletOnlyReferralLimit, earned: 100 });
     const inviteePoints = await prisma.pointEvent.groupBy({
       by: ['account'], where: { account: { in: invitees.map((address) => address.address.toLowerCase()) }, reason: POINT_REASONS.referralInvitee },
       _count: { _all: true }, _sum: { points: true },
     });
     expect(inviteePoints).toHaveLength(6);
     for (const entry of inviteePoints) expect(entry).toMatchObject({ _count: { _all: 1 }, _sum: { points: MOI_PROGRAM.inviteeBonus } });
+
+    const moreInvitees = [wallet(), wallet()];
+    await prisma.walletXIdentity.createMany({ data: [inviter, ...moreInvitees].map((owner) => ({
+      account: owner.address.toLowerCase(), xUserId: (BigInt(`0x${randomBytes(8).toString('hex')}`) + 1n).toString(),
+    })) });
+    await Promise.all(moreInvitees.map(async (owner) => expect((await act(owner, 'accept-code', code)).status).toBe(200)));
+    await Promise.all(moreInvitees.map((owner) => recordClaim(prisma, execution(owner, creator), limits)));
+    expect((await program(inviter)).referral).toMatchObject({ pending: 0, qualified: 8, rewarded: 7, earned: 140 });
   });
 });
 

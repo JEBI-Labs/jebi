@@ -15,8 +15,8 @@ JEBI adapts [Ammora Season 2](https://ammora.org/waitlist)'s daily and weekly mi
 1. A wallet signs a message on `/points` to create a permanent link. Opening `/points?ref=<code>` prefills the invite code.
 2. A guest connects a wallet and signs to accept the code. A wallet can accept one invite from a different wallet, before its first credited value-moving GIWA run. The accepted invite is pending.
 3. The first eligible receipt qualifies the invite. It must come from a value-moving GIWA Sepolia card published by another wallet, be mined after acceptance, and award execution points under the existing limits.
-4. Qualification adds **20 MOI** for the inviter and **10 MOI** for the invitee. Each inviter receives bonuses for up to **five** qualified wallets. Subsequent eligible invitees still receive 10 MOI. The inviter can see pending, qualified, rewarded, and total referral MOI on `/points`.
-5. The referral dashboard tracks cumulative milestones at one, three, and five qualified invites. They show the existing inviter rewards of 20, 60, and 100 MOI. Reaching a milestone does not add a separate ledger credit.
+4. Qualification adds **20 MOI** for the inviter and **10 MOI** for the invitee. During the optional X rollout, inviter rewards beyond the first five require both wallets to link X before the qualifying transaction. Once X verification is required for participation, all eligible referrals can earn the inviter bonus.
+5. The referral dashboard tracks rewarded invites and the next goal. It starts with one, three, five, ten, and higher milestones. Beyond 100 it adds another goal for every 50 rewarded invites. Milestone totals show cumulative MOI already earned through the per-invite reward.
 
 ## Verification and rollout
 
@@ -28,7 +28,7 @@ Apply the additive migration with `pnpm --filter web exec prisma migrate deploy`
 
 ## Initial measurement
 
-Track accepted invites, qualification rate, time to first eligible run, and seven-day return rate after qualification. The `Referral` timestamps and `PointClaim` rows support these measures. Grouped counts are enough for the initial rollout. Review the qualifications with unusually concentrated card or inviter usage. The wallet cap limits payouts. A wallet signature proves control of an address, so multiple wallets can still belong to one person. Review that risk and the retention data before introducing higher limits or seasonal rewards.
+Track accepted invites, qualification rate, time to first eligible run, and seven-day return rate after qualification. The `Referral` timestamps and `PointClaim` rows support these measures. Grouped counts are enough for the initial rollout. Review qualifications with unusually concentrated card or inviter usage. A wallet signature proves control of an address, and the one-to-one X binding gives the program a second verified identity for ongoing referral rewards.
 
 ## Wallet and X identity
 
