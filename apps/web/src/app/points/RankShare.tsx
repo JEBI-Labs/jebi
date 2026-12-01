@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { Dialog } from "../_components/ui/Dialog";
 import { Icon } from "../_components/ui/Icon";
-import { rankPath, RANK_CARD_SIZE, type MoiStanding } from "./rank-card";
+import { formatMoiRank, rankPath, RANK_CARD_SIZE, type MoiStanding } from "./rank-card";
 
 export function RankShare({ standing, origin }: { standing: MoiStanding; origin: string }) {
   const [open, setOpen] = useState(false);
@@ -12,10 +12,12 @@ export function RankShare({ standing, origin }: { standing: MoiStanding; origin:
   const path = rankPath(standing.account);
   const url = new URL(path, origin).href;
   const picture = `${path}/card.png`;
-  const rank = standing.rank.toLocaleString("en-US");
+  const rank = formatMoiRank(standing.rank);
   const points = standing.points.toLocaleString("en-US");
   const shareUrl = `https://x.com/intent/post?${new URLSearchParams({
-    text: `I'm #${rank} on the JEBI leaderboard with ${points} MOI.`,
+    text: standing.rank === null
+      ? `My JEBI MOI card · ${rank} · ${points} MOI`
+      : `I'm ${rank} on the JEBI leaderboard with ${points} MOI.`,
     url,
   })}`;
 
@@ -57,7 +59,7 @@ export function RankShare({ standing, origin }: { standing: MoiStanding; origin:
         <Dialog open={open} onClose={() => setOpen(false)} title="Share your MOI rank" labelledBy="rank-share-title" className="rank-share-dialog">
           <div className="rank-share-layout mt-4">
             <Image src={picture} {...RANK_CARD_SIZE} unoptimized className="rank-card-image rank-share-preview"
-              alt={`JEBI leaderboard rank #${rank} with ${points} MOI.`} />
+              alt={`JEBI leaderboard card: ${rank} with ${points} MOI.`} />
             <div className="rank-share-actions">
               <label htmlFor="rank-share-url" className="meta">Share link</label>
               <div className="rank-share-link">

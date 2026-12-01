@@ -338,12 +338,35 @@ describe('wallet and X identity', () => {
 });
 
 describe('MOI rank sharing', () => {
+  async function find(account: string) {
+    const { GET } = await import('../../../src/app/api/points/rank/[account]/route');
+    return GET(request(`/api/points/rank/${account}`), { params: Promise.resolve({ account }) });
+  }
+
+  it('returns an unranked card for a fresh wallet and ranks it after it earns MOI', async () => {
+    const { address } = wallet();
+    const account = address.toLowerCase();
+    const expected = { standing: { account, rank: null, points: 0 } };
+    const empty = await find(address);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual(expected);
+
+    const event = await prisma.pointEvent.create({ data: { account, reason: POINT_REASONS.execute, points: 0 } });
+    try {
+      expect(await (await find(address)).json()).toEqual(expected);
+      await prisma.pointEvent.update({ where: { id: event.id }, data: { points: 10 } });
+      const { standing } = await (await find(address)).json();
+      expect(standing).toEqual({ account, rank: expect.any(Number), points: 10 });
+      expect(standing.rank).toBeGreaterThan(0);
+    } finally {
+      await prisma.pointEvent.delete({ where: { id: event.id } });
+    }
+    expect((await find('invalid')).status).toBe(400);
+  });
+
   it('finds the same global position as the leaderboard even beyond the top 20', async () => {
     const prefix = randomBytes(19).toString('hex');
     const accounts = Array.from({ length: 23 }, (_, i) => `0x${prefix}${i.toString(16).padStart(2, '0')}`);
-    const getRank = (await import('../../../src/app/api/points/rank/[account]/route')).GET;
-    const find = (account: string) => getRank(request(`/api/points/rank/${account}`), { params: Promise.resolve({ account }) });
-
     await prisma.pointEvent.createMany({
       data: accounts.map((account) => ({ account, reason: POINT_REASONS.execute, points: 1_000_000 })),
     });
@@ -353,8 +376,6 @@ describe('MOI rank sharing', () => {
       const expected = { account, rank: 23, points: 1_000_000 };
       expect(board.leaderboard[22]).toEqual(expected);
       expect(await (await find(`0x${account.slice(2).toUpperCase()}`)).json()).toEqual({ standing: expected });
-      expect(await (await find(wallet().address)).json()).toEqual({ standing: null });
-      expect((await find('invalid')).status).toBe(400);
     } finally {
       await prisma.pointEvent.deleteMany({ where: { account: { in: accounts } } });
     }

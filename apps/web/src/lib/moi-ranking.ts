@@ -5,8 +5,10 @@ import type { MoiStanding } from "@/app/points/rank-card";
 export async function readMoiStanding(account: string): Promise<MoiStanding | null> {
   if (!isAddress(account, { strict: false })) return null;
 
+  const normalized = account.toLowerCase();
+
   // Use the same ordering as the public leaderboard, with no top-20 cutoff.
-  const [row] = await prisma.$queryRaw<{ account: string; rank: bigint; points: bigint }[]>`
+  const [row] = await prisma.$queryRaw<{ rank: bigint; points: bigint }[]>`
     WITH totals AS (
       SELECT account, SUM(points) AS points
       FROM "PointEvent"
@@ -15,9 +17,13 @@ export async function readMoiStanding(account: string): Promise<MoiStanding | nu
       SELECT account, points, ROW_NUMBER() OVER (ORDER BY points DESC, account ASC) AS rank
       FROM totals
     )
-    SELECT account, points, rank
+    SELECT points, rank
     FROM standings
-    WHERE account = ${account.toLowerCase()} AND points > 0
+    WHERE account = ${normalized}
   `;
-  return row ? { account: row.account, rank: Number(row.rank), points: Number(row.points) } : null;
+  return {
+    account: normalized,
+    rank: row && row.points > 0n ? Number(row.rank) : null,
+    points: Number(row?.points ?? 0n),
+  };
 }

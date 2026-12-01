@@ -6,7 +6,7 @@ import { cache } from "react";
 import { shortAddress } from "@/app/_lib/site";
 import { Icon } from "@/app/_components/ui/Icon";
 import { readMoiStanding } from "@/lib/moi-ranking";
-import { rankPath, RANK_CARD_SIZE } from "../../rank-card";
+import { formatMoiRank, rankPath, RANK_CARD_SIZE } from "../../rank-card";
 
 const loadStanding = cache(readMoiStanding);
 type Props = { params: Promise<{ account: string }> };
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!standing) return { title: "Rank not found", robots: { index: false } };
 
   const url = rankPath(standing.account);
-  const title = `#${standing.rank.toLocaleString("en-US")} on the JEBI leaderboard`;
+  const title = `${formatMoiRank(standing.rank)} on the JEBI leaderboard`;
   const description = `${shortAddress(standing.account)} has earned ${standing.points.toLocaleString("en-US")} MOI on GIWA Sepolia.`;
   const picture = { url: `${url}/card.png`, ...RANK_CARD_SIZE, alt: `${title}. ${description}` };
   return {
@@ -42,7 +42,7 @@ export default async function RankPage({ params }: Props) {
         unoptimized
         preload
         className="rank-card-image mt-6"
-        alt={`${shortAddress(standing.account)} is ranked #${standing.rank.toLocaleString("en-US")} with ${standing.points.toLocaleString("en-US")} MOI.`}
+        alt={`${shortAddress(standing.account)}: ${formatMoiRank(standing.rank)} with ${standing.points.toLocaleString("en-US")} MOI.`}
       />
       <Link className="btn btn-light mt-6" href="/points#leaderboard">View leaderboard <Icon name="arrow-right" /></Link>
     </section>
