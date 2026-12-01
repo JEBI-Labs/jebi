@@ -47,7 +47,7 @@ export function GenesisRewards({ account, onConnect }: { account?: string; onCon
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => query.refetch()}>Retry</button>
         </div>
       )}
-      {query.data && <GenesisSeason data={query.data} account={account} onConnect={onConnect} />}
+      {query.data && <GenesisSeason data={query.data} onConnect={onConnect} />}
     </section>
   );
 }
@@ -80,7 +80,7 @@ function GenesisArt({ award }: { award: AwardKind | undefined }) {
   );
 }
 
-function GenesisSeason({ data, account, onConnect }: { data: Rewards; account?: string; onConnect: () => void }) {
+function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => void }) {
   const { season, me, draw } = data;
   const place = me?.rank ?? null;
   const topRank = place !== null && place <= GENESIS_REWARD_LIMIT;
