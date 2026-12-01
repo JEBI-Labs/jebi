@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { errorReply, options, rateLimit } from '@/lib/http';
 import { prisma } from '@/lib/db';
 import { CORS_HEADERS } from '@/lib/cors';
+import { readMoiBadges } from "@/lib/moi-badges";
 import { parseLimit } from '@/lib/cards';
 
 export const OPTIONS = options;
@@ -25,7 +26,10 @@ export async function GET(req: NextRequest) {
     orderBy: [{ _sum: { points: 'desc' } }, { account: 'asc' }],
     take: limit,
   });
+  const badges = req.nextUrl.searchParams.get('badges') === '1'
+    ? await readMoiBadges(rows.map((row) => row.account)) : undefined;
   return NextResponse.json({
+    ...(badges && { badges }),
     leaderboard: rows.map((r, i) => ({ rank: i + 1, account: r.account, points: r._sum.points ?? 0 })),
   }, { headers: CORS_HEADERS });
 }

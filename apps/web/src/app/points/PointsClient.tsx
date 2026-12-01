@@ -13,6 +13,9 @@ import { Icon } from "../_components/ui/Icon";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { Earnings } from "./Earnings";
 import { MoiProgram } from "./MoiProgram";
+import { GenesisRewards } from "./GenesisRewards";
+import { MoiBadges } from "./MoiBadges";
+import type { MoiBadge } from "./reward-types";
 import { RankShare } from "./RankShare";
 import { formatMoiRank, type MoiStanding } from "./rank-card";
 
@@ -39,9 +42,9 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   const board = useQuery({
     queryKey: ["points", "leaderboard"],
     queryFn: async () => {
-      const res = await fetch("/api/points/leaderboard?limit=20");
+      const res = await fetch("/api/points/leaderboard?limit=20&badges=1");
       if (!res.ok) throw new Error("Could not load the leaderboard");
-      return (await res.json()) as { leaderboard: { rank: number; account: string; points: number }[] };
+      return (await res.json()) as { leaderboard: { rank: number; account: string; points: number }[]; badges?: Record<string, MoiBadge[]> };
     },
   });
   const mounted = mountedEarly;
@@ -114,6 +117,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
       <div className="container-page page points-width points-page">
         <nav className="points-nav flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-3" aria-label="Points sections">
           {!other && <><a className="btn btn-ghost btn-sm" href="#missions">Missions</a><a className="btn btn-ghost btn-sm" href="#referrals">Referrals</a></>}
+          {!other && <a className="btn btn-ghost btn-sm" href="#genesis">Genesis rewards</a>}
           <a className="btn btn-ghost btn-sm" href="#leaderboard">Leaderboard</a>
           <a className="btn btn-ghost btn-sm" href="#history">History</a>
           <a className="btn btn-ghost btn-sm" href="#earnings">Creator earnings</a>
@@ -129,6 +133,8 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
           xAvailable={xAvailable}
           xOutcome={xOutcome}
         />}
+
+        {!other && <GenesisRewards account={mounted && isConnected ? connected : undefined} onConnect={connect} />}
 
         <div className="points-columns points-history">
           <section id="history" className="scroll-mt-24" aria-labelledby="mine">
@@ -222,6 +228,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                             <Address value={r.account} />
                             {mine && <span className="inline-flex items-center gap-2 text-[13px] text-text-muted"><span className="seed-dot" aria-hidden="true" />You</span>}
                           </span>
+                          <MoiBadges badges={board.data?.badges?.[r.account]} className="mt-1" />
                         </td>
                         <td className="num py-3 text-right">{r.points.toLocaleString("en-US")}</td>
                       </tr>
