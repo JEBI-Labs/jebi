@@ -47,8 +47,9 @@ const METAMASK_RDNS = ["io.metamask", "io.metamask.flask", "io.metamask.mobile"]
 const OKX_RDNS = ["com.okex.wallet", "com.okx.wallet"];
 /** Named, supported wallets: listed even when not installed, as install links. */
 const SUPPORTED = [
-  { key: "metamask", name: "MetaMask", url: METAMASK_URL, match: (c: Connector) => METAMASK_RDNS.includes(c.id) || /^metamask/i.test(c.name) },
-  { key: "okx", name: "OKX Wallet", url: OKX_URL, match: (c: Connector) => OKX_RDNS.includes(c.id) || /^okx/i.test(c.name) },
+  { key: "metamask", name: "MetaMask", icon: "/wallets/metamask.png", url: METAMASK_URL, match: (c: Connector) => METAMASK_RDNS.includes(c.id) || /^metamask/i.test(c.name) },
+  { key: "okx", name: "OKX Wallet", icon: "/wallets/okx.png", url: OKX_URL, match: (c: Connector) => OKX_RDNS.includes(c.id) || /^okx/i.test(c.name) },
+  { key: "rabby", name: "Rabby Wallet", icon: "/wallets/rabby.png", url: "https://rabby.io/", match: (c: Connector) => c.id === "io.rabby" || /^rabby/i.test(c.name) },
 ] as const;
 
 function lastWallet(): string | null {
@@ -61,7 +62,7 @@ function lastWallet(): string | null {
 
 /**
  * Wallets found in this browser: everything announced through EIP-6963 (wagmi's multi-injected
- * discovery), MetaMask first, then OKX Wallet, then the rest by name. The generic injected
+ * discovery), supported brands first, then the rest by name. The generic injected
  * connector is only offered when nothing announced itself but window.ethereum exists.
  */
 export function useDetectedWallets(): Connector[] {
@@ -69,7 +70,10 @@ export function useDetectedWallets(): Connector[] {
   const mounted = useMounted();
   if (!mounted) return [];
   const announced = connectors.filter((c) => c.type === "injected" && c.id !== "injected");
-  const rank = (c: Connector) => (SUPPORTED[0].match(c) ? 0 : SUPPORTED[1].match(c) ? 1 : 2);
+  const rank = (c: Connector) => {
+    const index = SUPPORTED.findIndex((wallet) => wallet.match(c));
+    return index < 0 ? SUPPORTED.length : index;
+  };
   if (announced.length) return [...announced].sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name));
   const legacy = connectors.find((c) => c.id === "injected");
   return legacy && !!(window as unknown as { ethereum?: unknown }).ethereum ? [legacy] : [];
@@ -219,7 +223,7 @@ export function usePoints(account: string | undefined) {
   });
 }
 
-/** Wallet picker: detected wallets (EIP-6963) with their icons; MetaMask and OKX Wallet always named. */
+/** Shows supported brands and browser wallets discovered through EIP-6963. */
 function WalletPicker({
   open, wallets, busyId, error, onPick, onClose,
 }: {
@@ -236,8 +240,8 @@ function WalletPicker({
     <Dialog open={open} onClose={onClose} title="Connect a wallet" labelledBy="wallet-picker-title">
       <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="wallet-picker-lede">
         {wallets.length
-          ? "Choose the wallet that signs your cards. JEBI supports MetaMask and OKX Wallet, and works with other browser wallets."
-          : "No wallet found in this browser. JEBI cards are signed with a browser wallet: install one, then come back to this page."}
+          ? "Choose the wallet you want to use on GIWA Sepolia."
+          : "Install a wallet to connect to GIWA Sepolia, then return to this page."}
       </p>
       <ul className="row-list mt-4" data-testid="wallet-list">
         {wallets.map((w) => (
@@ -250,7 +254,7 @@ function WalletPicker({
               aria-busy={busyId === w.uid}
               data-wallet={w.id}
             >
-              <WalletIcon src={w.icon} name={w.name} />
+              <WalletIcon src={SUPPORTED.find((wallet) => wallet.match(w))?.icon ?? w.icon} name={w.name} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[16px] font-medium text-text">{w.id === "injected" ? "Browser wallet" : w.name}</span>
                 <span className="meta block">
@@ -265,7 +269,7 @@ function WalletPicker({
         {missing.map((s) => (
           <li key={s.key}>
             <a className="wallet-row" href={s.url} target="_blank" rel="noopener noreferrer" data-install={s.key}>
-              <WalletIcon name={s.name} />
+              <WalletIcon src={s.icon} name={s.name} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[16px] font-medium text-text">{s.name}</span>
                 <span className="meta block"><span>Not installed</span></span>
@@ -302,7 +306,7 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
       <ul className="row-list mt-4" data-testid="open-in-wallet-list">
         <li>
           <a className="wallet-row" href={href ? metamaskDappLink(href) : undefined} data-open-in="metamask">
-            <WalletIcon name="MetaMask" />
+            <WalletIcon src={SUPPORTED[0].icon} name="MetaMask" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in MetaMask</span>
               <span className="meta block"><span>Opens the app, or its download page</span></span>
@@ -312,7 +316,7 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
         </li>
         <li>
           <a className="wallet-row" href={href ? okxDappLink(href) : undefined} data-open-in="okx">
-            <WalletIcon name="OKX Wallet" />
+            <WalletIcon src={SUPPORTED[1].icon} name="OKX Wallet" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
               <span className="meta block"><span>Opens the app, or its download page</span></span>

@@ -13,7 +13,7 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(dbUrl.hostname) || !/^\/jebi_a
 }
 
 const origin = 'http://localhost:3330';
-Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false', JEBI_REQUIRE_X_LINK: 'false' });
+Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false', JEBI_REQUIRE_X_LINK: 'false', JEBI_X_ALLOW_PAID_PROFILE_LOOKUP: 'false' });
 
 type Wallet = ReturnType<typeof privateKeyToAccount>;
 type RequestHandler = (req: NextRequest) => Promise<Response>;
@@ -159,7 +159,10 @@ describe('MOI referrals with PostgreSQL', () => {
       { account: invitee.address.toLowerCase(), points: 10, reason: POINT_REASONS.referralInvitee },
     ]) });
     expect(await claimTx()).toMatchObject({ alreadyClaimed: true });
-    expect(await program(invitee)).toMatchObject({ daily: { runs: 1 }, weekly: { runs: 1 }, referral: { status: 'qualified' } });
+    expect(await program(invitee)).toMatchObject({
+      daily: { runs: 1 }, weekly: { runs: 1 }, milestones: { firstRun: true, firstCreatorRun: false }, referral: { status: 'qualified' },
+    });
+    expect((await program(creator)).milestones).toEqual({ firstRun: false, firstCreatorRun: true });
     const points = await (await getPoints(request(`/api/points?account=${invitee.address}`))).json();
     expect(points.total).toBe(20);
     expect(await prisma.pointEvent.count({ where: { txHash, reason: { in: [POINT_REASONS.referralInviter, POINT_REASONS.referralInvitee] } } })).toBe(2);
@@ -197,6 +200,23 @@ describe('MOI referrals with PostgreSQL', () => {
 });
 
 describe('wallet and X identity', () => {
+  it('requires an explicit billing opt-in even with a configured OAuth app', async () => {
+    vi.stubEnv('JEBI_X_CLIENT_ID', 'configured-client');
+    vi.stubEnv('JEBI_X_CLIENT_SECRET', 'configured-secret');
+    vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
+    const provider = vi.spyOn(globalThis, 'fetch');
+    try {
+      const owner = wallet();
+      const response = await postX(request('/api/identity/x', { action: 'begin', account: owner.address }, { origin }));
+      expect(response.status).toBe(503);
+      expect(await createCode(owner)).toMatch(/^[a-f0-9]{16}$/);
+      expect(provider).not.toHaveBeenCalled();
+    } finally {
+      provider.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('binds wallet approval and X PKCE to one browser, consumes the callback once, and prevents reuse of the X ID', async () => {
     const [account, second] = [wallet(), wallet()];
     const invite = '0123456789abcdef';
@@ -204,6 +224,7 @@ describe('wallet and X identity', () => {
     const begin = (owner: Wallet, headers: Record<string, string>) => postX(request(endpoint, { action: 'begin', account: owner.address, invite }, headers));
     vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
     vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
+    vi.stubEnv('JEBI_X_ALLOW_PAID_PROFILE_LOOKUP', 'true');
     let challenge: string | null = null;
     const profileId = BigInt(`0x${randomBytes(8).toString('hex')}`).toString();
     const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
@@ -268,6 +289,9 @@ describe('wallet and X identity', () => {
     const before = await recordClaim(prisma, existing, limits);
     const code = await createCode(inviter);
     vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
+    vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
+    vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
+    vi.stubEnv('JEBI_X_ALLOW_PAID_PROFILE_LOOKUP', 'true');
     try {
       expect((await act(invitee, 'accept-code', code)).status).toBe(403);
       const unlinked = execution(invitee, creator);

@@ -11,9 +11,11 @@ export const X_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const X_LINK_CALLBACK = '/api/identity/x/callback';
 export const X_LINK_REQUIRED = 'Link X on the Points page before earning MOI.';
 
-export const pointsRequireX = () => process.env.JEBI_REQUIRE_X_LINK === 'true';
+export const pointsRequireX = () => process.env.JEBI_REQUIRE_X_LINK === 'true' && !!xOAuthConfig();
 
 export function xOAuthConfig() {
+  // X OAuth 2.0 yields an access token. Resolving its owner takes a billable user read.
+  if (process.env.JEBI_X_ALLOW_PAID_PROFILE_LOOKUP !== 'true') return undefined;
   const clientId = process.env.JEBI_X_CLIENT_ID?.trim();
   const clientSecret = process.env.JEBI_X_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return undefined;
