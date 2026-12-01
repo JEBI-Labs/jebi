@@ -274,6 +274,10 @@ users.**
 3. **Buy DexGate (DXGT)** on its Ammora bonding curve with that WETH, through JebiRouter (1% commission);
    the card's creator is also passed as Ammora's referrer.
 
+   DexGate reached its launch-curve target on 2026-12-01, so this step now answers "This token has left
+   its launch curve…" instead of opening the wallet. To try an Ammora buy, compose a card with
+   **Buy an Ammora launch token** and pick one of the curves still trading (the picker lists them).
+
 ![Bridge card: two chains, three steps](docs/assets/readme/09-card-bridge.jpg)
 
 ### 9. Install the Chrome extension and see cards on X
@@ -317,7 +321,7 @@ users.**
 ## What makes JEBI different
 
 - **Open composition, verified parts.** JEBI does not decide who may create a link; it decides which
-  contracts may be blocks. 16 blocks today (the off-chain registry in
+  contracts may be blocks. 18 blocks today (the off-chain registry in
   [`packages/core/src/blocks.seed.ts`](packages/core/src/blocks.seed.ts), mirrored on chain in
   **JebiRegistry** with a spec hash per block) and anyone composes them at `/compose`. On chain,
   **JebiRouter** only routes to allowed `(target, function)` pairs.
@@ -508,7 +512,7 @@ in [contracts/README.md](contracts/README.md).
 
 ## Roadmap
 
-Live today on testnet: cards on the web and in X, 16 blocks, chain calls, commission router (ETH and
+Live today on testnet: cards on the web and in X, 18 blocks, chain calls, commission router (ETH and
 tokens), on-chain registry, sponsored mint, MOI points, the per-block performance dashboard and stats API,
 creator earnings with withdrawal on `/points`, the standalone card page with the wallet-app hand-off on
 phones, and the API reference at `/guide/api`. Built and tested in code but not yet confirmed with a real

@@ -131,6 +131,7 @@ export const GROUPS: Group[] = [
         errors: [
           { status: "400", when: "invalid account, invalid stage, or a bad input (\"invalid amount: abc\", or for a text input the rule in plain words: \"Your name: use lowercase letters, numbers and hyphens, 3–32 characters.\")" },
           { status: "404", when: "not found" },
+          { status: "409", when: "the chain says the call would be refused, in words to show (an Ammora token that has left its launch curve; a wallet Ammora staking has not admitted)" },
           { status: "500", when: "this card cannot be built" },
         ],
         rate: "read",

@@ -198,7 +198,7 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 **할 일:** **[jebi.app/compose][site-compose]** 를 엽니다.
 
-1. **블록 고르기:** 레시피(Tip jar, Free mint, Bridge, wrap, buy)로 시작하거나 16개 블록 목록에서 추가합니다
+1. **블록 고르기:** 레시피(Tip jar, Free mint, Bridge, wrap, buy)로 시작하거나 18개 블록 목록에서 추가합니다
    (프로젝트·종류별 필터). 블록 하나면 콜, 최대 **5개** 를 이으면 체인 콜입니다.
 2. **세부 정보와 게시:** 나만 아는 값(예: 팁 받을 주소), 제목과 설명을 채우고, 사진을 고릅니다: 준비된
    사진(preset) 또는 직접 업로드.
@@ -262,6 +262,10 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 3. **Buy DexGate (DXGT)**: 그 WETH로 Ammora 본딩 커브에서 구매하며, JebiRouter를 거칩니다(1% 커미션). 카드
    생성자는 Ammora 리퍼러로도 전달됩니다.
 
+   DexGate는 2026-12-01에 런치 커브 목표에 도달해, 이 단계는 이제 지갑을 여는 대신 "This token has left its
+   launch curve…" 안내를 보여 줍니다. Ammora 구매를 해 보려면 **Buy an Ammora launch token** 블록으로 카드를
+   만들고 아직 거래 중인 커브를 고르세요(선택 목록에 나옵니다).
+
 ![브리지 카드: 체인 둘, 단계 셋](docs/assets/readme/09-card-bridge.jpg)
 
 ### 9. 크롬 확장 프로그램 설치와 X에서 카드 보기
@@ -303,7 +307,7 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 ## JEBI가 다른 점
 
 - **조합은 열고, 부품만 검증합니다.** JEBI는 누가 링크를 만들지가 아니라 어떤 컨트랙트가 블록이 될지를
-  정합니다. 현재 블록 16개(오프체인 레지스트리
+  정합니다. 현재 블록 18개(오프체인 레지스트리
   [`packages/core/src/blocks.seed.ts`](packages/core/src/blocks.seed.ts), 온체인 **JebiRegistry** 에 블록마다
   스펙 해시와 함께 기록)를 누구나 `/compose` 에서 조합합니다. 온체인에서 **JebiRouter** 는 허용된
   `(대상, 함수)` 쌍으로만 실행을 전달합니다.
@@ -490,7 +494,7 @@ pnpm --filter extension build                           # apps/extension/.output
 
 ## 로드맵
 
-현재 테스트넷에서 동작: 웹과 X의 카드, 블록 16개, 체인 콜, 커미션 라우터(ETH와 토큰), 온체인 레지스트리,
+현재 테스트넷에서 동작: 웹과 X의 카드, 블록 18개, 체인 콜, 커미션 라우터(ETH와 토큰), 온체인 레지스트리,
 민트 가스 대납, MOI 포인트, 블록별 성과 대시보드와 stats API, `/points` 의 크리에이터 수익과 인출, 휴대폰용
 지갑 앱 연결이 있는 단독 카드 페이지, `/guide/api` API 레퍼런스. 코드와 테스트로 만들었지만 실제 지갑으로는
 아직 확인하지 않은 것: 한 번의 확인으로 묶는 체인 콜(EIP-5792), 지갑이 주도하는 페이마스터 가스 대납, 지갑 앱

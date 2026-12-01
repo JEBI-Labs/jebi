@@ -1,5 +1,5 @@
 import { getTypesForEIP712Domain, isAddress, serializeTypedData } from 'viem';
-import { cardPublishTypedData, type ArgSpec, type BlockInfo, type CardContent, type OnchainBlockInfo, type ParamField, type StageSummary } from '@jebi/core';
+import { cardPublishTypedData, pickerOptions, type ArgSpec, type BlockInfo, type CardContent, type OnchainBlockInfo, type ParamField, type StageSummary } from '@jebi/core';
 import { GIWA_ID } from './chains';
 
 /**
@@ -72,6 +72,10 @@ const HEX_RE = /^0x(?:[0-9a-fA-F]{2})*$/;
 export function validateField(f: ParamField, input: string): string | null {
   const raw = input.trim() === '' && f.default !== undefined ? f.default : input.trim();
   if (raw === '') return `${f.label} is required.`;
+  const picks = pickerOptions(f);
+  if (picks && !picks.some((o) => (f.kind === 'address' ? o.value.toLowerCase() === raw.toLowerCase() : o.value === raw))) {
+    return 'Choose one of the listed options.';
+  }
   switch (f.kind) {
     case 'address':
       return isAddress(raw) ? null : 'Enter a valid 0x address (40 hex characters).';

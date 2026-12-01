@@ -53,7 +53,8 @@ const SHOWCASE_CREATOR = '0x0a1301df431cC9B855620149B865a3aC62d35A75';
 const ICON = undefined;
 
 // Live targets picked at listing time (re-check if a token graduates or is delisted):
-const AMMORA_DEXGATE_CURVE = '0x28ba204D436bEd962c97a14688137DA04d5451dE'; // DexGate (DXGT) bonding curve
+// DexGate (DXGT, 0x28ba…51dE), the first showcase token, left its curve on 2026-12-01: NEXIUM replaces it.
+const AMMORA_NEXIUM_CURVE = '0x3A0d0B799B36aD548C806a27230E17a76489ea00'; // NEXIUM (NXM) bonding curve
 const SAE_SDOG_TOKEN = '0x9dfC7ee2Fb3c999C41AfBACDA1adc37654197EA5'; // SDOG on the SAE launchpad
 
 /** `old` = the card's shortId on the live site (2026-11-29), for --map and --dry-run --check; never sent. */
@@ -61,12 +62,12 @@ const chain = (old, title, description, stages) => ({ old, card: { template: 'ch
 
 const CARDS = [
   chain(
-    '3x6rvjjb', 'Bridge to GIWA and buy DexGate',
-    'Three steps from Ethereum Sepolia to your first GIWA launch token: bridge ETH to GIWA, wrap it into WETH, then buy DexGate (DXGT) on its Ammora bonding curve. Wait for the bridged ETH to arrive on GIWA (about 1–3 minutes) before step 2.',
+    '3x6rvjjb', 'Bridge to GIWA and buy NEXIUM',
+    'Three steps from Ethereum Sepolia to your first GIWA launch token: bridge ETH to GIWA, wrap it into WETH, then buy NEXIUM (NXM) on its Ammora bonding curve. Wait for the bridged ETH to arrive on GIWA (about 1–3 minutes) before step 2.',
     [
       { blockId: 'giwa.bridge.deposit-eth', params: {}, label: 'Bridge ETH to GIWA' },
       { blockId: 'giwa.weth.wrap', params: {}, label: 'Wrap ETH' },
-      { blockId: 'ammora.curve.buy', params: { curve: AMMORA_DEXGATE_CURVE }, label: 'Buy DexGate' },
+      { blockId: 'ammora.curve.buy', params: { curve: AMMORA_NEXIUM_CURVE }, label: 'Buy NEXIUM' },
     ],
   ),
   chain(

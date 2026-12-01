@@ -69,8 +69,11 @@ export interface ParamSpec {
   options?: ParamOption[];
 }
 
-/** One allowed value of a param with `options`. */
-export interface ParamOption { value: string; label: string }
+/**
+ * One allowed value of a param with `options`. `retired`: still accepted (cards already made with
+ * it keep working and explain themselves) but no longer offered to new cards.
+ */
+export interface ParamOption { value: string; label: string; retired?: boolean }
 
 export type FixedValue = string | number | boolean | FixedValue[];
 
@@ -385,6 +388,24 @@ export function blockCreatorParams(block: BlockDef): ParamField[] {
   return fieldsFor(block, 'creator');
 }
 
+/**
+ * The options a composer offers for a closed-list param (retired ones dropped), each with a picker
+ * label: the option's own label plus a short address for addresses ("NEXIUM (NXM) · 0x3A0d…ea00").
+ * Undefined for a free param.
+ */
+export function pickerOptions(field: Pick<ParamField, 'options' | 'kind'>): ParamOption[] | undefined {
+  if (!field.options?.length) return undefined;
+  return field.options.filter((o) => !o.retired).map((o) => ({
+    value: o.value,
+    label: field.kind === 'address' && /^0x[0-9a-fA-F]{40}$/.test(o.value) ? `${o.label} · ${o.value.slice(0, 6)}…${o.value.slice(-4)}` : o.label,
+  }));
+}
+
+/** A composer's starting value for a creator param: the first offered option, otherwise empty. */
+export function initialParamValue(field: Pick<ParamField, 'options' | 'kind'>): string {
+  return pickerOptions(field)?.[0]?.value ?? '';
+}
+
 /** The inputs the executing user types on the card. */
 export function blockUserParams(block: BlockDef): ParamField[] {
   return fieldsFor(block, 'user');
@@ -510,6 +531,10 @@ function validateParamSpec(spec: ParamSpec, where: string): void {
       || spec.options.some((o) => !o || typeof o.value !== 'string' || !o.value || typeof o.label !== 'string' || !o.label.trim())) {
       throw new BlockError(`${where}: options of ${spec.param} must be a non-empty list of { value, label }`);
     }
+    if (spec.options.some((o) => o.retired !== undefined && typeof o.retired !== 'boolean')) {
+      throw new BlockError(`${where}: options of ${spec.param}: retired must be a boolean`);
+    }
+    if (spec.options.every((o) => o.retired)) throw new BlockError(`${where}: options of ${spec.param} are all retired`);
   }
 }
 

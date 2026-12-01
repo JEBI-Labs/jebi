@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isAddress } from "viem";
 import { useAccount, useSignTypedData } from "wagmi";
 import { BakCard, cardKindOf, presetUrl } from "@jebi/ui";
-import { CHAIN_ID, CARD_PUBLISH_NOTICE, cardPublishTypedData, type CallGetResponse, type ParamField, type StageSummary } from "@jebi/core";
+import { CHAIN_ID, CARD_PUBLISH_NOTICE, cardPublishTypedData, initialParamValue, pickerOptions, type CallGetResponse, type ParamField, type StageSummary } from "@jebi/core";
 import type { ComposerBlock } from "../_lib/blocks";
 import { chainName, shareOnXUrl, shortAddress } from "../_lib/site";
 import { useWalletUI } from "../_components/wallet";
@@ -43,6 +43,10 @@ const MAX_LABEL = 40;
 export function validateField(f: ParamField, input: string): string | null {
   const raw = input.trim() === "" && f.default !== undefined ? f.default : input.trim();
   if (raw === "") return `${f.label} is required.`;
+  const picks = pickerOptions(f);
+  if (picks && !picks.some((o) => (f.kind === "address" ? o.value.toLowerCase() === raw.toLowerCase() : o.value === raw))) {
+    return "Choose one of the listed options.";
+  }
   switch (f.kind) {
     case "address":
       return isAddress(raw) ? null : "Enter a valid 0x address (40 hex characters).";
@@ -98,7 +102,7 @@ export function ComposeClient({
     const ids = (searchParams.get("blocks") ?? "").split(",").map((id) => id.trim()).filter((id) => byId.has(id)).slice(0, maxStages);
     return ids.map((blockId, i) => {
       const params: Record<string, string> = {};
-      for (const f of byId.get(blockId)!.creatorParams) params[f.name] = "";
+      for (const f of byId.get(blockId)!.creatorParams) params[f.name] = initialParamValue(f);
       return { uid: i + 1, blockId, label: "", params };
     });
   });
@@ -141,7 +145,7 @@ export function ComposeClient({
   function newStage(blockId: string): StageDraft {
     const b = byId.get(blockId)!;
     const params: Record<string, string> = {};
-    for (const f of b.creatorParams) params[f.name] = "";
+    for (const f of b.creatorParams) params[f.name] = initialParamValue(f);
     seq.current += 1;
     return { uid: seq.current, blockId, label: "", params };
   }
@@ -670,6 +674,22 @@ function ParamInput({ id, field: f, value, error, onChange, myAddress }: {
   id: string; field: ParamField; value: string; error?: string; onChange: (v: string) => void; myAddress?: string;
 }) {
   const optional = f.default !== undefined;
+  const picks = pickerOptions(f);
+  if (picks) {
+    // A closed list (an Ammora curve): a picker, never a free address or "Use my wallet".
+    return (
+      <Field id={id} label={f.label} optional={optional} error={error} hint={fieldHint(f)}>
+        <Select
+          id={id}
+          value={value}
+          onChange={onChange}
+          invalid={!!error}
+          describedBy={`${id}-msg`}
+          options={picks}
+        />
+      </Field>
+    );
+  }
   if (f.kind === "bool") {
     return (
       <Field id={id} label={f.label} optional={optional} error={error} hint={fieldHint(f)}>

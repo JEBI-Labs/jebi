@@ -8,6 +8,7 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
+  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
 
@@ -524,6 +525,31 @@ export function toPostResponse(
 
   if (isStageKind(blink.template)) return buildForKind(blink.template, params as KindParams, query, account, opts);
   throw new CallError(`unknown template ${blink.template}`, 500);
+}
+
+/**
+ * Live pre-check of the stage a POST would build (see @jebi/core ammoraPrecheck): throws a 409
+ * CallError with a plain message when the chain says the call would be rejected, so the card shows
+ * it before any approval. Unreadable chain or a broken card: no-op (toPostResponse reports those).
+ */
+export async function precheckPost(
+  blink: BlinkRow, query: Record<string, string>, account: `0x${string}`, client: PrecheckClient,
+  opts: RegistryOpts = {}, now?: number,
+): Promise<void> {
+  if (blink.template !== 'chain') return;
+  let block: BlockDef;
+  let target: `0x${string}`;
+  try {
+    const stages = readChainStages(parseParams(blink), opts.registry ?? blockRegistry);
+    const { stage, block: b } = stages[readPostStage(query, stages.length)];
+    if (!hasAmmoraPrecheck(b)) return;
+    block = b;
+    target = blockTarget(b, stage.params);
+  } catch {
+    return;
+  }
+  const message = await ammoraPrecheck(client, { block, target, account, now });
+  if (message) throw new CallError(message, 409);
 }
 
 // ---------------------------------------------------------------------------

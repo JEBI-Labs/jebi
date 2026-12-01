@@ -39,11 +39,16 @@ describe('routerCallsFor (the router allowlist the seed needs)', () => {
   it('allows exactly the routed (target, selector) pairs and watches tETH for the SAE launchpad', () => {
     const calls = routerCallsFor(blockRegistry.blocks);
     const byBlock = Object.fromEntries(calls.flatMap((c) => c.blocks.map((b) => [b, c])));
-    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'giwater.earn.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
     expect(byBlock['jebi.nft.mint']).toMatchObject({ target: JEBI_NFT_ADDRESS, selector: toFunctionSelector('function mint(address to)') });
     expect(byBlock['giwater.earn.deposit'].selector).toBe(toFunctionSelector('function deposit(uint256,address)'));
     expect(byBlock['sae.launchpad.buy'].watchToken).toBe(PARTNER_ADDRESSES.saeTestEth);
-    expect(byBlock['ammora.curve.buy'].target).toBe(AMMORA_CURVES[0].value);
+    // Every listed curve (retired ones included: their cards still route until they say otherwise).
+    const curveCalls = calls.filter((c) => c.blocks.includes('ammora.curve.buy'));
+    expect(curveCalls.map((c) => c.target)).toEqual(AMMORA_CURVES.map((c) => c.value));
+    expect(new Set(curveCalls.map((c) => c.selector))).toEqual(new Set([toFunctionSelector('function swapExactInputWithReferral(uint256,uint256,bool,bool,address,uint256,address)')]));
+    // The staking block credits msg.sender: never on the router.
+    expect(calls.some((c) => c.blocks.includes('ammora.tamm.stake'))).toBe(false);
     expect(calls.every((c) => c.selector !== '0x00000000')).toBe(true);
   });
 });

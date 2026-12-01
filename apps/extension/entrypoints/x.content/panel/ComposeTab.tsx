@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BakCard, PRESETS, PRESET_NAMES, THUMBS, presetUrl, type Preset } from '@jebi/ui';
-import type { BlockInfo, CallGetResponse, ParamField } from '@jebi/core';
+import { initialParamValue, pickerOptions, type BlockInfo, type CallGetResponse, type ParamField } from '@jebi/core';
 import { api, apiError, isBackgroundError } from '../../../utils/messages';
 import { chainName, GIWA_ID, shortAddress } from '../../../utils/chains';
 import {
@@ -90,7 +90,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
   const uid = useRef(0);
   const newStage = (blockId: string, initial: Record<string, string> = {}): StageDraft => {
     const params: Record<string, string> = {};
-    for (const f of byId.get(blockId)?.creatorParams ?? []) params[f.name] = initial[f.name] ?? '';
+    for (const f of byId.get(blockId)?.creatorParams ?? []) params[f.name] = initial[f.name] ?? initialParamValue(f);
     uid.current += 1;
     return { uid: uid.current, blockId, label: '', params };
   };
@@ -532,6 +532,15 @@ function ParamInput({ id, field: f, value, error, onChange, myAddress }: {
   id: string; field: ParamField; value: string; error?: string; onChange: (v: string) => void; myAddress?: string | null;
 }) {
   const optional = f.default !== undefined;
+  const picks = pickerOptions(f);
+  if (picks) {
+    // A closed list (an Ammora curve): a picker, never a free address or "Use my wallet".
+    return (
+      <Field id={id} label={f.label} optional={optional} error={error} hint={fieldHint(f)}>
+        <Select id={id} value={value} onChange={onChange} invalid={!!error} describedBy={`${id}-msg`} options={picks} />
+      </Field>
+    );
+  }
   if (f.kind === 'bool') {
     return (
       <Field id={id} label={f.label} optional={optional} error={error} hint={fieldHint(f)}>

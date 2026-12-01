@@ -59,7 +59,7 @@ describe('seed registry', () => {
     expect(blockRegistry.blocks.map((b) => b.id)).toEqual([
       'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim',
       'giwa.bridge.deposit-eth', 'giwa.weth.wrap', 'giwa.dojang.verify', 'giwa.upname.register', 'giwa.faucet.test-token',
-      'ammora.curve.buy', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit',
+      'ammora.curve.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
     ]);
     expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);
@@ -225,7 +225,7 @@ describe('partner seed blocks', () => {
     const c = ctx({ creatorParams: { curve: CURVE }, userParams: { amount: '0.01' } });
     const [curveField] = blockCreatorParams(b);
     expect(curveField.name).toBe('curve');
-    expect(curveField.options).toEqual(AMMORA_CURVES.map((x) => ({ value: x.value, label: x.label })));
+    expect(curveField.options).toEqual(AMMORA_CURVES.map((x) => ({ value: x.value, label: x.label, ...('retired' in x ? { retired: true } : {}) })));
     const tx = buildBlockTx(b, c);
     expect(tx.to).toBe(CURVE);
     expect(tx.value).toBe('0');

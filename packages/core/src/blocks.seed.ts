@@ -47,18 +47,41 @@ export const PARTNER_ADDRESSES = {
   quadrixQduoVault: '0xa4DBAFfFbcbcFEaF5938640487Ddcb1Eff963162',
   quadrixMockBtc: '0xF3A6ECBc5e37585ea0755FA0e68d21a0e241a5e1',
   quadrixMockWc: '0x42dD1bc5ebd03da2dE0e0321CC45d378954B31B5',
+  // Ammora Season 2 staking (found from ammora.org's bundle and confirmed on chain, 2026-12-01).
+  ammoraStaking: '0x091d0B15121DD466e67DBE080E62C30D05b93C27',
+  ammoraTamm: '0x10B3Cc2fc981277Ada576891CF649D0ABA768B06', // tAMM, 6 decimals
+  ammoraIdentity: '0x95E4F2BA38c4d859C7Fbc5D118C1B8287117B3B7', // staking admission (eligible/revoked)
+  // The WETH/tAMM pool ammora.org's own "Buy tAMM" trades on: an EIP-1167 clone of the verified
+  // ARLCompoundingPoolV4 0x13bF46ff9D0AEc90F32766205859117475B0FA1C (baseToken tAMM, quoteToken WETH).
+  ammoraTammPool: '0x1EF92A6a9BB4bBed2b385Dd5E688F88e7965BCf8',
 } as const;
 
 /**
  * The Ammora curves a card creator may pick for `ammora.curve.buy` (a closed list, web audit
  * C-2/C-3: the user approves WETH to the curve, so it must never be an arbitrary address). Each is
  * an allowed call on JebiRouter, so the buy earns a token commission. To add a curve: check it on
- * the explorer (an Ammora EIP-1167 clone of the curve implementation, WETH-quoted), add it here,
- * run `configure`.
+ * chain (an EIP-1167 clone of Ammora's ALCSegmentedPoolV4 0x0141…C031 made by the factory
+ * 0x3535…68fA, quoteToken WETH, status() 1 = trading), add it here, run the admin script
+ * (contracts/scripts/ammora-configure.ts) BEFORE the change goes live.
+ *
+ * A curve that graduated stays listed with `retired: true`: cards already made with it keep
+ * explaining themselves (see ammoraPrecheck) instead of failing validation, and the composer no
+ * longer offers it. The order is the composer's order; the first one is preselected.
  */
 export const AMMORA_CURVES = [
-  { value: '0x28ba204D436bEd962c97a14688137DA04d5451dE', label: 'DexGate (DXGT)' },
-] as const;
+  { value: '0x3A0d0B799B36aD548C806a27230E17a76489ea00', label: 'NEXIUM (NXM)' },
+  { value: '0x902912b64888f0a479a81976D07d2C51467ea10C', label: 'Soul (SOUL)' },
+  { value: '0xCe3CA8b6cB73B1f02a976fBF9d4F3691049CDC9E', label: 'Golden Cobalt (GOLCOBA)' },
+  { value: '0x5f74090FEBc48619c7AAE41E90cBc4df8097Ae94', label: 'Pabal 2.0 (PABAL)' },
+  { value: '0x5F8848B24431043F73C598E282b4BbF003989970', label: 'Onyx Orbit (ONYORBI)' },
+  { value: '0x8CC840DD576f66051d3c8fe5e4A56A9f4af456E8', label: 'Static Cobalt (STACOBA)' },
+  { value: '0x90530929158A96201f324d8A856B6b4d36627A2B', label: 'Numencash (NUMEN)' },
+  { value: '0xB3B39F604E94269A9c07CfBf3FdeD59507288bfb', label: 'Oshi (OSHI)' },
+  // About 95% of the way to graduation on 2026-12-01: listed last of the live ones.
+  { value: '0x4B08Ef6356Bf5E2a7913732eb8Ea4dF1C14E4d67', label: 'ZeCash on Moralume (ZECMORA)' },
+  // Reached its migration threshold (status 2, ReadyToMigrate) on 2026-12-01.
+  { value: '0x28ba204D436bEd962c97a14688137DA04d5451dE', label: 'DexGate (DXGT)', retired: true },
+] as const satisfies readonly { value: string; label: string; retired?: boolean }[];
 /** @deprecated Same addresses as AMMORA_CURVES (every listed curve is routed). */
 export const AMMORA_ROUTED_CURVES = AMMORA_CURVES.map((c) => c.value as `0x${string}`);
 
@@ -245,7 +268,7 @@ export const SEED_BLOCKS: BlockDef[] = [
     // to it (or to the router when routed); the card metadata names target and spender.
     target: {
       source: 'creator', param: 'curve', label: 'Ammora launch curve', unit: 'address',
-      options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label })),
+      options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label, ...('retired' in c && c.retired ? { retired: true } : {}) })),
     },
     abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
     args: [
@@ -267,6 +290,49 @@ export const SEED_BLOCKS: BlockDef[] = [
     tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount', onlyTargets: [...AMMORA_ROUTED_CURVES] },
     label: 'Buy token',
     message: 'Buying with {amount} WETH on Ammora (card creator earns the referral fee)',
+  },
+  {
+    id: 'ammora.tamm.buy',
+    project: AMMORA,
+    name: 'Buy tAMM on Ammora',
+    description: 'Buy tAMM, the token Ammora Season 2 staking uses, with WETH on Ammora\'s tAMM pool. The card creator is set as the referrer and earns Ammora\'s referral share of the trading fee.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.ammoraTammPool,
+    abi: 'function swapExactIn(address tokenIn, uint256 amountIn, uint256 minimumAmountOut, address recipient, uint256 deadline, address referrer) returns (uint256 amountOut)',
+    args: [
+      { source: 'fixed', name: 'tokenIn', value: PARTNER_ADDRESSES.weth }, // spend WETH, receive tAMM
+      { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
+      { source: 'fixed', name: 'minimumAmountOut', value: '1' },
+      { source: 'account', name: 'recipient' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+      { source: 'creatorAddress', name: 'referrer' }, // the card creator's revenue path
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.weth, spender: PARTNER_ADDRESSES.ammoraTammPool, amountParam: 'amount' }],
+    // Pulls WETH from msg.sender (needs the sender's approval).
+    routable: false,
+    // JebiRouter routeToken: the pool pulls exactly amountIn from the router (verified source:
+    // pullExact(msg.sender), no refund) and pays `recipient` (the user) directly: nothing to sweep.
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount' },
+    label: 'Buy tAMM',
+    message: 'Buying tAMM with {amount} WETH on Ammora (card creator earns the referral fee)',
+  },
+  {
+    id: 'ammora.tamm.stake',
+    project: AMMORA,
+    name: 'Stake tAMM on Ammora',
+    description: 'Stake tAMM in Ammora\'s Season 2 staking to earn staking rewards. Your wallet must first be admitted to staking on ammora.org (Season 2 sign-up); withdrawing is done on ammora.org and unlocks after a waiting period.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.ammoraStaking,
+    abi: 'function deposit(uint256 amount)',
+    args: [{ source: 'user', name: 'amount', param: 'amount', label: 'Amount (tAMM)', unit: { decimals: 6 } }],
+    approvals: [{ token: PARTNER_ADDRESSES.ammoraTamm, spender: PARTNER_ADDRESSES.ammoraStaking, amountParam: 'amount' }],
+    // The stake is credited to msg.sender, and only an admitted wallet may deposit (checked on
+    // chain). Through the router the router would be the staker, so it is never routed.
+    routable: false,
+    label: 'Stake tAMM',
+    message: 'Staking {amount} tAMM on Ammora',
   },
 
   // ---------------------------------------------------------------------------------------------
@@ -439,4 +505,5 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
   [PARTNER_ADDRESSES.giwaterMockUsdc.toLowerCase()]: 'USDC',
   [PARTNER_ADDRESSES.quadrixMockBtc.toLowerCase()]: 'mBTC',
   [PARTNER_ADDRESSES.quadrixMockWc.toLowerCase()]: 'mWC',
+  [PARTNER_ADDRESSES.ammoraTamm.toLowerCase()]: 'tAMM',
 };

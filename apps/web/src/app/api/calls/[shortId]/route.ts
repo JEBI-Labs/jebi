@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { checkDojang } from '@jebi/core';
 import { prisma } from '@/lib/db';
-import { toGetResponse, toPostResponse, CallError } from '@/lib/call-logic';
+import { toGetResponse, toPostResponse, precheckPost, CallError } from '@/lib/call-logic';
 import { registryRecords } from '@/lib/onchain-registry';
 import { relayerAddress } from '@/lib/relayer';
 import { baseUrl, demoAttestations, giwaClient, router, routerV2, stampSchemaUid } from '@/lib/server-config';
@@ -39,6 +39,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ shortId: s
     const { account } = await readJson<{ account?: string }>(req, 4096);
     if (!/^0x[0-9a-fA-F]{40}$/.test(account ?? '')) throw new CallError('invalid account');
     const query = Object.fromEntries(req.nextUrl.searchParams);
+    // A graduated Ammora curve, or a wallet Ammora staking does not admit: say so on the card.
+    await precheckPost(blink, query, account as `0x${string}`, giwaClient);
     const res = toPostResponse(blink, query, account as `0x${string}`, {
       baseUrl,
       stampSchemaUid,
