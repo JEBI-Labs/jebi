@@ -13,7 +13,7 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(dbUrl.hostname) || !/^\/jebi_a
 }
 
 const origin = 'http://localhost:3330';
-Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false', JEBI_REQUIRE_X_LINK: 'false', JEBI_X_ALLOW_PAID_PROFILE_LOOKUP: 'false' });
+Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false', JEBI_REQUIRE_X_LINK: 'false' });
 
 type Wallet = ReturnType<typeof privateKeyToAccount>;
 type RequestHandler = (req: NextRequest) => Promise<Response>;
@@ -200,9 +200,9 @@ describe('MOI referrals with PostgreSQL', () => {
 });
 
 describe('wallet and X identity', () => {
-  it('requires an explicit billing opt-in even with a configured OAuth app', async () => {
+  it('keeps referrals available when the X OAuth client is unconfigured', async () => {
     vi.stubEnv('JEBI_X_CLIENT_ID', 'configured-client');
-    vi.stubEnv('JEBI_X_CLIENT_SECRET', 'configured-secret');
+    vi.stubEnv('JEBI_X_CLIENT_SECRET', undefined);
     vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
     const provider = vi.spyOn(globalThis, 'fetch');
     try {
@@ -224,7 +224,6 @@ describe('wallet and X identity', () => {
     const begin = (owner: Wallet, headers: Record<string, string>) => postX(request(endpoint, { action: 'begin', account: owner.address, invite }, headers));
     vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
     vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
-    vi.stubEnv('JEBI_X_ALLOW_PAID_PROFILE_LOOKUP', 'true');
     let challenge: string | null = null;
     const profileId = BigInt(`0x${randomBytes(8).toString('hex')}`).toString();
     const provider = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
@@ -291,7 +290,6 @@ describe('wallet and X identity', () => {
     vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
     vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
     vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
-    vi.stubEnv('JEBI_X_ALLOW_PAID_PROFILE_LOOKUP', 'true');
     try {
       expect((await act(invitee, 'accept-code', code)).status).toBe(403);
       const unlinked = execution(invitee, creator);

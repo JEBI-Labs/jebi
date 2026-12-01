@@ -14,8 +14,6 @@ export const X_LINK_REQUIRED = 'Link X on the Points page before earning MOI.';
 export const pointsRequireX = () => process.env.JEBI_REQUIRE_X_LINK === 'true' && !!xOAuthConfig();
 
 export function xOAuthConfig() {
-  // X OAuth 2.0 yields an access token. Resolving its owner takes a billable user read.
-  if (process.env.JEBI_X_ALLOW_PAID_PROFILE_LOOKUP !== 'true') return undefined;
   const clientId = process.env.JEBI_X_CLIENT_ID?.trim();
   const clientSecret = process.env.JEBI_X_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return undefined;
@@ -90,6 +88,7 @@ export async function xUserId(code: string, codeVerifier: string, oauth: NonNull
   if (!response.ok) throw new Error('X authorization could not be exchanged');
   const { access_token: accessToken } = await response.json();
   if (typeof accessToken !== 'string' || !accessToken) throw new Error('X did not return an access token');
+  // Get My User is the free self-lookup. Use the token subject's ID without expansions.
   const profile = await fetch('https://api.x.com/2/users/me', {
     headers: { Authorization: `Bearer ${accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(8_000), cache: 'no-store',
   });
