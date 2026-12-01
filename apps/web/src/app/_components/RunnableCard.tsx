@@ -238,9 +238,12 @@ function HelpNote({ help }: { help: NonNullable<RunnerHelp> }) {
   );
 }
 
-/** "This step asks you to approve WETH for the JEBI router (0x7e05…6f65)." from the stage metadata. */
-function approveLine(approve: { symbol: string; spender: string; spenderName: string }[] | undefined): string | null {
+/**
+ * "Approve WETH → JEBI router 0x7e05…6f65" from the stage metadata: short, but always the token and
+ * whom it is approved to (web audit C-3). The exact amounts follow in the review before the wallet.
+ */
+export function approveLine(approve: { symbol: string; spender: string; spenderName: string }[] | undefined): string | null {
   if (!approve?.length) return null;
-  const parts = approve.map((a) => `${a.symbol} for ${a.spenderName === "JEBI router" ? "the JEBI router" : a.spenderName} (${a.spender.slice(0, 6)}…${a.spender.slice(-4)})`);
-  return `This step asks you to approve ${parts.join(" and ")}.`;
+  const parts = approve.map((a) => `${a.symbol} → ${a.spenderName} ${a.spender.slice(0, 6)}…${a.spender.slice(-4)}`);
+  return `Approve ${parts.join(", ")}`;
 }
