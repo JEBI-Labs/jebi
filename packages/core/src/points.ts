@@ -15,6 +15,10 @@ export const POINT_REASONS = {
   execute: 'execute',
   creatorExecute: 'creator_execute',
   cardCreate: 'card_create',
+  referralInviter: 'referral_inviter',
+  referralInvitee: 'referral_invitee',
 } as const;
 
 export type PointReason = (typeof POINT_REASONS)[keyof typeof POINT_REASONS];
+
+export const MOI_PROGRAM = { dailyRuns: 1, weeklyRuns: 3, inviterBonus: 20, inviteeBonus: 10, rewardedInvites: 5 } as const;

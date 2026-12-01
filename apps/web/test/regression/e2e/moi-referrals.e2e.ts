@@ -1,0 +1,192 @@
+import { randomBytes } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import { CHAIN_ID, MOI_PROGRAM, POINT_REASONS } from '@jebi/core';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { missionPeriods, referralMessage, type MoiProgramState, type ReferralAction } from '../../../src/lib/moi-program';
+import type { ClaimInput } from '../../../src/lib/points-ledger';
+import type { ReceiptClient } from '../../../src/lib/points';
+
+const dbUrl = new URL(process.env.DATABASE_URL ?? 'postgresql://invalid/invalid');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(dbUrl.hostname) || !/^\/jebi_audit_\w+$/.test(dbUrl.pathname)) {
+  throw new Error('Use a local throwaway PostgreSQL database named jebi_audit_*');
+}
+
+const origin = 'http://localhost:3330';
+Object.assign(process.env, { NEXT_PUBLIC_BASE_URL: origin, JEBI_RATE_LIMIT: 'false' });
+
+type Wallet = ReturnType<typeof privateKeyToAccount>;
+type RequestHandler = (req: NextRequest) => Promise<Response>;
+const wallet = () => privateKeyToAccount(generatePrivateKey());
+const receiptHash = () => `0x${randomBytes(32).toString('hex')}` as const;
+
+let prisma: typeof import('../../../src/lib/db').prisma;
+let claim: RequestHandler;
+let postReferral: RequestHandler;
+let getReferral: RequestHandler;
+let getPoints: RequestHandler;
+let getLeaderboard: RequestHandler;
+let recordClaim: typeof import('../../../src/lib/points-ledger').recordClaim;
+let receiptClient: ReceiptClient | undefined;
+
+vi.mock('../../../src/lib/server-config', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/server-config')>();
+  return {
+    ...actual,
+    clientFor: (id: number) => id === CHAIN_ID ? receiptClient : undefined,
+    giwaClient: { ...actual.giwaClient, verifyMessage: vi.fn().mockResolvedValue(false) },
+  };
+});
+
+beforeAll(async () => {
+  prisma = (await import('../../../src/lib/db')).prisma;
+  const route = await import('../../../src/app/api/points/referrals/route');
+  postReferral = route.POST;
+  getReferral = route.GET;
+  claim = (await import('../../../src/app/api/points/claim/route')).POST;
+  getPoints = (await import('../../../src/app/api/points/route')).GET;
+  getLeaderboard = (await import('../../../src/app/api/points/leaderboard/route')).GET;
+  recordClaim = (await import('../../../src/lib/points-ledger')).recordClaim;
+});
+
+afterAll(async () => { await prisma?.$disconnect(); });
+
+function request(path: string, body?: object) {
+  return new NextRequest(`${origin}${path}`, body ? {
+    method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' },
+  } : undefined);
+}
+
+async function signAction(account: Wallet, action: ReferralAction, code = '', options: { site?: string; issuedAt?: number } = {}) {
+  const issuedAt = options.issuedAt ?? Math.floor(Date.now() / 1000);
+  const signature = await account.signMessage({ message: referralMessage(options.site ?? origin, account.address, action, code, issuedAt) });
+  return { account: account.address, action, code, issuedAt, signature };
+}
+
+async function act(account: Wallet, action: ReferralAction, code = '') {
+  return postReferral(request('/api/points/referrals', await signAction(account, action, code)));
+}
+
+async function createCode(account: Wallet) {
+  const result = await act(account, 'create-code');
+  expect(result.status).toBe(200);
+  return (await result.json() as { code: string }).code;
+}
+
+async function program(account: Wallet): Promise<MoiProgramState> {
+  const result = await getReferral(request(`/api/points/referrals?account=${account.address}`));
+  expect(result.status).toBe(200);
+  return result.json();
+}
+
+const limits = { perAccountDaily: 20, perAccountPerCardDaily: 20, freePerAccountDaily: 20, perCardDaily: 20, perCreatorDaily: 20 };
+
+function execution(executor: Wallet, creator: Wallet, over: Partial<ClaimInput> = {}): ClaimInput {
+  return {
+    txHash: receiptHash(), shortId: randomBytes(6).toString('hex'), creator: creator.address, executor: executor.address,
+    chainId: CHAIN_ID, stage: 0, units: 1, free: false, minedAt: new Date(Date.now() + 1_000), legacyCard: true, ...over,
+  };
+}
+
+describe('MOI referrals with PostgreSQL', () => {
+  it('resets the daily and weekly missions at UTC boundaries', () => {
+    const periods = missionPeriods(new Date('2026-11-29T23:59:59.999Z'));
+    expect(periods.day.toISOString()).toBe('2026-11-29T00:00:00.000Z');
+    expect(periods.week.toISOString()).toBe('2026-11-23T00:00:00.000Z');
+    expect(periods.nextDay.toISOString()).toBe('2026-11-30T00:00:00.000Z');
+    expect(periods.nextWeek).toEqual(periods.nextDay);
+    expect(missionPeriods(periods.nextWeek).nextWeek.toISOString()).toBe('2026-12-07T00:00:00.000Z');
+  });
+
+  it('binds signatures to the site, wallet, and action, and accepts one permanent inviter', async () => {
+    const [inviter, another, invitee, existing] = Array.from({ length: 4 }, wallet);
+    const code = await createCode(inviter);
+    expect(await createCode(inviter)).toBe(code);
+    const alternative = await createCode(another);
+    expect((await act(inviter, 'accept-code', code)).status).toBe(400);
+
+    const signed = await signAction(invitee, 'accept-code', code);
+    const wrongSite = await signAction(invitee, 'accept-code', code, { site: 'https://another.example' });
+    const expired = await signAction(invitee, 'accept-code', code, { issuedAt: Math.floor(Date.now() / 1000) - 301 });
+    for (const body of [{ ...signed, code: alternative }, { ...signed, account: existing.address }, { ...signed, action: 'create-code' }, wrongSite]) {
+      expect((await postReferral(request('/api/points/referrals', body))).status).toBe(401);
+    }
+    expect((await postReferral(request('/api/points/referrals', expired))).status).toBe(400);
+    expect((await act(invitee, 'accept-code', code)).status).toBe(200);
+    expect((await act(invitee, 'accept-code', code)).status).toBe(200);
+    expect((await act(invitee, 'accept-code', alternative)).status).toBe(409);
+    expect(await program(invitee)).toMatchObject({ referral: { status: 'pending' } });
+    expect(await program(inviter)).toMatchObject({ referral: { pending: 1, qualified: 0, earned: 0 } });
+
+    await recordClaim(prisma, execution(existing, inviter), limits);
+    expect((await act(existing, 'accept-code', code)).status).toBe(409);
+    expect(await program(existing)).toMatchObject({ referral: { status: 'ineligible' } });
+  });
+
+  it('verifies a receipt through the normal claim route and credits the history and leaderboard once', async () => {
+    const inviter = wallet();
+    const invitee = wallet();
+    const creator = wallet();
+    const shortId = randomBytes(6).toString('hex');
+    const txHash = receiptHash();
+    const code = await createCode(inviter);
+    expect((await act(invitee, 'accept-code', code)).status).toBe(200);
+    await prisma.blink.create({ data: {
+      shortId, template: 'transfer', creator: creator.address.toLowerCase(), title: 'Test transfer', description: 'Test transfer',
+      icon: `${origin}/card-icon.png`, params: JSON.stringify({ recipient: creator.address }), legacy: true,
+      createdAt: new Date(Date.now() - 60_000),
+    } });
+    const receipt = { status: 'success', from: invitee.address, to: creator.address, blockNumber: 123n } as const;
+    const timestamp = BigInt(Math.ceil(Date.now() / 1000) + 1);
+    receiptClient = {
+      getTransactionReceipt: async () => receipt,
+      getBlock: async () => ({ timestamp }),
+      getTransaction: async () => ({ ...receipt, input: '0x', value: 100n }),
+    };
+    async function claimTx() {
+      const response = await claim(request('/api/points/claim', { shortId, txHash }));
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(200);
+      return body;
+    }
+    expect(await claimTx()).toMatchObject({ alreadyClaimed: false, credited: expect.arrayContaining([
+      { account: inviter.address.toLowerCase(), points: 20, reason: POINT_REASONS.referralInviter },
+      { account: invitee.address.toLowerCase(), points: 10, reason: POINT_REASONS.referralInvitee },
+    ]) });
+    expect(await claimTx()).toMatchObject({ alreadyClaimed: true });
+    expect(await program(invitee)).toMatchObject({ daily: { runs: 1 }, weekly: { runs: 1 }, referral: { status: 'qualified' } });
+    const points = await (await getPoints(request(`/api/points?account=${invitee.address}`))).json();
+    expect(points.total).toBe(20);
+    expect(await prisma.pointEvent.count({ where: { txHash, reason: { in: [POINT_REASONS.referralInviter, POINT_REASONS.referralInvitee] } } })).toBe(2);
+    const leaderboard = await (await getLeaderboard(request('/api/points/leaderboard?limit=100'))).json();
+    expect(JSON.stringify(leaderboard)).toContain(inviter.address.toLowerCase());
+  });
+
+  it('ignores free, historical, self-authored, off-network and capped claims and awards at most five invite bonuses under concurrency', async () => {
+    const inviter = wallet();
+    const creator = wallet();
+    const invitees = Array.from({ length: 6 }, wallet);
+    const target = invitees[0];
+    const code = await createCode(inviter);
+    await Promise.all(invitees.map(async (invitee) => expect((await act(invitee, 'accept-code', code)).status).toBe(200)));
+    const oldest = new Date(Date.now() - 60_000);
+    await recordClaim(prisma, execution(target, creator, { minedAt: oldest }), limits);
+    await recordClaim(prisma, execution(target, creator, { free: true }), limits);
+    await recordClaim(prisma, execution(target, target), limits);
+    await recordClaim(prisma, execution(target, creator, { chainId: 11155111 }), limits);
+    await recordClaim(prisma, execution(target, creator), { ...limits, perAccountDaily: 0 });
+    expect((await program(target)).referral.status).toBe('pending');
+
+    const claims = invitees.map((invitee) => execution(invitee, creator));
+    const simultaneous = [...claims, execution(target, creator), claims[0]];
+    await Promise.all(simultaneous.map((entry) => recordClaim(prisma, entry, limits)));
+    const { referral } = await program(inviter);
+    expect(referral).toMatchObject({ pending: 0, qualified: 6, rewarded: MOI_PROGRAM.rewardedInvites, earned: 100 });
+    const inviteePoints = await prisma.pointEvent.groupBy({
+      by: ['account'], where: { account: { in: invitees.map((address) => address.address.toLowerCase()) }, reason: POINT_REASONS.referralInvitee },
+      _count: { _all: true }, _sum: { points: true },
+    });
+    expect(inviteePoints).toHaveLength(6);
+    for (const entry of inviteePoints) expect(entry).toMatchObject({ _count: { _all: 1 }, _sum: { points: MOI_PROGRAM.inviteeBonus } });
+  });
+});

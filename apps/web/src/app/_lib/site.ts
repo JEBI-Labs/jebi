@@ -79,4 +79,6 @@ export const POINT_REASON_LABELS: Record<string, string> = {
   execute: 'You ran a card',
   creator_execute: 'Someone ran your card',
   card_create: 'First run of your card by someone else',
+  referral_inviter: 'A wallet you invited qualified',
+  referral_invitee: 'Your invite qualified',
 };

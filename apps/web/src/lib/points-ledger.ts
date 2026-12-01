@@ -16,6 +16,7 @@ import { MOI_POINTS, POINT_REASONS } from '@jebi/core';
 import type { PointsLimits } from './config';
 import { cardCreateCredit, type Credit } from './points';
 import { withLock, type Tx } from './reservation';
+import { qualifyReferral } from './referrals';
 
 export interface ClaimInput {
   txHash: string;
@@ -27,6 +28,8 @@ export interface ClaimInput {
   /** Credited stages in this claim (1 for a single step). */
   units: number;
   free: boolean;
+  /** Verified block time. A receipt mined before an invite was accepted cannot qualify it. */
+  minedAt?: Date;
   /** Legacy cards were paid their creation bonus at creation time already. */
   legacyCard: boolean;
 }
@@ -102,6 +105,7 @@ export async function recordClaim(db: PrismaClient, c: ClaimInput, limits: Point
     const d = decideCredits(c, await usage(tx, c, now), limits);
     const execPoints = d.credits.find((x) => x.reason === POINT_REASONS.execute)?.points ?? 0;
     await tx.pointClaim.create({ data: { txHash, shortId: c.shortId, executor: c.executor.toLowerCase(), chainId: c.chainId, free: c.free, executorPoints: execPoints, createdAt: now } });
+    d.credits.push(...await qualifyReferral(tx, { ...c, txHash }, execPoints, now));
     for (const cr of d.credits) {
       await tx.pointEvent.create({
         data: { ...cr, txHash: cr.reason === POINT_REASONS.cardCreate ? null : txHash, shortId: c.shortId, stage: c.stage, chainId: c.chainId, createdAt: now },
