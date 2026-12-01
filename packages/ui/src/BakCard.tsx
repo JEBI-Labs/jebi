@@ -742,12 +742,11 @@ export function BakCard({
 
         {showCommission && meta.commission && !sponsoredView && (
           <p className="jebi-bak__commission" data-testid="bak-commission">
+            {/* Short on purpose; the button chip says "incl. 1% fee" and the review spells out the amounts. */}
             {meta.commission.inclusive === false
-              // A fixed or creator-set price: the app must receive it in full, so the commission is added.
-              ? meta.commission.symbol
-                ? <>A {formatBps(meta.commission.bps)} JEBI commission is added on top of the {meta.commission.symbol} price, shared with the card creator.</>
-                : <>Any ETH this step sends carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>
-              : <>A {formatBps(meta.commission.bps)} JEBI commission is included in the {meta.commission.symbol ? `${meta.commission.symbol} ` : ''}amount, shared with the card creator.</>}
+              // A fixed or creator-set price: the app must receive it in full, so the fee is added.
+              ? <>Fee: {formatBps(meta.commission.bps)}, added on top</>
+              : <>Fee: {formatBps(meta.commission.bps)}</>}
           </p>
         )}
 

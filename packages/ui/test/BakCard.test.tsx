@@ -439,15 +439,15 @@ describe('BakCard', () => {
       expect(screen.getByTestId('bak-amount').hasAttribute('data-empty')).toBe(false);
     });
 
-    it('says the commission is included in a typed amount, and on top of a fixed price', () => {
+    it('shows the fee in one short line: included in a typed amount, on top of a fixed price', () => {
       const { unmount } = render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: true } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the USDC amount, shared with the card creator.');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%');
       unmount();
       const eth = render(<BakCard meta={{ ...meta, commission: { bps: 100, router: earn.commission.router } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the amount, shared with the card creator.');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%');
       eth.unmount();
       render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: false } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toContain('added on top of the USDC price');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%, added on top');
     });
 
     describe('a batch plan that arrives or goes away while idle (chain call 2 of 3)', () => {
