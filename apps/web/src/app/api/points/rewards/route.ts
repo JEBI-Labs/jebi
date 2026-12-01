@@ -2,7 +2,7 @@ import { isAddress } from "viem";
 import { parseLimit } from "@/lib/cards";
 import { errorReply, fail, json, options, rateLimit, readJson } from "@/lib/http";
 import { isAdmin } from "@/lib/images";
-import { closeGenesisSeason, finalizeGenesisSeason, publishGenesisSbt, readGenesisRewards } from "@/lib/moi-season";
+import { closeGenesisSeason, readGenesisRewards } from "@/lib/moi-season";
 
 export const OPTIONS = options;
 
@@ -28,22 +28,10 @@ export async function POST(req: Request) {
   try {
     rateLimit(req, "moi-rewards-admin", "write");
     if (!isAdmin(req.headers.get("authorization"), process.env.JEBI_ADMIN_TOKEN)) return fail("unauthorized", 401);
-    const body = await readJson<{ action?: string; address?: string } | null>(req);
-    switch (body?.action) {
-      case "close": {
-        const season = await closeGenesisSeason();
-        return json({ closedAt: season.closedAt });
-      }
-      case "finalize":
-        return json(await finalizeGenesisSeason());
-      case "publish": {
-        if (typeof body.address !== "string" || !isAddress(body.address, { strict: false })) return fail("invalid contract address");
-        const season = await publishGenesisSbt(body.address.toLowerCase() as `0x${string}`);
-        return json({ contract: season.claimContract, claimDeadline: season.claimDeadline });
-      }
-      default:
-        return fail("invalid season action");
-    }
+    const body = await readJson<{ action?: string } | null>(req);
+    if (body?.action !== "close") return fail("invalid season action");
+    const result = await closeGenesisSeason();
+    return json(result, result.finalizedAt ? 200 : 202, { "Cache-Control": "no-store" });
   } catch (error) {
     return errorReply(error, "moi-rewards-admin");
   }

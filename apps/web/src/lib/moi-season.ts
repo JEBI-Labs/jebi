@@ -1,19 +1,13 @@
 import { Prisma, type MoiSeason } from "@prisma/client";
 import { POINT_REASONS } from "@jebi/core";
-import { type Address, type Hex } from "viem";
 import {
   GENESIS_MIN_CARD_USERS, GENESIS_MIN_RUN_DAYS, GENESIS_REWARD_LIMIT, GENESIS_SEASON_ID,
   type GenesisRewards,
 } from "@/app/points/reward-types";
 import { prisma } from "./db";
-import { genesisMerkleTree } from "./genesis-merkle";
+import { drawRosterHash, drawWinners, QUICKNET_HASH, readDrawBeacon, scheduledDrawRound } from "./genesis-draw";
 import { HttpError } from "./http";
 import { readMoiBadges } from "./moi-badges";
-import { giwaClient } from "./server-config";
-import { GENESIS_SBT_ABI, GENESIS_SBT_INTERFACE } from "@/app/points/genesis-sbt";
-
-const REVIEW_HOURS = 48;
-const HOUR = 60 * 60 * 1000;
 
 type Progress = {
   account: string;
@@ -21,11 +15,8 @@ type Progress = {
   rank: bigint | null;
   runDays: number;
   cardUsers: number;
+  drawEligible: boolean;
 };
-
-function reviewUntil(closedAt: Date) {
-  return new Date(closedAt.getTime() + REVIEW_HOURS * HOUR);
-}
 
 async function loadSeason(db: Prisma.TransactionClient = prisma) {
   const season = await db.moiSeason.findUnique({ where: { id: GENESIS_SEASON_ID } });
@@ -45,7 +36,7 @@ function standings(
   const cutoff = closedAt ?? new Date();
   const selected = filter
     ? Prisma.sql`r.rank <= ${filter.limit} OR p.account = ${filter.account ?? ""}`
-    : Prisma.sql`r.rank IS NOT NULL`;
+    : Prisma.sql`x.account IS NOT NULL AND p.points > 0`;
   return db.$queryRaw<Progress[]>`
     WITH scores AS (
       SELECT account, SUM(points) AS points,
@@ -74,8 +65,10 @@ function standings(
       WHERE x."linkedAt" < ${cutoff} AND p.points > 0
         AND (p."runDays" >= ${GENESIS_MIN_RUN_DAYS} OR p."cardUsers" >= ${GENESIS_MIN_CARD_USERS})
     )
-    SELECT p.account, p.points, p."runDays", p."cardUsers", r.rank
+    SELECT p.account, p.points, p."runDays", p."cardUsers", r.rank,
+      (x.account IS NOT NULL AND p.points > 0 AND (r.rank IS NULL OR r.rank > ${GENESIS_REWARD_LIMIT})) AS "drawEligible"
     FROM progress p LEFT JOIN eligible r USING (account)
+    LEFT JOIN "WalletXIdentity" x ON x.account = p.account AND x."linkedAt" < ${cutoff}
     WHERE ${selected}
     ORDER BY r.rank ASC NULLS LAST
   `;
@@ -84,46 +77,57 @@ function standings(
 export async function readGenesisRewards(account?: string, limit = 20): Promise<GenesisRewards> {
   const season = await loadSeason();
   const cutoff = season.closedAt ?? new Date();
-  const [progress, stored, x, badges] = await Promise.all([
-    season.finalizedAt && !account ? [] : standings(prisma, season, { limit: season.finalizedAt ? 0 : limit, account }),
-    season.finalizedAt ? prisma.moiSeasonResult.findMany({
+  const [progress, stored, x, badges, award, draw] = await Promise.all([
+    season.closedAt && !account ? [] : standings(prisma, season, { limit: season.closedAt ? 0 : limit, account }),
+    season.closedAt ? prisma.moiSeasonResult.findMany({
       where: { seasonId: season.id, OR: [{ rank: { lte: limit } }, { account: account ?? "" }] },
       orderBy: { rank: "asc" },
     }) : [],
     account ? prisma.walletXIdentity.findUnique({ where: { account, linkedAt: { lt: cutoff } }, select: { account: true } }) : null,
     account ? readMoiBadges([account]) : null,
+    account ? prisma.moiSeasonAward.findUnique({ where: { seasonId_account: { seasonId: season.id, account } } }) : null,
+    season.closedAt ? prisma.moiSeasonDraw.findUnique({
+      where: { seasonId: season.id },
+      select: { round: true, randomness: true, candidates: true },
+    }) : null,
   ]);
   const personal = progress.find((row) => row.account === account);
   const result = stored.find((row) => row.account === account);
-  const rank = season.finalizedAt ? result?.rank ?? null : personal?.rank ? Number(personal.rank) : null;
 
   return {
     season: {
-      phase: season.finalizedAt ? "final" : season.closedAt ? "review" : "open",
+      phase: season.finalizedAt ? "final" : season.closedAt ? "drawing" : "open",
       startsAt: season.startsAt.toISOString(),
       closedAt: season.closedAt?.toISOString() ?? null,
-      reviewUntil: season.closedAt ? reviewUntil(season.closedAt).toISOString() : null,
-      claimDeadline: season.claimDeadline?.toISOString() ?? null,
     },
-    leaderboard: season.finalizedAt
+    leaderboard: season.closedAt
       ? stored.filter((row) => row.rank <= limit).map(({ account, rank, points }) => ({ account, rank, points: Number(points) }))
       : progress.filter((row) => row.rank !== null && Number(row.rank) <= limit)
         .map(({ account, rank, points }) => ({ account, rank: Number(rank), points: Number(points) })),
+    draw: draw ? { round: draw.round, candidateCount: draw.candidates.length, settled: !!draw.randomness } : null,
     me: account ? {
-      rank,
+      rank: season.closedAt ? result?.rank ?? null : personal?.rank ? Number(personal.rank) : null,
       points: Number(result?.points ?? personal?.points ?? 0n),
       runDays: personal?.runDays ?? 0,
       cardUsers: personal?.cardUsers ?? 0,
       linkedX: !!x,
+      drawEligible: season.closedAt ? draw?.candidates.includes(account) ?? false : personal?.drawEligible ?? false,
       badges: badges?.[account] ?? [],
-      claim: result && result.rank <= GENESIS_REWARD_LIMIT && season.claimContract && season.merkleRoot
-        ? {
-            contract: season.claimContract as Address, root: season.merkleRoot as Hex, proof: result.proof as Hex[],
-            windowClosed: !!season.claimDeadline && season.claimDeadline.getTime() <= Date.now(),
-          }
-        : null,
+      award: award && season.finalizedAt ? { kind: award.kind, position: award.position, awardedAt: award.awardedAt.toISOString() } : null,
     } : null,
   };
+}
+
+export async function readGenesisDraw() {
+  const draw = await prisma.moiSeasonDraw.findUnique({ where: { seasonId: GENESIS_SEASON_ID } });
+  if (!draw) return null;
+  const awards = draw.randomness ? await prisma.moiSeasonAward.findMany({
+    where: { seasonId: GENESIS_SEASON_ID, kind: "draw" },
+    orderBy: { position: "asc" },
+    select: { account: true, position: true },
+  }) : [];
+  const { candidates, committedAt, rosterHash, round, randomness, signature } = draw;
+  return { chain: QUICKNET_HASH, round, committedAt, rosterHash, candidates, randomness, signature, winners: awards };
 }
 
 function lockSeason(db: Prisma.TransactionClient) {
@@ -135,70 +139,84 @@ async function databaseNow(db: Prisma.TransactionClient) {
   return row!.at;
 }
 
-export async function closeGenesisSeason() {
-  return prisma.$transaction(async (db) => {
-    await lockSeason(db);
-    const season = await loadSeason(db);
-    if (season.closedAt) return season;
-    return db.moiSeason.update({ where: { id: season.id }, data: { closedAt: await databaseNow(db) } });
+async function issueAwards(db: Prisma.TransactionClient, seasonId: string, drawn: string[]) {
+  const ranked = await db.moiSeasonResult.findMany({
+    where: { seasonId, rank: { lte: GENESIS_REWARD_LIMIT } },
+    select: { account: true, rank: true },
   });
+  const awardedAt = await databaseNow(db);
+  await db.moiSeasonAward.createMany({
+    data: [
+      ...ranked.map(({ account, rank }) => ({ seasonId, account, kind: "ranked" as const, position: rank, awardedAt })),
+      ...drawn.map((account, index) => ({ seasonId, account, kind: "draw" as const, position: index + 1, awardedAt })),
+    ],
+  });
+  return db.moiSeason.update({ where: { id: seasonId }, data: { finalizedAt: awardedAt } });
 }
 
-async function finalSummary(db: Prisma.TransactionClient, season: MoiSeason) {
-  const recipients = await db.moiSeasonResult.count({ where: { seasonId: season.id, rank: { lte: GENESIS_REWARD_LIMIT } } });
-  return { finalizedAt: season.finalizedAt, merkleRoot: season.merkleRoot, recipients };
-}
-
-export async function finalizeGenesisSeason() {
+async function freezeGenesisSeason() {
   return prisma.$transaction(async (db) => {
     await lockSeason(db);
     const season = await loadSeason(db);
-    if (season.finalizedAt) return finalSummary(db, season);
-    const now = await databaseNow(db);
-    if (!season.closedAt || now < reviewUntil(season.closedAt)) {
-      throw new HttpError(409, "Season must close and complete its 48-hour review before finalization");
-    }
+    if (season.finalizedAt) return;
+    const existing = await db.moiSeasonDraw.findUnique({ where: { seasonId: season.id }, select: { round: true } });
+    if (existing) return existing.round;
 
-    const ranked = await standings(db, season);
-    const winners = ranked.slice(0, GENESIS_REWARD_LIMIT).map(({ account, rank }) => ({ account, rank: Number(rank) }));
-    const { root, proofs } = genesisMerkleTree(winners);
-
+    const closedAt = season.closedAt ?? await databaseNow(db);
+    const rows = await standings(db, { ...season, closedAt });
+    const ranked = rows.filter((row) => row.rank !== null);
+    const candidates = rows.filter((row) => row.drawEligible).map((row) => row.account).sort();
     for (let start = 0; start < ranked.length; start += 500) {
       await db.moiSeasonResult.createMany({
-        data: ranked.slice(start, start + 500).map(({ account, points, rank }, offset) => ({
-          seasonId: season.id, account, points, rank: Number(rank), proof: proofs[start + offset] ?? [],
+        data: ranked.slice(start, start + 500).map(({ account, points, rank }) => ({
+          seasonId: season.id, account, points, rank: Number(rank), proof: [],
         })),
       });
     }
-    const finalized = await db.moiSeason.update({
-      where: { id: season.id }, data: { finalizedAt: now, merkleRoot: root },
+
+    await db.moiSeason.update({ where: { id: season.id }, data: { closedAt } });
+    if (!candidates.length) {
+      await issueAwards(db, season.id, []);
+      return;
+    }
+    const committedAt = await databaseNow(db);
+    const round = scheduledDrawRound(committedAt);
+    await db.moiSeasonDraw.create({
+      data: { seasonId: season.id, candidates, rosterHash: drawRosterHash(candidates), round, committedAt },
     });
-    return finalSummary(db, finalized);
+    return round;
   }, { timeout: 30_000 });
 }
 
-export async function publishGenesisSbt(address: Address) {
-  const season = await loadSeason();
-  if (!season.merkleRoot) throw new HttpError(409, "Finalized Genesis recipients are required");
-  if (season.claimContract === address) return season;
-  if (season.claimContract) throw new HttpError(409, "The Genesis SBT contract is already published");
-
-  const [root, deadline, soulbound] = await Promise.all([
-    giwaClient.readContract({ address, abi: GENESIS_SBT_ABI, functionName: "merkleRoot" }),
-    giwaClient.readContract({ address, abi: GENESIS_SBT_ABI, functionName: "claimDeadline" }),
-    giwaClient.readContract({ address, abi: GENESIS_SBT_ABI, functionName: "supportsInterface", args: [GENESIS_SBT_INTERFACE] }),
-  ]);
-  if (root.toLowerCase() !== season.merkleRoot || !soulbound || deadline <= BigInt(Math.floor(Date.now() / 1000))
-    || deadline > BigInt(Math.floor(Date.now() / 1000) + 30 * 24 * 3600 + 120)) {
-    throw new HttpError(400, "Contract must expose the finalized root and an active Genesis claim window on GIWA Sepolia");
+export async function closeGenesisSeason() {
+  const round = await freezeGenesisSeason();
+  if (round !== undefined) {
+    const beacon = await readDrawBeacon(round);
+    if (beacon) {
+      await prisma.$transaction(async (db) => {
+        await lockSeason(db);
+        const season = await loadSeason(db);
+        if (season.finalizedAt) return;
+        const draw = await db.moiSeasonDraw.findUniqueOrThrow({ where: { seasonId: season.id } });
+        if (draw.round !== beacon.round) throw new HttpError(409, "Unexpected draw round");
+        await issueAwards(db, season.id, drawWinners(draw.candidates, beacon.randomness));
+        await db.moiSeasonDraw.update({
+          where: { seasonId: season.id },
+          data: { randomness: beacon.randomness, signature: beacon.signature },
+        });
+      }, { timeout: 30_000 });
+    }
   }
-  return prisma.$transaction(async (db) => {
-    await lockSeason(db);
-    const current = await loadSeason(db);
-    if (current.claimContract === address) return current;
-    if (current.claimContract) throw new HttpError(409, "The Genesis SBT contract is already published");
-    return db.moiSeason.update({
-      where: { id: current.id }, data: { claimContract: address, claimDeadline: new Date(Number(deadline) * 1000) },
-    });
+
+  const season = await loadSeason();
+  const counts = await prisma.moiSeasonAward.groupBy({
+    by: ["kind"], where: { seasonId: season.id }, _count: { _all: true },
   });
+  return {
+    closedAt: season.closedAt,
+    finalizedAt: season.finalizedAt,
+    round: round ?? (await prisma.moiSeasonDraw.findUnique({ where: { seasonId: season.id }, select: { round: true } }))?.round ?? null,
+    ranked: counts.find((row) => row.kind === "ranked")?._count._all ?? 0,
+    drawn: counts.find((row) => row.kind === "draw")?._count._all ?? 0,
+  };
 }

@@ -7,6 +7,7 @@ import { RunnableCard } from "../../_components/RunnableCard";
 import { ShareActions } from "../../_components/ShareActions";
 import { Address } from "../../_components/ui/bits";
 import { Icon, Seal } from "../../_components/ui/Icon";
+import { MoiBadgeTag } from "../../points/MoiBadges";
 import { COMMUNITY_PICK_USERS } from "../../points/reward-types";
 import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
@@ -34,7 +35,7 @@ export function BakClient({
           <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
         </div>
         <div className="cp-under">
-          {cardUsers >= COMMUNITY_PICK_USERS && <span className="moi-badge mb-3">Community Pick</span>}
+          {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="mb-3" />}
           <TrustFacts meta={meta} executions={executions} />
           <details className="cp-details">
             <summary>

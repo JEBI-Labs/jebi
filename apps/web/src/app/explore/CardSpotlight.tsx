@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import type { SpotlightCard } from "@/lib/moi-spotlight";
 import { Icon } from "../_components/ui/Icon";
+import { MoiBadgeTag } from "../points/MoiBadges";
 import { COMMUNITY_PICK_USERS } from "../points/reward-types";
 
 export function CardSpotlight({ className }: { className?: string }) {
@@ -29,8 +30,8 @@ export function CardSpotlight({ className }: { className?: string }) {
                 <p className="truncate text-[14px]">{card.title}</p>
                 <p className="meta">
                   {card.newUsers} new {card.newUsers === 1 ? "runner" : "runners"}
-                  {card.cardUsers >= COMMUNITY_PICK_USERS && <span>Community Pick</span>}
                 </p>
+                {card.cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="mt-2" />}
               </div>
               <Icon name="arrow-right" size={14} />
             </Link>
