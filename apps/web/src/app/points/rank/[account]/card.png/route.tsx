@@ -3,6 +3,8 @@ import { ImageResponse } from "next/og";
 import { shortAddress } from "@/app/_lib/site";
 import { rateLimit } from "@/lib/http";
 import { readMoiBadges } from "@/lib/moi-badges";
+import { BADGE_THEME } from "../../../badge-theme";
+import { Icon } from "@/app/_components/ui/Icon";
 import { BADGE_LABELS } from "../../../reward-types";
 import { readMoiStanding } from "@/lib/moi-ranking";
 import { formatMoiRank, RANK_CARD_SIZE } from "../../../rank-card";
@@ -54,12 +56,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
         <span style={{ marginTop: 17, color: "#f5f2ea", fontSize: 34 }}>{points} MOI</span>
       </div>
       <div style={{ display: "flex", position: "absolute", left: 70, bottom: 140, gap: 10 }}>
-        {badges[standing.account]?.map((badge) => (
-          <span key={badge} style={{
-            display: "flex", padding: "7px 12px", borderRadius: 18, fontSize: 19,
-            color: "#f5f2ea", border: "1px solid rgba(240,174,60,.38)", backgroundColor: "rgba(18,15,11,.66)",
-          }}>{BADGE_LABELS[badge]}</span>
-        ))}
+        {badges[standing.account]?.map((badge) => {
+          const { icon, ink, rim, fill } = BADGE_THEME[badge];
+          return (
+            <span key={badge} style={{
+              display: "flex", alignItems: "center", gap: 7, padding: "7px 10px", borderRadius: 10,
+              fontSize: 18, color: ink, border: `1px solid ${rim}`, backgroundColor: fill,
+            }}><Icon name={icon} size={17} />{BADGE_LABELS[badge]}</span>
+          );
+        })}
       </div>
       <div style={{
         display: "flex", position: "absolute", left: 70, right: 70, bottom: 58, justifyContent: "space-between",

@@ -186,6 +186,8 @@ model MoiSeason {
   claimContract String?
   claimDeadline DateTime?
   results       MoiSeasonResult[]
+  draw          MoiSeasonDraw?
+  awards        MoiSeasonAward[]
 }
 
 model MoiSeasonResult {
@@ -198,4 +200,34 @@ model MoiSeasonResult {
 
   @@id([seasonId, account])
   @@unique([seasonId, rank])
+}
+
+/// The candidate list and future randomness round are fixed together at cutoff.
+model MoiSeasonDraw {
+  seasonId    String    @id
+  candidates  String[]
+  rosterHash  String
+  round       Int
+  committedAt DateTime
+  randomness  String?
+  signature   String?
+  season      MoiSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+}
+
+enum MoiSeasonAwardKind {
+  ranked
+  draw
+}
+
+/// A Genesis SBT is an achievement recorded against one wallet for the season.
+model MoiSeasonAward {
+  seasonId  String
+  account   String
+  kind      MoiSeasonAwardKind
+  position  Int
+  awardedAt DateTime
+  season    MoiSeason @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+
+  @@id([seasonId, account])
+  @@unique([seasonId, kind, position])
 }
