@@ -88,7 +88,6 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         <a className="btn btn-ghost btn-sm" href="#leaderboard">Leaderboard</a>
         <a className="btn btn-ghost btn-sm" href="#history">History</a>
         <a className="btn btn-ghost btn-sm" href="#earnings">Creator earnings</a>
-        {!address && <button type="button" className="btn btn-quiet btn-sm ml-auto" onClick={connect}>Connect wallet</button>}
       </nav>
 
       {!other && <MoiProgram
