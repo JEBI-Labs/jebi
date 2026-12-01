@@ -423,6 +423,17 @@ export function BakCard({
     amountInputs.current.get(key)?.focus();
   };
 
+  // The fee in a few characters, at the end of a row the card already has: the amount presets
+  // when there are some, else the "1 block · creator" line. The button chip says "incl. 1% fee"
+  // and the review spells out the amounts.
+  const feeText = showCommission && meta.commission && !sponsoredView
+    ? `Fee: ${formatBps(meta.commission.bps)}${meta.commission.inclusive === false ? ', added on top' : ''}`
+    : null;
+  const feeSlotKey = feeText && showInputs && !batching
+    ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
+    : undefined;
+  const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
+
   const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
     const st = statuses.get(sl.key)!;
     const { field, param } = sl;
@@ -480,9 +491,12 @@ export function BakCard({
           )}
         </label>
         {presets.length > 0 && (
-          <div className="jebi-bak__chips" role="group" aria-label="Amount presets" data-testid="bak-chips">
-            {presets.map((p) => chip(p, p))}
-            {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
+          <div className="jebi-bak__chiprow">
+            <div className="jebi-bak__chips" role="group" aria-label="Amount presets" data-testid="bak-chips">
+              {presets.map((p) => chip(p, p))}
+              {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
+            </div>
+            {feeSlotKey === sl.key && feeTag}
           </div>
         )}
       </div>
@@ -656,6 +670,7 @@ export function BakCard({
             />
           )}
           <span className="jebi-bak__creator" title={meta.creator.address}>{creator}</span>
+          {!feeSlotKey && feeTag}
         </div>
 
         {stats && stats.length > 0 && (
@@ -738,16 +753,6 @@ export function BakCard({
               </div>
             ))}
           </div>
-        )}
-
-        {showCommission && meta.commission && !sponsoredView && (
-          <p className="jebi-bak__commission" data-testid="bak-commission">
-            {/* Short on purpose; the button chip says "incl. 1% fee" and the review spells out the amounts. */}
-            {meta.commission.inclusive === false
-              // A fixed or creator-set price: the app must receive it in full, so the fee is added.
-              ? <>Fee: {formatBps(meta.commission.bps)}, added on top</>
-              : <>Fee: {formatBps(meta.commission.bps)}</>}
-          </p>
         )}
 
         {notice && !inert && <div className="jebi-bak__notice">{notice}</div>}

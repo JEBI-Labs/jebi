@@ -439,6 +439,16 @@ describe('BakCard', () => {
       expect(screen.getByTestId('bak-amount').hasAttribute('data-empty')).toBe(false);
     });
 
+    it('puts the fee at the end of the presets row, or of the block line when there are no presets', () => {
+      const { container, unmount } = render(<BakCard meta={{ ...meta, commission: { bps: 100, router: earn.commission.router } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').parentElement!.className).toBe('jebi-bak__chiprow');
+      expect(container.querySelectorAll('[data-testid="bak-commission"]').length).toBe(1);
+      unmount();
+      const noAmount = { ...meta, links: { calls: [{ href: '/api/calls/x', label: 'Mint' }] }, commission: { bps: 100, router: earn.commission.router } };
+      render(<BakCard meta={noAmount} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').parentElement!.className).toBe('jebi-bak__metaline');
+    });
+
     it('shows the fee in one short line: included in a typed amount, on top of a fixed price', () => {
       const { unmount } = render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: true } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
       expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%');
