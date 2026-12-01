@@ -40,7 +40,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
         position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
         backgroundImage: "linear-gradient(180deg, rgba(18,15,11,0) 45%, rgba(18,15,11,.64) 100%)",
       }} />
-      <div style={{ display: "flex", position: "absolute", top: 24, right: 24, bottom: 24, left: 24, border: "1px solid rgba(245,242,234,.25)", borderRadius: 25 }} />
       <div style={{ display: "flex", position: "absolute", top: 62, left: 70, right: 70, alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 34, fontWeight: 700 }}>
           <img alt="" src={`data:image/png;base64,${logo}`} width={48} height={48} style={{ borderRadius: 12 }} />
@@ -68,7 +67,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
       </div>
       <div style={{
         display: "flex", position: "absolute", left: 70, right: 70, bottom: 58, justifyContent: "space-between",
-        borderTop: "1px solid rgba(245,242,234,.25)", paddingTop: 23, color: "#e1d6bf", fontSize: 23,
+        color: "#e1d6bf", fontSize: 23,
       }}>
         <span>{shortAddress(standing.account)}</span><span>jebi.app/points</span>
       </div>

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Address, RowsSkeleton } from "../_components/ui/bits";
+import { RowsSkeleton } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
 import { MoiBadgeTag, MoiBadges } from "./MoiBadges";
 import { formatMoiRank } from "./rank-card";
@@ -21,7 +21,7 @@ export function GenesisRewards({ account, onConnect }: { account?: string; onCon
   const query = useQuery({
     queryKey: ["points", "genesis", account?.toLowerCase()],
     queryFn: async ({ signal }) => {
-      const res = await fetch(account ? `/api/points/rewards?account=${account}` : "/api/points/rewards", { signal });
+      const res = await fetch(account ? `/api/points/rewards?limit=1&account=${account}` : "/api/points/rewards?limit=1", { signal });
       if (!res.ok) throw new Error("Genesis season is unavailable");
       return await res.json() as Rewards;
     },
@@ -81,21 +81,21 @@ function GenesisArt({ award }: { award: AwardKind | undefined }) {
 }
 
 function GenesisSeason({ data, account, onConnect }: { data: Rewards; account?: string; onConnect: () => void }) {
-  const { season, leaderboard, me, draw } = data;
+  const { season, me, draw } = data;
   const place = me?.rank ?? null;
   const topRank = place !== null && place <= GENESIS_REWARD_LIMIT;
-  const appeal = season.phase === "drawing" && draw ? `Waiting for verified randomness from Quicknet round ${number.format(draw.round)}.` : null;
+  const drawStatus = season.phase === "drawing" && draw ? `Waiting for verified randomness from Quicknet round ${number.format(draw.round)}.` : null;
 
   return (
     <>
-      <p className="genesis-intro">
-        JEBI awards up to {number.format(GENESIS_REWARD_LIMIT)} Genesis SBTs by season rank and up to {GENESIS_DRAW_LIMIT} through a draw for the remaining eligible wallets.
-        Each wallet can earn one. Awards appear on JEBI when the season ends.
-      </p>
-      <div className="genesis-grid">
+      <div className="points-columns genesis-grid">
         <GenesisArt award={me?.award?.kind} />
         <div className="genesis-wallet panel panel-pad">
           <h3 className="h-item">Your season</h3>
+          <p className="genesis-intro">
+            Up to {number.format(GENESIS_REWARD_LIMIT)} SBTs by rank and {GENESIS_DRAW_LIMIT} by draw for the remaining eligible wallets.
+            JEBI awards one per wallet when the season ends.
+          </p>
           {me ? (
             <>
               <dl className="genesis-metrics">
@@ -147,31 +147,13 @@ function GenesisSeason({ data, account, onConnect }: { data: Rewards; account?: 
         </div>
       </div>
 
-      <div className="genesis-ranking">
-        <div className="genesis-ranking-head">
-          <div><h3 className="h-item">Season leaderboard</h3>
-            <p className="meta mt-1">Card execution and creator MOI earned during Genesis.</p></div>
-          {draw && <a className="btn btn-quiet btn-sm" href="/api/points/rewards/draw" target="_blank" rel="noopener noreferrer">Verify draw <Icon name="open" /></a>}
-        </div>
-        {appeal && <p className="meta mt-4" role="status">{appeal}</p>}
-        {!leaderboard.length ? <p className="meta mt-4 border-t border-line pt-4">{season.phase === "final" ? "No wallets qualified for the ranked edition." : "No wallets have qualified for the ranked edition yet."}</p> : (
-          <table className="mt-4 w-full text-[14px]">
-            <thead><tr className="label border-b border-line text-left"><th scope="col" className="pb-2">Rank</th><th scope="col" className="pb-2">Wallet</th><th scope="col" className="pb-2 text-right">MOI</th></tr></thead>
-            <tbody className="row-list">
-              {leaderboard.map((entry) => (
-                <tr key={entry.account} aria-current={entry.account === account?.toLowerCase() ? "true" : undefined}>
-                  <td className="num py-2.5">{formatMoiRank(entry.rank)}</td>
-                  <td className="py-2.5"><Address value={entry.account} /></td>
-                  <td className="num py-2.5 text-right">{number.format(entry.points)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <div className="genesis-foot">
+        <p className="meta">
+          A card earns Community Pick after {COMMUNITY_PICK_USERS} distinct wallets run it. <Link className="link" href="/explore">See this week’s card spotlight</Link>
+        </p>
+        {draw && <a className="btn btn-quiet btn-sm" href="/api/points/rewards/draw" target="_blank" rel="noopener noreferrer">Verify draw <Icon name="open" /></a>}
       </div>
-      <p className="meta mt-5">
-        A card earns Community Pick after {COMMUNITY_PICK_USERS} distinct wallets run it. <Link className="link" href="/explore">See this week’s card spotlight</Link>
-      </p>
+      {drawStatus && <p className="meta mt-3" role="status">{drawStatus}</p>}
     </>
   );
 }

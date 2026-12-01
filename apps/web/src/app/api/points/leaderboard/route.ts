@@ -1,35 +1,37 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { errorReply, options, rateLimit } from '@/lib/http';
-import { prisma } from '@/lib/db';
-import { CORS_HEADERS } from '@/lib/cors';
+import type { NextRequest } from "next/server";
+import { errorReply, fail, json, options, rateLimit } from "@/lib/http";
 import { readMoiBadges } from "@/lib/moi-badges";
-import { parseLimit } from '@/lib/cards';
+import { parseLimit } from "@/lib/cards";
+import { readAllTimeLeaderboard } from "@/lib/moi-ranking";
+import { readGenesisLeaderboard } from "@/lib/moi-season";
 
 export const OPTIONS = options;
 
-/** GET /api/points/leaderboard?limit= — top accounts by total MOI points. */
+/** GET /api/points/leaderboard retains its top-N shape; page and scope opt into the paged board. */
 export async function GET(req: NextRequest) {
   try {
-    rateLimit(req, 'points', 'read');
-  } catch (e) {
-    return errorReply(e, 'points');
+    rateLimit(req, "points", "read");
+    const params = req.nextUrl.searchParams;
+    const scope = params.get("scope") ?? "all";
+    if (scope !== "all" && scope !== "genesis") return fail("invalid scope");
+    const rawPage = params.get("page");
+    const page = Number(rawPage ?? "1");
+    if (rawPage !== null && (!/^\d+$/.test(rawPage) || !Number.isSafeInteger(page) || page < 1)) return fail("invalid page");
+    let limit: number;
+    try {
+      limit = parseLimit(params.get("limit"), 20, 100);
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+    const { leaderboard, pagination } = await (scope === "genesis" ? readGenesisLeaderboard : readAllTimeLeaderboard)(page, limit);
+    const badges = params.get("badges") === "1" ? await readMoiBadges(leaderboard.map((row) => row.account)) : undefined;
+
+    return json({
+      leaderboard,
+      ...(badges && { badges }),
+      ...((rawPage !== null || params.has("scope")) && { pagination }),
+    });
+  } catch (error) {
+    return errorReply(error, "points-leaderboard");
   }
-  let limit: number;
-  try {
-    limit = parseLimit(req.nextUrl.searchParams.get('limit'), 20, 100);
-  } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 400, headers: CORS_HEADERS });
-  }
-  const rows = await prisma.pointEvent.groupBy({
-    by: ['account'],
-    _sum: { points: true },
-    orderBy: [{ _sum: { points: 'desc' } }, { account: 'asc' }],
-    take: limit,
-  });
-  const badges = req.nextUrl.searchParams.get('badges') === '1'
-    ? await readMoiBadges(rows.map((row) => row.account)) : undefined;
-  return NextResponse.json({
-    ...(badges && { badges }),
-    leaderboard: rows.map((r, i) => ({ rank: i + 1, account: r.account, points: r._sum.points ?? 0 })),
-  }, { headers: CORS_HEADERS });
 }

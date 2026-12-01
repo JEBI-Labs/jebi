@@ -376,6 +376,16 @@ describe('MOI rank sharing', () => {
       const expected = { account, rank: 23, points: 1_000_000 };
       expect(board.leaderboard[22]).toEqual(expected);
       expect(await (await find(`0x${account.slice(2).toUpperCase()}`)).json()).toEqual({ standing: expected });
+      const page = await (await getLeaderboard(request('/api/points/leaderboard?limit=6&page=4&badges=1'))).json();
+      expect(page.leaderboard).toEqual(board.leaderboard.slice(18, 24));
+      expect(page.pagination).toMatchObject({ page: 4, pageSize: 6, totalPages: expect.any(Number) });
+      expect(page.badges[account]).toContain('firstFlight');
+      expect(board.pagination).toBeUndefined();
+
+      const last = await (await getLeaderboard(request('/api/points/leaderboard?limit=6&page=1000'))).json();
+      expect(last.pagination.page).toBe(last.pagination.totalPages);
+      expect(last.leaderboard.at(-1).rank).toBe(last.pagination.total);
+      expect((await getLeaderboard(request('/api/points/leaderboard?page=0'))).status).toBe(400);
     } finally {
       await prisma.pointEvent.deleteMany({ where: { account: { in: accounts } } });
     }
