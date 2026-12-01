@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server';
-import { verifyMessage, type Hex } from 'viem';
 import { errorReply, fail, json, options, rateLimit, readJson } from '@/lib/http';
 import { prisma } from '@/lib/db';
 import { INVITE_CODE_RE, SIGNATURE_MAX_AGE_SECONDS, referralMessage } from '@/lib/moi-program';
 import { ACCOUNT_RE } from '@/lib/points';
 import { applyReferralAction, readMoiProgram } from '@/lib/referrals';
-import { CONFIG, giwaClient } from '@/lib/server-config';
+import { CONFIG } from '@/lib/server-config';
+import { isWalletSignature, verifyWalletProof } from '@/lib/wallet-proof';
 
 export const OPTIONS = options;
 
@@ -34,13 +34,11 @@ export async function POST(req: NextRequest) {
     if (typeof issuedAt !== 'number' || !Number.isSafeInteger(issuedAt) || issuedAt < now - SIGNATURE_MAX_AGE_SECONDS || issuedAt > now + 15) {
       return fail('Signature expired. Please sign again.');
     }
-    if (typeof signature !== 'string' || !/^0x(?:[0-9a-f]{2}){1,3072}$/i.test(signature)) return fail('Invalid wallet signature.');
+    if (!isWalletSignature(signature)) return fail('Invalid wallet signature.');
     const address = account.toLowerCase() as `0x${string}`;
     rateLimit(req, 'moi-program-wallet', 'write', address);
     const message = referralMessage(CONFIG.baseUrl, address, action, code, issuedAt);
-    const proof = { address, message, signature: signature as Hex };
-    const recovered = signature.length === 132 && await verifyMessage(proof).catch(() => false);
-    if (!recovered && !await giwaClient.verifyMessage(proof)) return fail('Wallet signature did not match.', 401);
+    if (!await verifyWalletProof(address, message, signature)) return fail('Wallet signature did not match.', 401);
     return json(await applyReferralAction(prisma, address, action, code), 200, { 'Cache-Control': 'no-store' });
   } catch (error) {
     return errorReply(error, 'points.referrals');

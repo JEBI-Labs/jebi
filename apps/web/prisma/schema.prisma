@@ -86,6 +86,25 @@ model Referral {
   @@index([inviter, qualifiedAt])
 }
 
+/// A verified numeric X ID belongs to one wallet, even if the profile is renamed.
+model WalletXIdentity {
+  account  String   @id
+  xUserId  String   @unique
+  linkedAt DateTime @default(now())
+}
+
+/// Short-lived browser session for wallet proof and OAuth PKCE. No provider tokens are retained.
+model XLinkFlow {
+  key          String   @id
+  account      String
+  expiresAt    DateTime
+  invite       String?
+  state        String?
+  codeVerifier String?
+
+  @@index([expiresAt])
+}
+
 /// The relayer key's transactions (sponsored calls and bundles), one row per nonce: the
 /// single-writer nonce manager, receipt reconciliation and stuck-transaction replacement
 /// (lib/relayer-tx.ts). `txHash` is the latest broadcast; earlier ones are in `prevHashes`.

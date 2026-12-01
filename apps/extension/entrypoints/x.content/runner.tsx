@@ -38,7 +38,7 @@ export type RunnerHelp =
   | null;
 
 export interface PointsClaim {
-  status: 'pending' | 'credited' | 'already' | 'failed';
+  status: 'pending' | 'credited' | 'already' | 'failed' | 'link-required' | 'before-link';
   points?: number;
 }
 
@@ -70,6 +70,8 @@ export async function claimPoints(
       body = claimBody(shortId, txHash, stages?.slice(0, 1));
       continue;
     }
+    if (res.status === 403) return { status: 'link-required' };
+    if (res.status === 422) return { status: 'before-link' };
     if (!res.ok) return { status: 'failed' };
     if (res.body?.alreadyClaimed) return { status: 'already' };
     const mine = (res.body?.credited ?? []).filter((c) => c.account?.toLowerCase() === account?.toLowerCase());
@@ -624,6 +626,8 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
           )}
           {r.claim.status === 'already' && 'Points for this transaction were already credited.'}
           {r.claim.status === 'failed' && 'Your transaction confirmed, but points could not be credited right now.'}
+          {r.claim.status === 'link-required' && <>Transaction confirmed. <a href={SITE.points} target="_blank" rel="noopener noreferrer">Link X on the Points page</a> to earn MOI on future runs.</>}
+          {r.claim.status === 'before-link' && 'This transaction confirmed before you linked X. Your next eligible run can earn MOI.'}
         </p>
       )}
     </div>

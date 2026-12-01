@@ -5,6 +5,7 @@ import { HttpError } from './http';
 import { missionPeriods, type MoiProgramState, type ReferralAction } from './moi-program';
 import type { Credit } from './points';
 import { withLock, type Tx } from './reservation';
+import { linkedAt, pointsRequireX, X_LINK_REQUIRED } from './x-identity';
 
 function earlierPaidRun(store: Pick<Tx, 'pointClaim'>, account: string) {
   return store.pointClaim.findFirst({
@@ -16,7 +17,7 @@ function earlierPaidRun(store: Pick<Tx, 'pointClaim'>, account: string) {
 export async function readMoiProgram(db: PrismaClient, account: string, now = new Date()): Promise<MoiProgramState> {
   const { day, week, nextDay, nextWeek } = missionPeriods(now);
   const where = { executor: account, chainId: CHAIN_ID, executorPoints: { gt: 0 } };
-  const [daily, weekly, code, accepted, pending, qualified, rewarded, prior] = await db.$transaction([
+  const [daily, weekly, code, accepted, pending, qualified, rewarded, prior, identity] = await db.$transaction([
     db.pointClaim.count({ where: { ...where, createdAt: { gte: day, lt: nextDay } } }),
     db.pointClaim.count({ where: { ...where, createdAt: { gte: week, lt: nextWeek } } }),
     db.referralCode.findUnique({ where: { account }, select: { code: true } }),
@@ -25,8 +26,10 @@ export async function readMoiProgram(db: PrismaClient, account: string, now = ne
     db.referral.aggregate({ where: { inviter: account, qualifiedAt: { not: null } }, _count: { _all: true }, _sum: { inviterPoints: true } }),
     db.referral.count({ where: { inviter: account, inviterPoints: { gt: 0 } } }),
     earlierPaidRun(db, account),
+    linkedAt(db, account),
   ], { isolationLevel: 'RepeatableRead' });
   return {
+    xLinked: !!identity,
     daily: { runs: daily, resetsAt: nextDay.toISOString() },
     weekly: { runs: weekly, resetsAt: nextWeek.toISOString() },
     referral: {
@@ -40,12 +43,15 @@ export async function readMoiProgram(db: PrismaClient, account: string, now = ne
 /** An accepted invite and an execution claim use the same lock so neither can overtake the other. */
 export function applyReferralAction(db: PrismaClient, account: string, action: ReferralAction, code: string) {
   return withLock(db, 'points', async (tx) => {
+    const requireX = pointsRequireX();
+    if (requireX && !await linkedAt(tx, account)) throw new HttpError(403, X_LINK_REQUIRED);
     if (action === 'create-code') {
       return tx.referralCode.upsert({ where: { account }, create: { account, code: randomBytes(8).toString('hex') }, update: {}, select: { code: true } });
     }
     const owner = await tx.referralCode.findUnique({ where: { code }, select: { account: true } });
     if (!owner) throw new HttpError(404, 'Invite code not found.');
     if (owner.account === account) throw new HttpError(400, 'You cannot use your own invite code.');
+    if (requireX && !await linkedAt(tx, owner.account)) throw new HttpError(409, 'The inviter must link X before you can accept this invite.');
     const accepted = await tx.referral.findUnique({ where: { invitee: account }, select: { inviter: true } });
     if (accepted?.inviter === owner.account) return { accepted: true };
     if (accepted) throw new HttpError(409, 'This wallet has already accepted an invite.');
@@ -59,11 +65,15 @@ export function applyReferralAction(db: PrismaClient, account: string, action: R
 export async function qualifyReferral(tx: Tx, claim: {
   executor: string; creator: string; chainId: number; free: boolean;
   minedAt?: Date; txHash: string;
-}, executorPoints: number, now: Date): Promise<Credit[]> {
+}, executorPoints: number, now: Date, requireX = false): Promise<Credit[]> {
   const invitee = claim.executor.toLowerCase();
   if (claim.chainId !== CHAIN_ID || claim.free || executorPoints <= 0 || !claim.minedAt || claim.creator.toLowerCase() === invitee) return [];
   const referral = await tx.referral.findUnique({ where: { invitee } });
   if (!referral || referral.qualifiedAt || claim.minedAt < referral.createdAt) return [];
+  if (requireX) {
+    const inviter = await linkedAt(tx, referral.inviter);
+    if (!inviter || inviter.linkedAt > claim.minedAt) return [];
+  }
   const rewarded = await tx.referral.count({ where: { inviter: referral.inviter, inviterPoints: { gt: 0 } } });
   const inviterPoints = rewarded < MOI_PROGRAM.rewardedInvites ? MOI_PROGRAM.inviterBonus : 0;
   await tx.referral.update({ where: { invitee }, data: { qualifiedAt: now, qualifyingTxHash: claim.txHash, inviterPoints } });

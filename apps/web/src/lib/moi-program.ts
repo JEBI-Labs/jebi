@@ -30,6 +30,7 @@ export function missionPeriods(now: Date) {
 export type ReferralStatus = 'available' | 'pending' | 'qualified' | 'ineligible';
 
 export interface MoiProgramState {
+  xLinked: boolean;
   daily: { runs: number; resetsAt: string };
   weekly: { runs: number; resetsAt: string };
   referral: { code: string | null; status: ReferralStatus; pending: number; qualified: number; rewarded: number; earned: number };

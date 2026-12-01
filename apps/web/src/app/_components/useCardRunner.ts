@@ -23,7 +23,7 @@ export type RunnerHelp =
   | null;
 
 export interface PointsClaim {
-  status: "pending" | "credited" | "already" | "failed";
+  status: "pending" | "credited" | "already" | "failed" | "link-required" | "before-link";
   points?: number;
 }
 
@@ -205,6 +205,10 @@ export function useCardRunner(initialMeta: CallGetResponse) {
             continue;
           }
           const body = await res.json().catch(() => ({}));
+          if (res.status === 403 || res.status === 422) {
+            setClaim({ status: res.status === 403 ? "link-required" : "before-link" });
+            return;
+          }
           if (!res.ok) {
             setClaim({ status: "failed" });
             return;

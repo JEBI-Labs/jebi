@@ -131,6 +131,8 @@ export function RunnableCard({
             {r.claim.status === "pending" && "Crediting your MOI points…"}
             {r.claim.status === "already" && "Points for this transaction were already credited."}
             {r.claim.status === "failed" && "Your transaction confirmed, but points could not be credited right now."}
+            {r.claim.status === "link-required" && <>Transaction confirmed. <Link className="link" href="/points">Link X on the Points page</Link> to earn MOI on future runs.</>}
+            {r.claim.status === "before-link" && "This transaction confirmed before you linked X. Your next eligible run can earn MOI."}
           </span>
         </p>
       )}

@@ -1,0 +1,109 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { CHAIN_ID } from '@jebi/core';
+import { CONFIG } from './server-config';
+import { HttpError } from './http';
+import { prisma } from './db';
+import { type Tx } from './reservation';
+
+export const X_LINK_SECONDS = 600;
+export const X_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+export const X_LINK_CALLBACK = '/api/identity/x/callback';
+export const X_LINK_REQUIRED = 'Link X on the Points page before earning MOI.';
+
+export const pointsRequireX = () => process.env.JEBI_REQUIRE_X_LINK === 'true';
+
+export function xOAuthConfig() {
+  const clientId = process.env.JEBI_X_CLIENT_ID?.trim();
+  const clientSecret = process.env.JEBI_X_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return undefined;
+  return { clientId, clientSecret, redirectUri: `${CONFIG.baseUrl}${X_LINK_CALLBACK}` };
+}
+
+const token = () => randomBytes(32).toString('base64url');
+export const hashFlow = (value: string) => createHash('sha256').update(value).digest('base64url');
+
+export const xFlowCookie = () => ({
+  name: CONFIG.baseUrl.startsWith('https://') ? '__Host-jebi-x-flow' : 'jebi-x-flow',
+  httpOnly: true,
+  secure: CONFIG.baseUrl.startsWith('https://'),
+  sameSite: 'lax' as const,
+  path: '/',
+});
+
+export function xWalletMessage(account: string, key: string) {
+  return ['JEBI Link X Account', `Site: ${CONFIG.baseUrl}`, `Wallet: ${account}`, `Network: GIWA Sepolia (${CHAIN_ID})`, `Challenge: ${key}`].join('\n');
+}
+
+export function linkedAt(db: Pick<Tx, 'walletXIdentity'>, account: string) {
+  return db.walletXIdentity.findUnique({ where: { account }, select: { linkedAt: true } });
+}
+
+export async function beginXFlow(account: string, invite?: string) {
+  const cookie = token();
+  const key = hashFlow(cookie);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + X_LINK_SECONDS * 1000);
+  await prisma.$transaction([
+    prisma.xLinkFlow.deleteMany({ where: { expiresAt: { lte: now } } }),
+    prisma.xLinkFlow.create({ data: { key, account, invite, expiresAt } }),
+  ]);
+  return { cookie, message: xWalletMessage(account, key) };
+}
+
+export async function authorizeXFlow(cookie: string, account: string, oauth: NonNullable<ReturnType<typeof xOAuthConfig>>) {
+  const state = token();
+  const codeVerifier = token();
+  const updated = await prisma.xLinkFlow.updateMany({
+    where: { key: hashFlow(cookie), account, state: null, expiresAt: { gt: new Date() } },
+    data: { state, codeVerifier },
+  });
+  if (updated.count !== 1) throw new HttpError(409, 'This wallet challenge expired. Start again.');
+
+  const url = new URL('https://x.com/i/oauth2/authorize');
+  url.search = new URLSearchParams({
+    response_type: 'code', client_id: oauth.clientId, redirect_uri: oauth.redirectUri,
+    scope: 'users.read tweet.read', state, code_challenge: hashFlow(codeVerifier), code_challenge_method: 'S256',
+  }).toString().replaceAll('+', '%20');
+  return url.href;
+}
+
+export async function consumeXFlow(cookie: string, state: string) {
+  const where = { key: hashFlow(cookie), state, expiresAt: { gt: new Date() } };
+  const flow = await prisma.xLinkFlow.findFirst({ where });
+  if (!flow?.codeVerifier) return undefined;
+  const deleted = await prisma.xLinkFlow.deleteMany({ where });
+  return deleted.count === 1 ? { account: flow.account, invite: flow.invite, codeVerifier: flow.codeVerifier } : undefined;
+}
+
+export async function xUserId(code: string, codeVerifier: string, oauth: NonNullable<ReturnType<typeof xOAuthConfig>>) {
+  const response = await fetch('https://api.x.com/2/oauth2/token', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${oauth.clientId}:${oauth.clientSecret}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: oauth.redirectUri, code_verifier: codeVerifier }),
+  });
+  if (!response.ok) throw new Error('X authorization could not be exchanged');
+  const { access_token: accessToken } = await response.json();
+  if (typeof accessToken !== 'string' || !accessToken) throw new Error('X did not return an access token');
+  const profile = await fetch('https://api.x.com/2/users/me', {
+    headers: { Authorization: `Bearer ${accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(8_000), cache: 'no-store',
+  });
+  if (!profile.ok) throw new Error('X account verification failed');
+  const { data } = await profile.json();
+  if (typeof data?.id !== 'string' || !/^\d{1,32}$/.test(data.id)) throw new Error('X did not return an account ID');
+  return data.id;
+}
+
+export async function bindXIdentity(account: string, userId: string): Promise<boolean> {
+  try {
+    await prisma.walletXIdentity.create({ data: { account, xUserId: userId } });
+    return true;
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+    const existing = await prisma.walletXIdentity.findUnique({ where: { account }, select: { xUserId: true } });
+    return existing?.xUserId === userId;
+  }
+}
