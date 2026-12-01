@@ -200,7 +200,9 @@ export function useCardRunner(initialMeta: CallGetResponse) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(claimBody(shortId, txHash, stages)),
           });
-          if (res.status === 409) {
+          // 409: the server's RPC has not seen the transaction (or its block) yet. 502/503: a
+          // passing RPC failure. Both are worth another try; anything else is final.
+          if (res.status === 409 || res.status === 502 || res.status === 503) {
             await sleep(2000 * (attempt + 1));
             continue;
           }
