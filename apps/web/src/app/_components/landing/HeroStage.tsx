@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 
 /**
- * The landing hero's container. With a fine pointer and motion allowed, it follows the pointer:
+ * Shared hero container. With a fine pointer and motion allowed, it follows the pointer:
  * --px / --py (−1…1 from the centre) drive the photograph's parallax and the fan's tilt in CSS,
  * written at most once per frame. Touch, keyboard and reduced motion get the still hero.
  */
-export function HeroStage({ children }: { children: React.ReactNode }) {
+export function HeroStage({ children, className = "hero" }: { children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -39,5 +39,5 @@ export function HeroStage({ children }: { children: React.ReactNode }) {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  return <div ref={ref} className="hero" data-stage="">{children}</div>;
+  return <div ref={ref} className={className} data-stage="">{children}</div>;
 }
