@@ -182,6 +182,9 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                     ))}
                   </ul>
                 )}
+                {points.data!.eventCount > points.data!.events.length && (
+                  <p className="meta mt-3 num">Latest {points.data!.events.length} of {points.data!.eventCount}</p>
+                )}
               </>
             )}
           </section>
