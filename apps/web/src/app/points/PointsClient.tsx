@@ -55,16 +55,16 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   ];
 
   return (
-    <div className="container-page page">
-      <header className="panel panel-pad">
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+    <div className="container-page page points-page">
+      <header className="points-hero">
+        <div className="points-columns items-end">
           <div>
-            <p className="meta mb-2">GIWA Sepolia</p>
-            <h1 className="h-page">Points</h1>
-            <p className="lede mt-3">Earn MOI by running cards, getting your cards run, and inviting other wallets.</p>
+            <p className="live hero-in mb-4"><span className="seed-dot" aria-hidden="true" /> GIWA Sepolia</p>
+            <h1 className="h-display hero-in" style={{ "--i": 1 } as React.CSSProperties}>Points</h1>
+            <p className="lede hero-in mt-4" style={{ "--i": 2 } as React.CSSProperties}>Earn MOI when you run a card, someone runs yours, or a friend you invite completes their first eligible run.</p>
             {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite <Icon name="arrow-right" /></a>}
           </div>
-          <dl className="grid grid-cols-2 gap-6 border-t border-line pt-4 md:min-w-64 md:border-t-0 md:border-l md:py-1 md:pl-6">
+          <dl className="points-totals hero-in grid grid-cols-2 gap-5" style={{ "--i": 3 } as React.CSSProperties}>
             <div><dt className="meta">MOI balance</dt><dd className="num mt-1 text-2xl text-amber-text">{points.data?.total.toLocaleString("en-US") ?? "—"}</dd></div>
             <div><dt className="meta">Top 20 rank</dt><dd className="num mt-1 text-2xl">{rank ? `#${rank}` : "—"}</dd></div>
           </dl>
@@ -83,7 +83,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         )}
       </header>
 
-      <nav className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Points sections">
+      <nav className="points-nav flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-3" aria-label="Points sections">
         {!other && <><a className="btn btn-ghost btn-sm" href="#missions">Missions</a><a className="btn btn-ghost btn-sm" href="#referrals">Referrals</a></>}
         <a className="btn btn-ghost btn-sm" href="#leaderboard">Leaderboard</a>
         <a className="btn btn-ghost btn-sm" href="#history">History</a>
@@ -102,7 +102,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         xOutcome={xOutcome}
       />}
 
-      <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <div className="points-columns points-history">
         <section id="history" className="scroll-mt-24" aria-labelledby="mine">
           <h2 id="mine" className="h-section">{other ? "Points" : "Your points"}</h2>
           {!mounted && !viewAccount ? (
@@ -205,7 +205,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         </section>
       </div>
 
-      <details className="panel panel-pad mt-8">
+      <details className="mt-8 border-t border-line pt-5">
         <summary className="h-item cursor-pointer">How MOI is earned</summary>
         <ul className="row-list mt-2">
           {earn.map((rule) => (

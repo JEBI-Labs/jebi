@@ -73,12 +73,17 @@ export async function qualifyReferral(tx: Tx, claim: {
   if (claim.chainId !== CHAIN_ID || claim.free || executorPoints <= 0 || !claim.minedAt || claim.creator.toLowerCase() === invitee) return [];
   const referral = await tx.referral.findUnique({ where: { invitee } });
   if (!referral || referral.qualifiedAt || claim.minedAt < referral.createdAt) return [];
-  if (requireX) {
-    const inviter = await linkedAt(tx, referral.inviter);
-    if (!inviter || inviter.linkedAt > claim.minedAt) return [];
+  let inviterPoints: number = MOI_PROGRAM.inviterBonus;
+  const inviter = await linkedAt(tx, referral.inviter);
+  const inviterVerified = !!inviter && inviter.linkedAt <= claim.minedAt;
+  if (requireX && !inviterVerified) return [];
+  if (!requireX) {
+    const rewarded = await tx.referral.count({ where: { inviter: referral.inviter, inviterPoints: { gt: 0 } } });
+    if (rewarded >= MOI_PROGRAM.walletOnlyReferralLimit) {
+      const guest = await linkedAt(tx, invitee);
+      if (!inviterVerified || !guest || guest.linkedAt > claim.minedAt) inviterPoints = 0;
+    }
   }
-  const rewarded = await tx.referral.count({ where: { inviter: referral.inviter, inviterPoints: { gt: 0 } } });
-  const inviterPoints = rewarded < MOI_PROGRAM.rewardedInvites ? MOI_PROGRAM.inviterBonus : 0;
   await tx.referral.update({ where: { invitee }, data: { qualifiedAt: now, qualifyingTxHash: claim.txHash, inviterPoints } });
   const credits: Credit[] = [{ account: invitee, reason: POINT_REASONS.referralInvitee, points: MOI_PROGRAM.inviteeBonus }];
   if (inviterPoints) credits.push({ account: referral.inviter, reason: POINT_REASONS.referralInviter, points: inviterPoints });

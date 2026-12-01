@@ -21,4 +21,4 @@ export const POINT_REASONS = {
 
 export type PointReason = (typeof POINT_REASONS)[keyof typeof POINT_REASONS];
 
-export const MOI_PROGRAM = { dailyRuns: 1, weeklyRuns: 3, inviterBonus: 20, inviteeBonus: 10, rewardedInvites: 5 } as const;
+export const MOI_PROGRAM = { dailyRuns: 1, weeklyRuns: 3, inviterBonus: 20, inviteeBonus: 10, walletOnlyReferralLimit: 5 } as const;

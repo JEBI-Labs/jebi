@@ -29,6 +29,18 @@ export function missionPeriods(now: Date) {
 
 export type ReferralStatus = 'available' | 'pending' | 'qualified' | 'ineligible';
 
+/** Keep one achieved milestone in view and always offer further goals. */
+export function referralGoals(rewarded: number): number[] {
+  const initial = [1, 3, 5, 10, 25, 50, 100];
+  const next = initial.findIndex((goal) => goal > rewarded);
+  if (next < 0) {
+    const recent = Math.floor(rewarded / 50) * 50;
+    return [recent, recent + 50, recent + 100, recent + 150];
+  }
+  const first = Math.max(0, next - 1);
+  return [...initial, 150, 200].slice(first, first + 4);
+}
+
 export interface MoiProgramState {
   xLinked: boolean;
   milestones: { firstRun: boolean; firstCreatorRun: boolean };
