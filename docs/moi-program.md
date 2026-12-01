@@ -6,6 +6,7 @@ JEBI adapts [Ammora Season 2](https://ammora.org/waitlist)'s daily and weekly mi
 
 - The daily mission tracks one credited GIWA Sepolia card transaction. It resets at 00:00 UTC.
 - The weekly mission tracks three credited GIWA Sepolia card transactions. It resets on Monday at 00:00 UTC. One batched transaction counts as one run.
+- One-time missions track the first credited run, the first creator credit, and the first qualified referral. Existing eligible activity counts toward these milestones.
 - The missions use the time when a verified claim enters the ledger. Completing a mission tracks progress and uses existing execution points. MOI are off-chain testnet activity points.
 - Regular execution, creator rewards, daily limits, earnings, and leaderboard ranking continue to read the existing claims and events. Referral bonuses also appear in the points history and leaderboard.
 
@@ -15,6 +16,7 @@ JEBI adapts [Ammora Season 2](https://ammora.org/waitlist)'s daily and weekly mi
 2. A guest connects a wallet and signs to accept the code. A wallet can accept one invite from a different wallet, before its first credited value-moving GIWA run. The accepted invite is pending.
 3. The first eligible receipt qualifies the invite. It must come from a value-moving GIWA Sepolia card published by another wallet, be mined after acceptance, and award execution points under the existing limits.
 4. Qualification adds **20 MOI** for the inviter and **10 MOI** for the invitee. Each inviter receives bonuses for up to **five** qualified wallets. Subsequent eligible invitees still receive 10 MOI. The inviter can see pending, qualified, rewarded, and total referral MOI on `/points`.
+5. The referral dashboard tracks cumulative milestones at one, three, and five qualified invites. They show the existing inviter rewards of 20, 60, and 100 MOI. Reaching a milestone does not add a separate ledger credit.
 
 ## Verification and rollout
 
@@ -34,4 +36,4 @@ With `JEBI_REQUIRE_X_LINK=true`, anyone can view cards, existing points and the 
 
 Create a confidential OAuth 2.0 app for JEBI in the X Developer Console with the callback `https://jebi.app/api/identity/x/callback`. Put its client ID and secret in Render as `JEBI_X_CLIENT_ID` and `JEBI_X_CLIENT_SECRET`. Use the canonical JEBI origin for `NEXT_PUBLIC_BASE_URL`. The wallet signature is tied to a short-lived browser challenge. OAuth uses state and PKCE, preserves a pending invite link across the redirect, and saves the numeric X ID without retaining OAuth tokens. Each wallet and X ID can be paired once. [X OAuth documentation](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code)
 
-The additive identity migration creates two tables. Deploy with the gate disabled until credentials are ready. With test OAuth credentials, verify a successful authorization, an identity collision, and credit from a new test receipt. Enable `JEBI_REQUIRE_X_LINK` in Render after that check. Card execution and withdrawals continue through their existing wallet flows.
+The additive identity migration creates two tables. X OAuth 2.0 returns an access token. The authenticated profile lookup that resolves its stable numeric ID uses X API credits. JEBI keeps this path disabled by default, even with saved credentials. It requires an explicit `JEBI_X_ALLOW_PAID_PROFILE_LOOKUP=true` before exposing linking or enforcing `JEBI_REQUIRE_X_LINK`. Card execution and withdrawals continue through their existing wallet flows. [X API pricing](https://docs.x.com/x-api/getting-started/pricing)

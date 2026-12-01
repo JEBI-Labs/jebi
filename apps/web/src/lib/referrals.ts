@@ -17,7 +17,7 @@ function earlierPaidRun(store: Pick<Tx, 'pointClaim'>, account: string) {
 export async function readMoiProgram(db: PrismaClient, account: string, now = new Date()): Promise<MoiProgramState> {
   const { day, week, nextDay, nextWeek } = missionPeriods(now);
   const where = { executor: account, chainId: CHAIN_ID, executorPoints: { gt: 0 } };
-  const [daily, weekly, code, accepted, pending, qualified, rewarded, prior, identity] = await db.$transaction([
+  const [daily, weekly, code, accepted, pending, qualified, rewarded, prior, identity, firstRun, firstCreatorRun] = await db.$transaction([
     db.pointClaim.count({ where: { ...where, createdAt: { gte: day, lt: nextDay } } }),
     db.pointClaim.count({ where: { ...where, createdAt: { gte: week, lt: nextWeek } } }),
     db.referralCode.findUnique({ where: { account }, select: { code: true } }),
@@ -27,9 +27,12 @@ export async function readMoiProgram(db: PrismaClient, account: string, now = ne
     db.referral.count({ where: { inviter: account, inviterPoints: { gt: 0 } } }),
     earlierPaidRun(db, account),
     linkedAt(db, account),
+    db.pointClaim.findFirst({ where, select: { txHash: true } }),
+    db.pointEvent.findFirst({ where: { account, chainId: CHAIN_ID, reason: POINT_REASONS.creatorExecute, points: { gt: 0 } }, select: { id: true } }),
   ], { isolationLevel: 'RepeatableRead' });
   return {
     xLinked: !!identity,
+    milestones: { firstRun: !!firstRun, firstCreatorRun: !!firstCreatorRun },
     daily: { runs: daily, resetsAt: nextDay.toISOString() },
     weekly: { runs: weekly, resetsAt: nextWeek.toISOString() },
     referral: {

@@ -42,6 +42,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   });
   const mounted = mountedEarly;
   const me = connected?.toLowerCase();
+  const rank = board.data?.leaderboard.find((row) => row.account === address?.toLowerCase())?.rank;
   const connect = async () => {
     setConnecting(true);
     await connectWallet();
@@ -55,10 +56,19 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
 
   return (
     <div className="container-page page">
-      <header>
-        <h1 className="h-page">Points</h1>
-        <p className="lede mt-3">MOI points for using JEBI on GIWA: run cards, publish cards, and get your cards run.</p>
-        <p className="mt-3 text-[15px] text-text-muted">Made cards? <a className="link" href="#earnings">See the commission they earned</a> and withdraw it.</p>
+      <header className="panel panel-pad">
+        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <div>
+            <p className="meta mb-2">GIWA Sepolia</p>
+            <h1 className="h-page">Points</h1>
+            <p className="lede mt-3">Earn MOI by running cards, getting your cards run, and inviting other wallets.</p>
+            {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite <Icon name="arrow-right" /></a>}
+          </div>
+          <dl className="grid grid-cols-2 gap-6 border-t border-line pt-4 md:min-w-64 md:border-t-0 md:border-l md:py-1 md:pl-6">
+            <div><dt className="meta">MOI balance</dt><dd className="num mt-1 text-2xl text-amber-text">{points.data?.total.toLocaleString("en-US") ?? "—"}</dd></div>
+            <div><dt className="meta">Top 20 rank</dt><dd className="num mt-1 text-2xl">{rank ? `#${rank}` : "—"}</dd></div>
+          </dl>
+        </div>
         {viewAccount && (
           <p className="callout mt-6 max-w-2xl" data-testid="viewing-other">
             <Icon name="info" />
@@ -73,19 +83,13 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         )}
       </header>
 
-      <section aria-labelledby="rules" className="mt-10">
-        <h2 id="rules" className="sr-only">How you earn</h2>
-        <ul className="grid gap-3 sm:grid-cols-3">
-          {earn.map((r) => (
-            <li key={r.title} className="panel panel-pad">
-              <p className="num text-[15px] text-amber-text">+{r.pts} MOI</p>
-              <p className="h-item mt-4">{r.title}</p>
-              <p className="mt-1 text-[14px] leading-5 text-text-muted">{r.body}</p>
-            </li>
-          ))}
-        </ul>
-        <p className="meta mt-4"><span>Runs are verified on-chain before points are credited, once per transaction.</span></p>
-      </section>
+      <nav className="mt-4 flex flex-wrap gap-1 border-b border-line pb-3" aria-label="Points sections">
+        {!other && <><a className="btn btn-ghost btn-sm" href="#missions">Missions</a><a className="btn btn-ghost btn-sm" href="#referrals">Referrals</a></>}
+        <a className="btn btn-ghost btn-sm" href="#leaderboard">Leaderboard</a>
+        <a className="btn btn-ghost btn-sm" href="#history">History</a>
+        <a className="btn btn-ghost btn-sm" href="#earnings">Creator earnings</a>
+        {!address && <button type="button" className="btn btn-quiet btn-sm ml-auto" onClick={connect}>Connect wallet</button>}
+      </nav>
 
       {!other && <MoiProgram
         key={`${connected ?? "guest"}:${invite ?? ""}`}
@@ -99,7 +103,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
       />}
 
       <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
-        <section aria-labelledby="mine">
+        <section id="history" className="scroll-mt-24" aria-labelledby="mine">
           <h2 id="mine" className="h-section">{other ? "Points" : "Your points"}</h2>
           {!mounted && !viewAccount ? (
             <div className="mt-6"><div className="skeleton h-14 w-40" /><div className="mt-6"><RowsSkeleton rows={3} label="Loading your points" /></div></div>
@@ -156,7 +160,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
           )}
         </section>
 
-        <section aria-labelledby="board">
+        <section id="leaderboard" className="scroll-mt-24" aria-labelledby="board">
           <h2 id="board" className="h-section">Leaderboard</h2>
           {board.isLoading ? (
             <div className="mt-6"><RowsSkeleton rows={6} label="Loading the leaderboard" /></div>
@@ -201,7 +205,19 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         </section>
       </div>
 
-      <section aria-labelledby="earnings-title" className="mt-16" id="earnings">
+      <details className="panel panel-pad mt-8">
+        <summary className="h-item cursor-pointer">How MOI is earned</summary>
+        <ul className="row-list mt-2">
+          {earn.map((rule) => (
+            <li key={rule.title} className="flex items-center justify-between gap-3 py-3 last:pb-0">
+              <div><p className="text-[15px]">{rule.title}</p><p className="meta mt-1">{rule.body}</p></div>
+              <span className="num shrink-0 text-[14px] text-amber-text">+{rule.pts} MOI</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+
+      <section aria-labelledby="earnings-title" className="mt-12 scroll-mt-24" id="earnings">
         <h2 id="earnings-title" className="h-section">{other ? "Creator earnings" : "Your creator earnings"}</h2>
         <p className="mt-3 max-w-2xl text-[15px] text-text-muted">
           Cards that send ETH or spend tokens through JebiRouter include a 1% commission in the amount; 70% of it is credited to
