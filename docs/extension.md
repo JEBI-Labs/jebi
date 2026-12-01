@@ -549,7 +549,7 @@ and chain.
 ### Token-routed stages (JebiRouter `routeToken`)
 
 A stage whose block has a token route (e.g. `giwater.earn.deposit` in USDC, `sae.launchpad.buy` in
-tETH, `ammora.curve.buy` in WETH on the listed curve) comes back from `POST /api/calls/{id}` as an
+tETH, `ammora.curve.buy` in WETH on a listed curve) comes back from `POST /api/calls/{id}` as an
 approval of the JebiRouter (`0x7E05…6f65`) for amount + commission and a `routeToken` call on the
 router. ETH stages that route (`jebi.eth.transfer`, `jebi.nft.mint`) are a single `pay` / `route`
 call with the commission included in `value`. A typed amount is the total the runner spends: the

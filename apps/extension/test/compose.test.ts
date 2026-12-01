@@ -5,13 +5,24 @@ import {
 } from '../utils/compose';
 import { recoverTypedDataAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { cardContentHash, CARD_PUBLISH_NOTICE } from '@jebi/core';
+import { cardContentHash, CARD_PUBLISH_NOTICE, AMMORA_CURVES, blockCreatorParams, blockRegistry, initialParamValue, pickerOptions } from '@jebi/core';
 
 const field = (over: Partial<ParamField>): ParamField => ({
   name: 'x', label: 'Value', source: 'creator', unit: 'raw', kind: 'integer', required: true, ...over,
 });
 
 describe('validateField', () => {
+  it('closed lists (an Ammora curve): only an offered option passes; retired ones are not offered', () => {
+    const curve = blockCreatorParams(blockRegistry.get('ammora.curve.buy')!)[0];
+    const live = AMMORA_CURVES[0].value;
+    expect(initialParamValue(curve)).toBe(live);
+    expect(validateField(curve, live)).toBeNull();
+    expect(validateField(curve, live.toLowerCase())).toBeNull();
+    expect(validateField(curve, '0x5Cd191D81F460D08247CD96722148C0D29D1BC91')).toBe('Choose one of the listed options.');
+    const retired = AMMORA_CURVES.find((c) => 'retired' in c)!.value;
+    expect(validateField(curve, retired)).toBe('Choose one of the listed options.');
+    expect(pickerOptions(curve)!.map((o) => o.value)).not.toContain(retired);
+  });
   it('requires a value unless there is a default', () => {
     expect(validateField(field({ label: 'Recipient', kind: 'address', unit: 'address' }), '  ')).toBe('Recipient is required.');
     expect(validateField(field({ kind: 'integer', default: '5' }), '')).toBeNull();

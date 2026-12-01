@@ -264,7 +264,7 @@ call instead of a direct call if its block allows it ([registry.md](./registry.m
   `value = amount + fee`, `fee = floor(amount × bps / 10000)`.
 - **ETH, contract call** (`jebi.nft.mint`): `route(target, data, creator, cardId, maxFeeBps)`; a
   zero-value call carries no fee.
-- **Token** (`sae.launchpad.buy`, `ammora.curve.buy` on the listed curve, `giwater.earn.deposit`):
+- **Token** (`sae.launchpad.buy`, `ammora.curve.buy` on a listed curve, `giwater.earn.deposit`):
   `routeToken(target, data, tokenIn, amount, sweep, creator, cardId, maxFeeBps)`, and `approvals` is
   replaced by one `tokenIn.approve(router, amount + fee)` with the fee rounded up.
 

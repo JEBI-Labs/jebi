@@ -28,7 +28,7 @@ others run.
 
 | Term | Meaning |
 | --- | --- |
-| **block** | One contract function in the JEBI registry: target, ABI signature, where each argument comes from, optional approvals, routing and sponsorship flags. 16 seed blocks today ([registry.md](./registry.md)). |
+| **block** | One contract function in the JEBI registry: target, ABI signature, where each argument comes from, optional approvals, routing and sponsorship flags. 17 seed blocks today ([registry.md](./registry.md)). |
 | **call** | A card with one block. |
 | **chain call** | A card with 2–5 blocks run in order on the same card; a stage may run on Ethereum Sepolia (the GIWA bridge deposit). |
 | **card** | One stored, creator-signed definition (`template: "chain"`, 1–5 stages), opened as `/b/{shortId}`. |
@@ -69,7 +69,7 @@ registry. The full wire format is [protocol.md](./protocol.md).
 | --- | --- | --- |
 | Compose and publish | `/compose` (and the extension's Compose tab): pick 1–5 blocks, fill creator params, title, description and picture, preview, sign an EIP-712 `PublishCard` to publish. Only `chain` cards can be created. | `apps/web/src/app/compose/`, `apps/web/src/lib/cards.ts`, `packages/core/src/card-proof.ts` |
 | Card page | `/b/{shortId}`: a standalone page with only the card (no site navigation; own minimal top bar with the wallet button), a trust line, a **Details** disclosure, Copy link / Share on X and "More cards on JEBI"; share image = the card picture. On a phone without a wallet the button becomes **Open in a wallet app** (MetaMask / OKX deep links, built and unit-tested, not yet checked on a real phone). `/explore` ("Cards") lists published cards. | `apps/web/src/app/b/[shortId]/`, `apps/web/src/app/_lib/open-in-wallet.ts`, `apps/web/src/app/explore/` |
-| Block registry | 16 seed blocks (JEBI, GIWA, Ammora, SAE, Giwater, Quadrix), all registered and verified in `JebiRegistry` with a spec hash. `/registry` lists them and lets contract owners propose their own ("List your contract"). | `packages/core/src/blocks.seed.ts`, `blocks.ts`, `onchain.ts`, `apps/web/src/lib/onchain-registry.ts` |
+| Block registry | 17 seed blocks (JEBI, GIWA, Ammora, SAE, Giwater, Quadrix), registered and verified in `JebiRegistry` with a spec hash (`ammora.tamm.stake` once `ammora-configure` has run). `/registry` lists them and lets contract owners propose their own ("List your contract"). | `packages/core/src/blocks.seed.ts`, `blocks.ts`, `onchain.ts`, `apps/web/src/lib/onchain-registry.ts` |
 | Dojang trust | Creator check on every render: Upbit attester, then the GIWA testnet attester, then an optional demo map. Unsigned legacy cards never show the mark. | `packages/core/src/dojang.ts` |
 | Commission routing | ETH `route`/`pay` and token `routeToken` through `JebiRouter` + `JebiFeeVault`: 1% fee on the routed amount (included in a typed amount), 70/30 creator/treasury, `maxFeeBps` guard, fee on what the target actually spent. | `packages/core/src/router.ts`, `contracts/contracts/JebiRouter.sol` |
 | Amount and text inputs | Large amount figure with unit, preset chips, Max and the wallet's balance; the typed amount is the total spent, commission included. Text inputs are checked as you type against the rule the server sends (`pattern`, length, `hint`). A blocked button points to the field to fix ("Enter an amount ↑"). | `packages/ui/src/amount.ts`, `BakCard.tsx` |

@@ -13,7 +13,8 @@
     "check-registry": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/check-registry.ts",
     "status": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/status.ts",
     "transfer-ownership": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/transfer-ownership.ts",
-    "retire-legacy": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/retire-legacy.ts"
+    "retire-legacy": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/retire-legacy.ts",
+    "ammora-configure": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/ammora-configure.ts"
   },
   "packageManager": "pnpm@10.33.0",
   "devDependencies": {

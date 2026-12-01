@@ -135,7 +135,8 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `giwa.dojang.verify` | GIWA | GIWAFaucetExtension `0x63CC…6121` `payAndIssueEAS()` | 91342 | fixed 0.001 ETH fee | – | no |
 | `giwa.upname.register` | GIWA | UPNameRegistry `0x091D…9628` `register(name)` | 91342 | U `name` (a-z0-9-, 3–32) | – | no |
 | `giwa.faucet.test-token` | GIWA | VerifiedTokenFaucet `0xfe4b…e83e` `claim()` | 91342 | – (10 TEST / day) | – | no |
-| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, referrer = card creator) | 91342 | C `curve`, U `amount` WETH | WETH → `target`, `amount` | no · **token: DXGT curve** |
+| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, referrer = card creator) | 91342 | C `curve` (one of `AMMORA_CURVES`), U `amount` WETH | WETH → `target`, `amount` | no · **token: listed curves** |
+| `ammora.tamm.stake` | Ammora | Season 2 staking `0x091d…3C27` `deposit(amount)` | 91342 | U `amount` tAMM (6 dp) | tAMM `0x10B3…8B06` → staking, `amount` | no |
 | `sae.teth.claim` | SAE | tETH `0xb3Bd…d44a` `claim()` | 91342 | – (0.5 tETH) | – | no |
 | `sae.launchpad.buy` | SAE | launchpad v2 `0xA238…9080` `buy(token, amountIn, 1)` | 91342 | C `token`, U `amount` tETH | – (pulls tETH itself) | no · **token** |
 | `giwater.earn.deposit` | Giwater Finance | earnUSD `0xBAC1…9f1A` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
@@ -148,13 +149,25 @@ Notes for card clients:
 - **Cross-chain stage.** `giwa.bridge.deposit-eth` runs on Ethereum Sepolia (`transaction.chainId
   = 11155111`, `GET … chainId`). The wallet must switch chains, and the ETH appears on GIWA only
   after ~1–3 minutes; the next GIWA stage should wait (or tell the user to) before sending.
-- **Approvals per stage:** `ammora.curve.buy` 1 (WETH), `giwater.earn.deposit` 1 (USDC),
+- **Approvals per stage:** `ammora.curve.buy` 1 (WETH), `ammora.tamm.stake` 1 (tAMM), `giwater.earn.deposit` 1 (USDC),
   `quadrix.qduo.create` 2 (mBTC, mWC); all others 0.
 - **Creator-picked targets come from a closed list.** `ammora.curve.buy`'s `curve` param has
   `options` (`AMMORA_CURVES` in the seed): the composer shows a picker, and any other address is
-  refused at card creation and when a stored card is built (web audit C-2/C-3). Every stage summary
+  refused at card creation and when a stored card is built (web audit C-2/C-3). Nine curves are
+  offered (NEXIUM, Soul, Golden Cobalt, Pabal 2.0, Onyx Orbit, Static Cobalt, Numencash, Oshi,
+  ZeCash on Moralume); DexGate reached its migration threshold on 2026-12-01 and is kept as
+  `retired: true` (accepted for cards already made, no longer offered). Every stage summary
   carries `target` (what the wallet calls) and `spenders` (whom it approves: the JebiRouter when
   token-routed, else the block's approval spender) for the card UI to display.
+- **Live pre-checks (Ammora).** Before `POST /api/calls/{id}` hands out a transaction it reads the
+  chain (`ammoraPrecheck` in `packages/core/src/ammora.ts`): a curve whose `status()` is not 1
+  (trading) answers 409 "This token has left its launch curve…" (or "not open yet"), and
+  `ammora.tamm.stake` checks Ammora's admission rules (`excluded`, `depositsPaused`, `periodEnd`,
+  the identity contract's `revoked`/`eligible`) and says what is missing. If the chain cannot be read
+  the check is skipped and the wallet's simulation stays the backstop.
+- **Ammora staking admission.** `ammora.tamm.stake` only works for a wallet Ammora has admitted
+  (Season 2 sign-up on ammora.org, recorded on chain in `0x95E4…B3B7`); others revert on chain
+  (`0xb4fa3fb3`), which the pre-check turns into a message. Withdrawals stay on ammora.org.
 - **Fixed amounts.** `giwa.dojang.verify` sends exactly the on-chain `fee()` at listing (0.001
   ETH; the contract forwards all of msg.value). `quadrix.qduo.create` deposits one `faucetAll()`
   allotment (proportional to the vault at listing, ~2,000 shares). If either contract changes,
@@ -329,6 +342,7 @@ JebiRouter on 2026-11-29 (txs in [contracts.md](contracts.md#on-chain-proof-of-t
 | `giwater.earn.deposit` | **yes** — USDC | OZ ERC-4626 `deposit(assets, receiver)`; shares minted to the user. Only `deposit` is allowed on the vault (never `redeem`/`withdraw`, audit V2-01). |
 | `quadrix.qduo.create` | no | Two input tokens; `routeToken` takes one. |
 | `quadrix.qduo.redeem` | no | Burns `msg.sender`'s shares: the router would need `tokenIn` = the vault = the target, which the router refuses by design; and a commission on exits is poor UX. |
+| `ammora.tamm.stake` | no | `deposit(amount)` credits the stake to `msg.sender`: through the router the router would be the staker (and is not admitted). Direct call, user approves tAMM to the staking contract. |
 | `giwa.weth.wrap` | no | No token in; WETH credited to `msg.sender`. |
 | `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet`, `jebi.eas.stamp`, `jebi.names.claim` | no | The attestation / name / faucet claim belongs to `msg.sender`; no token in. |
 | `giwa.bridge.deposit-eth` | no | Ethereum Sepolia. |
@@ -424,7 +438,7 @@ value, no approvals, no `tokenRoute`, not a builtin — so the relayer being `ms
 | --- | --- | --- |
 | `jebi.nft.mint` | **yes** | Free, ownerless `mint(to)` with `to` = the user. Live: tx `0xc5b7b198…2f83` minted to a key with 0 ETH and no DOJANG (policy relaxed for the test), then credited +10 to that key. |
 | `jebi.eth.transfer`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify` | no | They spend the user's ETH. |
-| `ammora.curve.buy`, `sae.launchpad.buy`, `giwater.earn.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
+| `ammora.curve.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
 | `jebi.eas.stamp`, `jebi.names.claim` | no | Builtins: the attester / claimant is `msg.sender` — it would be the relayer. |
 | `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet` | no | Name or tokens go to `msg.sender`; no explicit beneficiary argument (the relayer would receive them). |
 

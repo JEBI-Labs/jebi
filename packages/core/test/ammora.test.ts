@@ -1,0 +1,153 @@
+import { describe, it, expect } from 'vitest';
+import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi, toFunctionSelector } from 'viem';
+import { blockCreatorParams, blockUserParams, buildBlockApprovals, buildBlockTx, initialParamValue, pickerOptions, validateBlockDef, type BlockDef } from '../src/blocks';
+import { blockRegistry, resolveChainCard } from '../src/registry';
+import { AMMORA_CURVES, KNOWN_TOKEN_SYMBOLS, PARTNER_ADDRESSES } from '../src/blocks.seed';
+import { AMMORA_MESSAGES, ammoraPrecheck, curveStatusMessage, hasAmmoraPrecheck, type PrecheckClient } from '../src/ammora';
+import { isRouted, isTokenRouted } from '../src/router';
+import { registryEntryOf } from '../src/onchain';
+
+const ACCOUNT = '0x1111111111111111111111111111111111111111' as const;
+const CREATOR = '0x2222222222222222222222222222222222222222' as const;
+const get = (id: string) => blockRegistry.get(id)!;
+const ctx = (over: Partial<Parameters<typeof buildBlockTx>[1]> = {}) => ({
+  creatorParams: {}, userParams: {}, account: ACCOUNT, creator: CREATOR, now: 1_700_000_000n, ...over,
+});
+const DEXGATE = '0x28ba204D436bEd962c97a14688137DA04d5451dE';
+const NEXIUM = '0x3A0d0B799B36aD548C806a27230E17a76489ea00';
+
+describe('AMMORA_CURVES', () => {
+  it('lists the ten checked curves, checksummed and unique, with only DexGate retired', () => {
+    expect(AMMORA_CURVES).toHaveLength(10);
+    for (const c of AMMORA_CURVES) expect(getAddress(c.value)).toBe(c.value);
+    expect(new Set(AMMORA_CURVES.map((c) => c.value.toLowerCase())).size).toBe(10);
+    expect(AMMORA_CURVES.filter((c) => 'retired' in c && c.retired).map((c) => c.value)).toEqual([DEXGATE]);
+    expect(AMMORA_CURVES[0]).toEqual({ value: NEXIUM, label: 'NEXIUM (NXM)' });
+    expect(AMMORA_CURVES.map((c) => c.label)).toEqual([
+      'NEXIUM (NXM)', 'Soul (SOUL)', 'Golden Cobalt (GOLCOBA)', 'Pabal 2.0 (PABAL)', 'Onyx Orbit (ONYORBI)',
+      'Static Cobalt (STACOBA)', 'Numencash (NUMEN)', 'Oshi (OSHI)', 'ZeCash on Moralume (ZECMORA)', 'DexGate (DXGT)',
+    ]);
+  });
+
+  it('every curve, the retired one included, builds a buy and is token-routed (old cards keep working)', () => {
+    const b = get('ammora.curve.buy');
+    const tr = { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as const;
+    for (const c of AMMORA_CURVES) {
+      expect(buildBlockTx(b, ctx({ creatorParams: { curve: c.value }, userParams: { amount: '0.01' } })).to).toBe(c.value);
+      expect(isTokenRouted(b, tr as never, { curve: c.value })).toBe(true);
+    }
+    expect(() => resolveChainCard({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: DEXGATE } }] })).not.toThrow();
+  });
+});
+
+describe('closed-list pickers', () => {
+  it('offers the live curves with a short address, DexGate left out, the first preselected', () => {
+    const [curve] = blockCreatorParams(get('ammora.curve.buy'));
+    const picks = pickerOptions(curve)!;
+    expect(picks).toHaveLength(9);
+    expect(picks[0]).toEqual({ value: NEXIUM, label: 'NEXIUM (NXM) · 0x3A0d…ea00' });
+    expect(picks.some((p) => p.value === DEXGATE)).toBe(false);
+    expect(initialParamValue(curve)).toBe(NEXIUM);
+  });
+  it('free params have no picker and start empty', () => {
+    const [recipient] = blockCreatorParams(get('jebi.eth.transfer'));
+    expect(pickerOptions(recipient)).toBeUndefined();
+    expect(initialParamValue(recipient)).toBe('');
+  });
+  it('non-address options keep their own label', () => {
+    expect(pickerOptions({ kind: 'string', options: [{ value: 'a', label: 'A' }] })).toEqual([{ value: 'a', label: 'A' }]);
+  });
+  it('validation: retired must be a boolean, and a list cannot be all retired', () => {
+    const base = (options: unknown): BlockDef => ({
+      id: 'x.y.z', project: { id: 'x', name: 'X', verified: false }, name: 'X', description: 'X', category: 'other', chainId: 91342,
+      target: { source: 'creator', param: 'pick', label: 'Pick', unit: 'address', options: options as never },
+      abi: 'function f()', args: [], routable: false, label: 'Go', message: 'Go',
+    });
+    expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N' }, { value: DEXGATE, label: 'D', retired: true }]))).not.toThrow();
+    expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N', retired: 'yes' }]))).toThrow('retired must be a boolean');
+    expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N', retired: true }]))).toThrow('all retired');
+  });
+});
+
+describe('ammora.tamm.stake', () => {
+  const b = get('ammora.tamm.stake');
+  it('approves the exact tAMM amount to the staking contract and calls deposit(amount)', () => {
+    expect(b.target).toBe(PARTNER_ADDRESSES.ammoraStaking);
+    expect(blockCreatorParams(b)).toEqual([]);
+    expect(blockUserParams(b).map((f) => [f.name, f.decimals])).toEqual([['amount', 6]]);
+    const tx = buildBlockTx(b, ctx({ userParams: { amount: '2500' } }));
+    expect(tx.to).toBe(PARTNER_ADDRESSES.ammoraStaking);
+    expect(tx.data.slice(0, 10)).toBe('0xb6b55f25');
+    expect(tx.data).toBe(encodeFunctionData({ abi: parseAbi(['function deposit(uint256)']), args: [2_500_000_000n] }));
+    expect(BigInt(tx.value)).toBe(0n);
+    const [ap] = buildBlockApprovals(b, ctx({ userParams: { amount: '2500' } }));
+    expect(ap.to).toBe(PARTNER_ADDRESSES.ammoraTamm);
+    const approve = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
+    expect(decodeFunctionData({ abi: approve, data: ap.data }).args).toEqual([PARTNER_ADDRESSES.ammoraStaking, 2_500_000_000n]);
+    expect(KNOWN_TOKEN_SYMBOLS[PARTNER_ADDRESSES.ammoraTamm.toLowerCase()]).toBe('tAMM');
+  });
+  it('is never routed: the stake is credited to msg.sender', () => {
+    expect(b.routable).toBe(false);
+    expect(b.tokenRoute).toBeUndefined();
+    expect(isRouted(b, { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as never)).toBe(false);
+  });
+  it('has a fixed-target registry entry for deposit(uint256)', () => {
+    const e = registryEntryOf(b, 'https://jebi.app');
+    expect(e).toMatchObject({ slug: 'ammora.tamm.stake', target: PARTNER_ADDRESSES.ammoraStaking, selector: toFunctionSelector('function deposit(uint256)'), ethSend: false });
+  });
+});
+
+/** A fake chain: answers by function name, or throws. */
+function client(answers: Record<string, unknown> | 'down'): PrecheckClient & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    calls,
+    async readContract({ address, functionName }) {
+      calls.push(`${address}.${functionName}`);
+      if (answers === 'down') throw new Error('rpc down');
+      if (!(functionName in answers)) throw new Error(`unexpected ${functionName}`);
+      return answers[functionName];
+    },
+  };
+}
+const NOW = 1_800_000_000;
+const STAKE_OK = { excluded: false, depositsPaused: false, periodEnd: BigInt(NOW + 86_400), revoked: false, eligible: true };
+
+describe('ammoraPrecheck', () => {
+  const curve = { id: 'ammora.curve.buy' };
+  const stake = { id: 'ammora.tamm.stake' };
+  it('curve buy: only status 1 (trading) passes', async () => {
+    expect(await ammoraPrecheck(client({ status: 1 }), { block: curve, target: NEXIUM, account: ACCOUNT })).toBeNull();
+    for (const s of [2, 3]) {
+      const msg = await ammoraPrecheck(client({ status: s }), { block: curve, target: DEXGATE, account: ACCOUNT });
+      expect(msg).toBe(AMMORA_MESSAGES.curveLeft);
+      expect(msg).toMatch(/^This token has left its launch curve/);
+    }
+    for (const s of [0, 4]) expect(curveStatusMessage(s)).toBe(AMMORA_MESSAGES.curveNotOpen);
+  });
+  it('curve buy: reads status() on the picked curve', async () => {
+    const c = client({ status: 1 });
+    await ammoraPrecheck(c, { block: curve, target: NEXIUM, account: ACCOUNT });
+    expect(c.calls).toEqual([`${NEXIUM}.status`]);
+  });
+  it('stake: an admitted wallet in an open period passes', async () => {
+    expect(await ammoraPrecheck(client(STAKE_OK), { block: stake, target: PARTNER_ADDRESSES.ammoraStaking, account: ACCOUNT, now: NOW })).toBeNull();
+  });
+  it('stake: each admission rule has its own message', async () => {
+    const run = (over: Partial<typeof STAKE_OK>) => ammoraPrecheck(client({ ...STAKE_OK, ...over }), { block: stake, target: PARTNER_ADDRESSES.ammoraStaking, account: ACCOUNT, now: NOW });
+    expect(await run({ eligible: false })).toBe(AMMORA_MESSAGES.stakeNotAdmitted);
+    expect(await run({ excluded: true })).toBe(AMMORA_MESSAGES.stakeExcluded);
+    expect(await run({ revoked: true })).toBe(AMMORA_MESSAGES.stakeRevoked);
+    expect(await run({ depositsPaused: true })).toBe(AMMORA_MESSAGES.stakePaused);
+    expect(await run({ periodEnd: BigInt(NOW) })).toBe(AMMORA_MESSAGES.stakeEnded);
+  });
+  it('fails open when the chain cannot be read, and ignores other blocks', async () => {
+    expect(await ammoraPrecheck(client('down'), { block: curve, target: NEXIUM, account: ACCOUNT })).toBeNull();
+    expect(await ammoraPrecheck(client('down'), { block: stake, target: PARTNER_ADDRESSES.ammoraStaking, account: ACCOUNT })).toBeNull();
+    const c = client({});
+    expect(await ammoraPrecheck(c, { block: { id: 'giwa.weth.wrap' }, target: PARTNER_ADDRESSES.weth, account: ACCOUNT })).toBeNull();
+    expect(c.calls).toEqual([]);
+    expect(hasAmmoraPrecheck({ id: 'giwa.weth.wrap' })).toBe(false);
+    expect(hasAmmoraPrecheck(curve) && hasAmmoraPrecheck(stake)).toBe(true);
+  });
+});
