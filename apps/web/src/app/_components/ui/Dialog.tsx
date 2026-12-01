@@ -8,13 +8,14 @@ import { Icon } from "./Icon";
  * we add scroll lock, click-outside and the enter motion. On phones it is a bottom sheet.
  */
 export function Dialog({
-  open, onClose, title, children, labelledBy = "dialog-title",
+  open, onClose, title, children, labelledBy = "dialog-title", className,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   labelledBy?: string;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -28,7 +29,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={className ? `dialog ${className}` : "dialog"}
       aria-labelledby={labelledBy}
       onClose={onClose}
       onClick={(e) => {
