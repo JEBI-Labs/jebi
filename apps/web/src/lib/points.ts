@@ -27,7 +27,7 @@ import {
   buildBlockTx, buildMintTx, cardIdOf,
   type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
 } from '@jebi/core';
-import { stageTargets, CallError, type BlinkRow, type StageTarget } from './call-logic';
+import { stageTargets, isStageTarget, CallError, type BlinkRow, type StageTarget } from './call-logic';
 
 export class PointsError extends Error {
   constructor(msg: string, public status = 400) { super(msg); }
@@ -147,7 +147,7 @@ function matchRouterEvent(m: StageModel, logs: Log[], used: Set<number>, cardId:
       if (ev.eventName === 'Paid' && String(a.recipient).toLowerCase() === m.t.target && (a.forwarded as bigint) > 0n) return i;
       continue;
     }
-    if (String(a.target).toLowerCase() !== m.t.target) continue;
+    if (!isStageTarget(m.t, String(a.target).toLowerCase())) continue;
     if (String(a.selector).toLowerCase() !== blockSelector(b)) continue;
     if (b.tokenRoute && m.t.router) {
       if (ev.eventName !== 'TokenCallRouted' || String(a.tokenIn).toLowerCase() !== b.tokenRoute.tokenIn.toLowerCase()) continue;
@@ -445,7 +445,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
     only = rec.stage;
   }
   // A direct call to the stage target counts even for a routable stage (the relayer always sends direct).
-  const candidates = onChain.filter((m) => m.t.target === to && (only === undefined || m.t.index === only));
+  const candidates = onChain.filter((m) => isStageTarget(m.t, to) && (only === undefined || m.t.index === only));
   if (only !== undefined && !candidates.length) throw new PointsError('sponsored transaction belongs to another stage');
   if (!candidates.length) throw new PointsError('transaction does not match this card');
   let tx: Awaited<ReturnType<ReceiptClient['getTransaction']>>;
@@ -524,7 +524,7 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
   const routerAddr = (args.routerV2 ?? args.router)?.address.toLowerCase();
 
   const stages: BatchStageResult[] = models.map((m) => {
-    if (!m.t.target) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
+    if (!m.t.target && !m.t.anyOf?.length) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
     if (m.t.routed) {
       const r = m.t.router ?? routerAddr;
       if (!r) return { stage: m.t.index, credited: false, reason: 'no router is configured' };

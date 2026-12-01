@@ -90,8 +90,12 @@ export type ValueSpec =
   | { source: 'fixed'; wei: string }
   | ({ source: 'creator' | 'user' } & ParamSpec);
 
-/** The call target: a fixed address, or an address the creator picks (e.g. a transfer recipient). */
-export type TargetSpec = `0x${string}` | ({ source: 'creator' } & ParamSpec);
+/**
+ * The call target: a fixed address, an address the creator picks (e.g. a transfer recipient), or
+ * one the runner picks on the card. A runner-picked target must be a closed list (`options`): the
+ * runner may approve tokens to it, so it can never be a free address.
+ */
+export type TargetSpec = `0x${string}` | ({ source: 'creator' | 'user' } & ParamSpec);
 
 export interface BlockProject {
   id: string;
@@ -401,6 +405,18 @@ export function pickerOptions(field: Pick<ParamField, 'options' | 'kind'>): Para
   }));
 }
 
+/**
+ * What the runner does on the card, for the composer: "pick token and type amount (weth)",
+ * "type amount (eth)", or "just press the button".
+ */
+export function runnerInputsText(fields: readonly Pick<ParamField, 'label' | 'options'>[]): string {
+  const name = (f: Pick<ParamField, 'label'>) => f.label.toLowerCase();
+  const picked = fields.filter((f) => f.options?.length).map(name);
+  const typed = fields.filter((f) => !f.options?.length).map(name);
+  const parts = [picked.length ? `pick ${picked.join(', ')}` : '', typed.length ? `type ${typed.join(', ')}` : ''].filter(Boolean);
+  return parts.length ? `${parts.join(' and ')} on the card` : 'just press the button';
+}
+
 /** A composer's starting value for a creator param: the first offered option, otherwise empty. */
 export function initialParamValue(field: Pick<ParamField, 'options' | 'kind'>): string {
   return pickerOptions(field)?.[0]?.value ?? '';
@@ -613,11 +629,14 @@ export function validateBlockDef(input: unknown): asserts input is BlockDef {
 
   if (typeof b.target === 'string') {
     if (!isAddress(b.target)) throw new BlockError(`${where}: invalid target address ${b.target}`);
-  } else if (b.target && typeof b.target === 'object' && (b.target as { source?: string }).source === 'creator') {
+  } else if (b.target && typeof b.target === 'object' && ['creator', 'user'].includes((b.target as { source?: string }).source ?? '')) {
     validateParamSpec(b.target, `${where}.target`);
     if (b.target.unit !== undefined && b.target.unit !== 'address') throw new BlockError(`${where}.target: unit must be address`);
+    if (b.target.source === 'user' && !b.target.options?.length) {
+      throw new BlockError(`${where}.target: a runner-picked target needs a closed list of options`);
+    }
   } else {
-    throw new BlockError(`${where}: target must be an address or a creator param`);
+    throw new BlockError(`${where}: target must be an address, a creator param or a runner param with options`);
   }
 
   if (b.builtin !== undefined) {
@@ -839,11 +858,28 @@ function assertCtxAddress(v: string, name: string): asserts v is `0x${string}` {
   if (typeof v !== 'string' || !isAddress(v)) throw new BlockError(`invalid ${name} address: ${String(v)}`);
 }
 
-/** The address the block's call goes to, given the creator params (validates them). */
-export function blockTarget(block: BlockDef, creatorParams: Record<string, unknown>): `0x${string}` {
+/**
+ * The address the block's call goes to, given the creator params (and, for a runner-picked
+ * target, the runner's params). Validates the value, options included.
+ */
+export function blockTarget(
+  block: BlockDef, creatorParams: Record<string, unknown>, userParams?: Record<string, unknown>,
+): `0x${string}` {
   if (typeof block.target === 'string') return block.target;
   const field = toField({ spec: block.target, role: 'target' });
-  return coerceParam(field, 'address', creatorParams?.[block.target.param]) as `0x${string}`;
+  const src = block.target.source === 'user' ? userParams : creatorParams;
+  return coerceParam(field, 'address', src?.[block.target.param]) as `0x${string}`;
+}
+
+/** True when the runner picks the block's target on the card. */
+export function hasRunnerTarget(block: Pick<BlockDef, 'target'>): boolean {
+  return typeof block.target === 'object' && block.target.source === 'user';
+}
+
+/** Every address a block can call: its fixed target, or the options of a picked target. */
+export function blockTargetOptions(block: Pick<BlockDef, 'target'>): `0x${string}`[] {
+  if (typeof block.target === 'string') return [block.target];
+  return (block.target.options ?? []).map((o) => o.value as `0x${string}`);
 }
 
 /**
@@ -854,7 +890,7 @@ export function buildBlockTx(block: BlockDef, ctx: BuildBlockContext): TxPayload
   assertCtxAddress(ctx.account, 'account');
   assertCtxAddress(ctx.creator, 'creator');
   const r = resolveAll(block, ctx);
-  const to = blockTarget(block, ctx.creatorParams);
+  const to = blockTarget(block, ctx.creatorParams, ctx.userParams);
 
   if (block.builtin === 'stamp') {
     const schemaUid = ctx.builtin?.stampSchemaUid;
@@ -891,7 +927,7 @@ export function buildBlockApprovals(block: BlockDef, ctx: BuildBlockContext): Tx
   if (!block.approvals?.length) return [];
   const r = resolveAll(block, ctx);
   return block.approvals.map((a) => {
-    const spender = a.spender === 'target' ? blockTarget(block, ctx.creatorParams) : a.spender;
+    const spender = a.spender === 'target' ? blockTarget(block, ctx.creatorParams, ctx.userParams) : a.spender;
     const amount = a.amount !== undefined ? BigInt(a.amount) : (r.values.get(a.amountParam!) as bigint);
     return {
       to: a.token,

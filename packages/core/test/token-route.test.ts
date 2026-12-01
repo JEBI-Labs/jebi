@@ -17,7 +17,7 @@ const get = (id: string) => blockRegistry.get(id)!;
 describe('tokenRoute in the seed', () => {
   it('declares token routing exactly for the blocks proven through the deployed router', () => {
     const routed = blockRegistry.blocks.filter((b) => b.tokenRoute).map((b) => b.id).sort();
-    expect(routed).toEqual(['ammora.curve.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'sae.launchpad.buy']);
+    expect(routed).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'sae.launchpad.buy']);
     // ETH routing is untouched by it.
     for (const id of routed) expect(get(id).routable).toBe(false);
   });

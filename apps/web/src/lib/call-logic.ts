@@ -8,7 +8,7 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
-  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient,
+  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
 
@@ -115,6 +115,8 @@ function textParameter(
 /** A block's user input as a card parameter; string inputs carry their rules. */
 function blockParameter(f: ParamField): CallParameter {
   const p: CallParameter = { name: f.name, label: f.label, required: f.required };
+  const picks = pickerOptions(f);
+  if (picks?.length) return { ...p, options: picks };
   return f.unit === 'string' ? textParameter(p, f) : p;
 }
 
@@ -201,13 +203,15 @@ function blockSummary(
   // What the user's wallet will call and approve (web audit C-3): the target, and the spender of
   // any ERC-20 approval — the router when token-routed, else the block's own approval spender(s).
   try {
-    const target = blockTarget(block, creatorParams ?? {});
-    summary.target = target.toLowerCase() as `0x${string}`;
+    // A runner-picked target is not known until the runner picks: no `target`, but a routed
+    // stage still names its only spender (the router).
+    const target = hasRunnerTarget(block) ? null : blockTarget(block, creatorParams ?? {});
+    if (target) summary.target = target.toLowerCase() as `0x${string}`;
     if (tokenRouted) {
       summary.spenders = [routerV2!.address.toLowerCase() as `0x${string}`];
       const token = block.tokenRoute!.tokenIn.toLowerCase() as `0x${string}`;
       summary.approve = [{ token, symbol: block.tokenRoute!.symbol, spender: summary.spenders[0], spenderName: 'JEBI router' }];
-    } else if (block.approvals?.length) {
+    } else if (block.approvals?.length && target) {
       summary.spenders = [...new Set(block.approvals.map((a) => (a.spender === 'target' ? target : a.spender).toLowerCase() as `0x${string}`))];
       summary.approve = block.approvals.map((a) => ({
         token: a.token.toLowerCase() as `0x${string}`, symbol: tokenSymbol(a.token),
@@ -429,7 +433,7 @@ function buildForBlock(
   // Fee-inclusive typed amounts: the runner's figure is the total spent, so the block is built
   // with the amount that leaves room for the commission (a + fee(a) <= typed, router rounding).
   const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params);
-  const feeBps = isTokenRouted(block, tr, stage.params) ? tr.feeBps : opts.router?.feeBps ?? 0;
+  const feeBps = isTokenRouted(block, tr, stage.params, query) ? tr.feeBps : opts.router?.feeBps ?? 0;
   let userParams: Record<string, unknown> = query;
   try {
     if (inclusiveParams.length) userParams = applyFeeInclusive(query, inclusiveParams, feeBps).userParams;
@@ -453,7 +457,7 @@ function buildForBlock(
   } catch (e) {
     throw new CallError((e as Error).message, 400);
   }
-  if (isTokenRouted(block, tr, stage.params)) {
+  if (isTokenRouted(block, tr, stage.params, query)) {
     const route = resolveTokenRoute(block, ctx)!;
     const routed = routeTokenTx(res.transaction, {
       router: tr, creator: blink.creator.toLowerCase() as `0x${string}`, cardId: cardIdOf(blink.shortId),
@@ -544,7 +548,7 @@ export async function precheckPost(
     const { stage, block: b } = stages[readPostStage(query, stages.length)];
     if (!hasAmmoraPrecheck(b)) return;
     block = b;
-    target = blockTarget(b, stage.params);
+    target = blockTarget(b, stage.params, query);
   } catch {
     return;
   }
@@ -565,6 +569,13 @@ export interface StageTarget {
   routed: boolean;
   /** Lowercase router address for a token-routed stage; absent for a `route` / `pay` stage (opts.router). */
   router?: string;
+  /** A runner-picked target: every address the runner may pick (lowercase); `target` is then ''. */
+  anyOf?: string[];
+}
+
+/** Whether `addr` (lowercase) is where this stage may send its call. */
+export function isStageTarget(t: Pick<StageTarget, 'target' | 'anyOf'>, addr: string): boolean {
+  return (!!t.target && addr === t.target) || !!t.anyOf?.includes(addr);
 }
 
 /** Where each stage's transaction is sent — used to verify a claimed execution. */
@@ -580,12 +591,14 @@ export function stageTargets(blink: BlinkRow, opts: RegistryOpts = {}): StageTar
   if (blink.template === 'chain') {
     return readChainStages(params, opts.registry ?? blockRegistry).map(({ stage, block }, index) => {
       let target = '';
-      try { target = blockTarget(block, stage.params).toLowerCase(); } catch { /* broken stage: never matches */ }
+      const anyOf = hasRunnerTarget(block) ? blockTargetOptions(block).map((a) => a.toLowerCase()) : undefined;
+      if (!anyOf) try { target = blockTarget(block, stage.params).toLowerCase(); } catch { /* broken stage: never matches */ }
+      const extra = anyOf ? { anyOf } : {};
       const tr = tokenRouter(opts);
       if (isTokenRouted(block, tr, stage.params)) {
-        return { index, chainId: block.chainId, target, routed: true, router: tr.address.toLowerCase() };
+        return { index, chainId: block.chainId, target, routed: true, router: tr.address.toLowerCase(), ...extra };
       }
-      return { index, chainId: block.chainId, target, routed: isRouted(block, opts.router) };
+      return { index, chainId: block.chainId, target, routed: isRouted(block, opts.router), ...extra };
     });
   }
   if (blink.template === 'flow') return readStages(params).map((s, i) => legacy(s.kind, s.params ?? {}, i));

@@ -115,6 +115,9 @@ type AmountStatus = {
   invalid: boolean; over: boolean; max: bigint | null;
 };
 
+/** A closed-list input starts on its first option, so the card is runnable without touching it. */
+const initialOf = (p: CallParameter) => p.options?.[0]?.value ?? '';
+
 /** A text input with a rule the server enforces (pattern and/or length bounds). */
 const hasTextRule = (p: CallParameter) => p.pattern !== undefined || p.minLength !== undefined || p.maxLength !== undefined;
 const ruleOf = (p: CallParameter): TextRule => ({ label: p.label, pattern: p.pattern, minLength: p.minLength, maxLength: p.maxLength });
@@ -175,6 +178,7 @@ const ICONS = {
   check: 'M3.5 8.5l3 3 6-7',
   warn: 'M8 2.5l6 10.5H2L8 2.5ZM8 6.5v3M8 11.4v.1',
   alert: 'M8 5v3.5M8 11v.1M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12Z',
+  chevron: 'M4.5 6.5L8 10l3.5-3.5',
 };
 
 function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
@@ -243,7 +247,7 @@ export function BakCard({
       const out: Record<number, Record<string, string>> = {};
       for (const group of batch!.inputs) {
         out[group.stage] = {};
-        for (const param of group.parameters) out[group.stage][param.name] = values[batchKey(group.stage, param.name)] ?? '';
+        for (const param of group.parameters) out[group.stage][param.name] = values[batchKey(group.stage, param.name)] ?? initialOf(param);
       }
       onExecuteBatch!(out);
       return;
@@ -251,7 +255,7 @@ export function BakCard({
     if (!action) return;
     const collected: Record<string, string> = {};
     for (const param of parameters) {
-      collected[param.name] = values[batchKey(current, param.name)] ?? '';
+      collected[param.name] = values[batchKey(current, param.name)] ?? initialOf(param);
     }
     onExecute(action, collected);
   };
@@ -488,6 +492,30 @@ export function BakCard({
   const field = (key: string, param: CallParameter, label?: string) => {
     const sl = slotByKey.get(key);
     if (sl) return figure(sl, label, !!label);
+    if (param.options?.length) {
+      // A closed list (e.g. which Ammora token to buy): a picker, never free text.
+      const select = (
+        <span className="jebi-bak__select-wrap" key={key}>
+          <select
+            className="jebi-bak__input jebi-bak__select"
+            aria-label={label ? `${label}: ${param.label}` : param.label}
+            value={values[key] ?? initialOf(param)}
+            disabled={isBusy}
+            onChange={(e) => handleChange(key, e.target.value)}
+            data-testid="bak-select"
+          >
+            {param.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <span className="jebi-bak__select-chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+        </span>
+      );
+      return label ? select : (
+        <label className="jebi-bak__field" key={key}>
+          <span className="jebi-bak__field-label" aria-hidden="true">{param.label}</span>
+          {select}
+        </label>
+      );
+    }
     const ruled = hasTextRule(param);
     // A pattern with a-z but no capitals: what is typed is lowercased, never otherwise rewritten.
     const lower = ruled && textRuleLowercase(param.pattern);

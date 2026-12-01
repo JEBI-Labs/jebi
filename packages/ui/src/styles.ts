@@ -287,6 +287,12 @@ export const CSS = `
 .jebi-bak__input:hover { box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .3); }
 .jebi-bak__input:focus-visible { box-shadow: inset 0 0 0 1px var(--jc-focus), 0 0 0 1px var(--jc-focus); background: rgba(245, 242, 234, .1); }
 .jebi-bak__input:disabled { opacity: .6; }
+.jebi-bak__select-wrap { position: relative; display: block; }
+/* the picker: the text input's surface, with room on the right for the chevron */
+.jebi-bak__select { appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; text-overflow: ellipsis; }
+.jebi-bak__select:disabled { cursor: default; }
+.jebi-bak__select option { color: #14120f; background: #f5f2ea; }
+.jebi-bak__select-chevron { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: flex; color: var(--jc-text-2); pointer-events: none; }
 /* a text input whose value breaks its rule: the danger hairline, and one plain line under it */
 .jebi-bak__input[aria-invalid="true"],
 .jebi-bak__input[aria-invalid="true"]:hover { box-shadow: inset 0 0 0 1px var(--jc-danger); }

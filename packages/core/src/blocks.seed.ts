@@ -292,6 +292,36 @@ export const SEED_BLOCKS: BlockDef[] = [
     message: 'Buying with {amount} WETH on Ammora (card creator earns the referral fee)',
   },
   {
+    id: 'ammora.swap.buy',
+    project: AMMORA,
+    name: 'Ammora swap: pick a launch token',
+    description: 'The person running the card picks which Ammora launch token to buy from the listed curves, then pays with WETH. The card creator is set as the referrer and earns Ammora\'s referral share of the trading fee.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    // Picked on the card from the same closed list as ammora.curve.buy (graduated curves are not
+    // offered). The runner approves WETH to the router (routed) or to the picked curve.
+    target: {
+      source: 'user', param: 'curve', label: 'Token', unit: 'address',
+      options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label, ...('retired' in c && c.retired ? { retired: true } : {}) })),
+    },
+    abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
+    args: [
+      { source: 'user', name: 'includedAmountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
+      { source: 'fixed', name: 'minimumAmountOut', value: '1' },
+      { source: 'fixed', name: 'baseForQuote', value: false },
+      { source: 'fixed', name: 'allowPartialFill', value: true },
+      { source: 'account', name: 'recipient' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+      { source: 'creatorAddress', name: 'referrer' },
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.weth, spender: 'target', amountParam: 'amount' }],
+    routable: false,
+    // Same router calls as ammora.curve.buy (every listed curve is already allowed on JebiRouter).
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount', onlyTargets: [...AMMORA_ROUTED_CURVES] },
+    label: 'Swap',
+    message: 'Buying with {amount} WETH on Ammora (card creator earns the referral fee)',
+  },
+  {
     id: 'ammora.tamm.buy',
     project: AMMORA,
     name: 'Buy tAMM on Ammora',
