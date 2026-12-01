@@ -51,6 +51,9 @@ export const PARTNER_ADDRESSES = {
   ammoraStaking: '0x091d0B15121DD466e67DBE080E62C30D05b93C27',
   ammoraTamm: '0x10B3Cc2fc981277Ada576891CF649D0ABA768B06', // tAMM, 6 decimals
   ammoraIdentity: '0x95E4F2BA38c4d859C7Fbc5D118C1B8287117B3B7', // staking admission (eligible/revoked)
+  // The WETH/tAMM pool ammora.org's own "Buy tAMM" trades on: an EIP-1167 clone of the verified
+  // ARLCompoundingPoolV4 0x13bF46ff9D0AEc90F32766205859117475B0FA1C (baseToken tAMM, quoteToken WETH).
+  ammoraTammPool: '0x1EF92A6a9BB4bBed2b385Dd5E688F88e7965BCf8',
 } as const;
 
 /**
@@ -287,6 +290,32 @@ export const SEED_BLOCKS: BlockDef[] = [
     tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount', onlyTargets: [...AMMORA_ROUTED_CURVES] },
     label: 'Buy token',
     message: 'Buying with {amount} WETH on Ammora (card creator earns the referral fee)',
+  },
+  {
+    id: 'ammora.tamm.buy',
+    project: AMMORA,
+    name: 'Buy tAMM on Ammora',
+    description: 'Buy tAMM, the token Ammora Season 2 staking uses, with WETH on Ammora\'s tAMM pool. The card creator is set as the referrer and earns Ammora\'s referral share of the trading fee.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.ammoraTammPool,
+    abi: 'function swapExactIn(address tokenIn, uint256 amountIn, uint256 minimumAmountOut, address recipient, uint256 deadline, address referrer) returns (uint256 amountOut)',
+    args: [
+      { source: 'fixed', name: 'tokenIn', value: PARTNER_ADDRESSES.weth }, // spend WETH, receive tAMM
+      { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
+      { source: 'fixed', name: 'minimumAmountOut', value: '1' },
+      { source: 'account', name: 'recipient' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+      { source: 'creatorAddress', name: 'referrer' }, // the card creator's revenue path
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.weth, spender: PARTNER_ADDRESSES.ammoraTammPool, amountParam: 'amount' }],
+    // Pulls WETH from msg.sender (needs the sender's approval).
+    routable: false,
+    // JebiRouter routeToken: the pool pulls exactly amountIn from the router (verified source:
+    // pullExact(msg.sender), no refund) and pays `recipient` (the user) directly: nothing to sweep.
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount' },
+    label: 'Buy tAMM',
+    message: 'Buying tAMM with {amount} WETH on Ammora (card creator earns the referral fee)',
   },
   {
     id: 'ammora.tamm.stake',

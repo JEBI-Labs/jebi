@@ -69,6 +69,29 @@ describe('closed-list pickers', () => {
   });
 });
 
+describe('ammora.tamm.buy', () => {
+  const b = get('ammora.tamm.buy');
+  it('swaps WETH for tAMM on the fixed pool: no address for the creator to type, recipient = account, referrer = creator', () => {
+    expect(b.target).toBe(PARTNER_ADDRESSES.ammoraTammPool);
+    expect(blockCreatorParams(b)).toEqual([]);
+    const tx = buildBlockTx(b, ctx({ userParams: { amount: '0.01' } }));
+    const abi = parseAbi(['function swapExactIn(address tokenIn, uint256 amountIn, uint256 minimumAmountOut, address recipient, uint256 deadline, address referrer) returns (uint256)']);
+    const { args } = decodeFunctionData({ abi, data: tx.data });
+    expect(args).toEqual([PARTNER_ADDRESSES.weth, 10n ** 16n, 1n, ACCOUNT, 1_700_000_000n + 1200n, CREATOR]);
+    const [ap] = buildBlockApprovals(b, ctx({ userParams: { amount: '0.01' } }));
+    expect(ap.to).toBe(PARTNER_ADDRESSES.weth);
+  });
+  it('is token-routed in WETH (the pool pulls exactly amountIn and pays the recipient)', () => {
+    expect(b.tokenRoute).toEqual({ tokenIn: PARTNER_ADDRESSES.weth, symbol: 'WETH', amountParam: 'amount' });
+    expect(isTokenRouted(b, { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as never, {})).toBe(true);
+  });
+  it('chains with the stake: wrap → buy tAMM → stake', () => {
+    expect(() => resolveChainCard({ stages: [
+      { blockId: 'giwa.weth.wrap', params: {} }, { blockId: 'ammora.tamm.buy', params: {} }, { blockId: 'ammora.tamm.stake', params: {} },
+    ] })).not.toThrow();
+  });
+});
+
 describe('ammora.tamm.stake', () => {
   const b = get('ammora.tamm.stake');
   it('approves the exact tAMM amount to the staking contract and calls deposit(amount)', () => {
@@ -140,6 +163,11 @@ describe('ammoraPrecheck', () => {
     expect(await run({ revoked: true })).toBe(AMMORA_MESSAGES.stakeRevoked);
     expect(await run({ depositsPaused: true })).toBe(AMMORA_MESSAGES.stakePaused);
     expect(await run({ periodEnd: BigInt(NOW) })).toBe(AMMORA_MESSAGES.stakeEnded);
+  });
+  it('tAMM buy: an inactive pool is refused with a plain message', async () => {
+    const pool = { id: 'ammora.tamm.buy' };
+    expect(await ammoraPrecheck(client({ isActive: true }), { block: pool, target: PARTNER_ADDRESSES.ammoraTammPool, account: ACCOUNT })).toBeNull();
+    expect(await ammoraPrecheck(client({ isActive: false }), { block: pool, target: PARTNER_ADDRESSES.ammoraTammPool, account: ACCOUNT })).toBe(AMMORA_MESSAGES.poolInactive);
   });
   it('fails open when the chain cannot be read, and ignores other blocks', async () => {
     expect(await ammoraPrecheck(client('down'), { block: curve, target: NEXIUM, account: ACCOUNT })).toBeNull();

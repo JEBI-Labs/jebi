@@ -10,10 +10,12 @@
  *   JEBI_ADMIN_KEY=0x… pnpm --filter @jebi/contracts ammora-configure --execute
  *
  * Exactly, and only:
- *  (a) JebiRouter.setCalls(curves, swapExactInputWithReferral selector, true) for every curve of
- *      `ammora.curve.buy` (AMMORA_CURVES) not yet allowed. The staking block is never routed (the
- *      stake is credited to msg.sender), so nothing is allowed for it.
- *  (b) JebiRegistry: register the Ammora blocks that have no curated record (`ammora.tamm.stake`),
+ *  (a) JebiRouter.setCalls for every routed Ammora call not yet allowed: each curve of
+ *      `ammora.curve.buy` (AMMORA_CURVES) with swapExactInputWithReferral, and the tAMM pool with
+ *      swapExactIn (`ammora.tamm.buy`). The staking block is never routed (the stake is credited
+ *      to msg.sender), so nothing is allowed for it.
+ *  (b) JebiRegistry: register the Ammora blocks that have no curated record (`ammora.tamm.buy`,
+ *      `ammora.tamm.stake`),
  *      and setSpec for the Verified ones whose specHash differs (`ammora.curve.buy`, whose
  *      definition changed with the new curve list).
  * Idempotent: reads the chain first and only sends what is missing; a second run sends nothing.
@@ -36,7 +38,10 @@ const EXECUTE = process.argv.includes('--execute');
 const EXPECTED_ADMIN = '0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30';
 /** Ammora's ALCSegmentedPoolV4 implementation: every curve is an EIP-1167 clone of it. */
 const CURVE_IMPLEMENTATION = '0x014133029714f185D976549Dd4Ea2d6Aca9EC031';
-const AMMORA_BLOCKS = ['ammora.curve.buy', 'ammora.tamm.stake'] as const;
+/** Ammora's ARLCompoundingPoolV4 implementation (verified): the tAMM pool is a clone of it. */
+const POOL_IMPLEMENTATION = '0x13bF46ff9D0AEc90F32766205859117475B0FA1C';
+const POOL_ABI = parseAbi(['function isActive() view returns (bool)']);
+const AMMORA_BLOCKS = ['ammora.curve.buy', 'ammora.tamm.buy', 'ammora.tamm.stake'] as const;
 const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
 const CURVE_ABI = parseAbi(['function quoteToken() view returns (address)', 'function status() view returns (uint8)', 'function baseToken() view returns (address)']);
 const ERC20_ABI = parseAbi(['function symbol() view returns (string)']);
@@ -83,6 +88,20 @@ async function main() {
     console.log(`  ${addr} ${c.label.padEnd(30)} clone ${clone ? 'yes' : 'NO'} | WETH ${weth ? 'yes' : 'NO'} | symbol ${symbol}${symbolOk ? '' : ' (MISMATCH)'} | ${CURVE_STATUS[status] ?? status}${retired ? ' (retired)' : ''}`);
     if (!clone || !weth || !symbolOk) throw new Error(`curve ${addr} failed its on-chain check: fix AMMORA_CURVES before configuring`);
     if (status !== 1 && !retired) console.warn(`  note: ${c.label} is not trading; its cards will say so (the call stays allowed)`);
+  }
+
+  // ...and the tAMM pool of `ammora.tamm.buy`: a clone of the verified ARLCompoundingPoolV4,
+  // baseToken tAMM, quoteToken WETH, active.
+  {
+    const pool = PARTNER_ADDRESSES.ammoraTammPool as Address;
+    const poolClone = `0x363d3d373d3d3d363d73${POOL_IMPLEMENTATION.slice(2)}5af43d82803e903d91602b57fd5bf3`.toLowerCase();
+    const code = (await pub.getCode({ address: pool }))?.toLowerCase();
+    const base = await pub.readContract({ address: pool, abi: CURVE_ABI, functionName: 'baseToken' });
+    const quote = await pub.readContract({ address: pool, abi: CURVE_ABI, functionName: 'quoteToken' });
+    const active = await pub.readContract({ address: pool, abi: POOL_ABI, functionName: 'isActive' });
+    const ok = code === poolClone && base.toLowerCase() === PARTNER_ADDRESSES.ammoraTamm.toLowerCase() && quote.toLowerCase() === PARTNER_ADDRESSES.weth.toLowerCase();
+    console.log(`\ntAMM pool ${pool}: clone ${code === poolClone ? 'yes' : 'NO'} | base tAMM ${base.toLowerCase() === PARTNER_ADDRESSES.ammoraTamm.toLowerCase() ? 'yes' : 'NO'} | WETH ${quote.toLowerCase() === PARTNER_ADDRESSES.weth.toLowerCase() ? 'yes' : 'NO'} | ${active ? 'active' : 'NOT active'}`);
+    if (!ok) throw new Error('the tAMM pool failed its on-chain check: fix PARTNER_ADDRESSES.ammoraTammPool before configuring');
   }
 
   // (a) Router allowlist for the Ammora blocks.

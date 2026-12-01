@@ -321,7 +321,7 @@ users.**
 ## What makes JEBI different
 
 - **Open composition, verified parts.** JEBI does not decide who may create a link; it decides which
-  contracts may be blocks. 17 blocks today (the off-chain registry in
+  contracts may be blocks. 18 blocks today (the off-chain registry in
   [`packages/core/src/blocks.seed.ts`](packages/core/src/blocks.seed.ts), mirrored on chain in
   **JebiRegistry** with a spec hash per block) and anyone composes them at `/compose`. On chain,
   **JebiRouter** only routes to allowed `(target, function)` pairs.
@@ -512,7 +512,7 @@ in [contracts/README.md](contracts/README.md).
 
 ## Roadmap
 
-Live today on testnet: cards on the web and in X, 17 blocks, chain calls, commission router (ETH and
+Live today on testnet: cards on the web and in X, 18 blocks, chain calls, commission router (ETH and
 tokens), on-chain registry, sponsored mint, MOI points, the per-block performance dashboard and stats API,
 creator earnings with withdrawal on `/points`, the standalone card page with the wallet-app hand-off on
 phones, and the API reference at `/guide/api`. Built and tested in code but not yet confirmed with a real

@@ -5,6 +5,7 @@
  *
  *  - `ammora.curve.buy`: the curve must be trading. ALCSegmentedPoolV4.status():
  *    0 Pending, 1 Trading, 2 ReadyToMigrate, 3 Migrated, 4 PendingBlock; swaps revert unless 1.
+ *  - `ammora.tamm.buy`: the tAMM pool must be active (ARLCompoundingPoolV4.isActive()).
  *  - `ammora.tamm.stake`: the staking contract's own admission rules (the same reads ammora.org
  *    makes): not excluded, deposits not paused, period not ended, admission not revoked, and the
  *    wallet admitted (identity.eligible). Non-admitted wallets revert with 0xb4fa3fb3 on chain.
@@ -22,6 +23,7 @@ export const AMMORA_STAKING_ABI = parseAbi([
   'function depositsPaused() view returns (bool)',
   'function periodEnd() view returns (uint64)',
 ]);
+export const AMMORA_POOL_ABI = parseAbi(['function isActive() view returns (bool)']);
 export const AMMORA_IDENTITY_ABI = parseAbi([
   'function eligible(address) view returns (bool)',
   'function revoked(address) view returns (bool)',
@@ -33,6 +35,7 @@ export const AMMORA_CURVE_STATUS = { pending: 0, trading: 1, readyToMigrate: 2, 
 export const AMMORA_MESSAGES = {
   curveLeft: 'This token has left its launch curve (it reached its target and is moving to a regular pool), so it can no longer be bought with this card. Trade it on Ammora, or ask the card creator for a card with another token.',
   curveNotOpen: 'This token\'s launch curve is not open for trading yet. Try again later.',
+  poolInactive: 'Ammora\'s tAMM pool is not trading right now (it may be moving to new liquidity). Try again later, or buy tAMM on ammora.org.',
   stakeNotAdmitted: 'This wallet is not admitted to Ammora staking yet. Sign up for Season 2 staking on ammora.org with this wallet first, then come back to this card.',
   stakeExcluded: 'This wallet is excluded from Ammora staking.',
   stakeRevoked: 'Ammora staking is not available for this wallet.',
@@ -69,6 +72,10 @@ export async function ammoraPrecheck(client: PrecheckClient, input: PrecheckInpu
       const status = await client.readContract({ address: input.target, abi: AMMORA_CURVE_ABI, functionName: 'status' });
       return curveStatusMessage(Number(status));
     }
+    if (input.block.id === 'ammora.tamm.buy') {
+      const active = await client.readContract({ address: input.target, abi: AMMORA_POOL_ABI, functionName: 'isActive' });
+      return active === false ? AMMORA_MESSAGES.poolInactive : null;
+    }
     if (input.block.id === 'ammora.tamm.stake') {
       const staking = PARTNER_ADDRESSES.ammoraStaking as `0x${string}`;
       const identity = PARTNER_ADDRESSES.ammoraIdentity as `0x${string}`;
@@ -95,5 +102,5 @@ export async function ammoraPrecheck(client: PrecheckClient, input: PrecheckInpu
 
 /** True when `ammoraPrecheck` has something to check for this block. */
 export function hasAmmoraPrecheck(block: Pick<BlockDef, 'id'>): boolean {
-  return block.id === 'ammora.curve.buy' || block.id === 'ammora.tamm.stake';
+  return block.id === 'ammora.curve.buy' || block.id === 'ammora.tamm.buy' || block.id === 'ammora.tamm.stake';
 }
