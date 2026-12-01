@@ -719,7 +719,14 @@ html.scroll-locked { overflow: hidden; }
   transform: translate3d(calc(var(--px, 0) * -14px), calc(var(--py, 0) * -9px), 0) scale(1.035);
   transition: transform 1s var(--ease);
 }
-.points-scene-art img { object-fit: cover; object-position: 80% 36%; }
+.points-scene-art img {
+  object-fit: cover; object-position: 80% 36%;
+  animation: points-scene-enter 4s var(--ease) both;
+}
+@keyframes points-scene-enter {
+  from { transform: scale(1.075) translate3d(1.6%, -1%, 0); }
+  to { transform: none; }
+}
 .points-scene::after {
   content: ""; position: absolute; inset: 0;
   background:
@@ -787,7 +794,7 @@ html.scroll-locked { overflow: hidden; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .points-enter, .points-scene-light { animation: none; }
+  .points-enter, .points-scene-light, .points-scene-art img { animation: none; }
   .points-scene-art { transform: none; transition: none; }
 }
 

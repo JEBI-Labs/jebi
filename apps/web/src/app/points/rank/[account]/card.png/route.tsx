@@ -28,14 +28,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ acco
     <div style={{ display: "flex", width: "100%", height: "100%", background: "#100e0b", color: "#f5f2ea", position: "relative" }}>
       <img alt="" src={`data:image/jpeg;base64,${art}`} width={1200} height={678} style={{ position: "absolute", top: -30, right: 0 }} />
       <div style={{
-        position: "absolute", inset: 0,
-        backgroundImage: "linear-gradient(90deg, #120f0b 3%, rgba(18,15,11,.94) 29%, rgba(18,15,11,.24) 65%, rgba(18,15,11,.10) 100%)",
+        position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+        backgroundImage: "linear-gradient(90deg, rgba(18,15,11,.80) 3%, rgba(18,15,11,.48) 37%, rgba(18,15,11,.08) 66%, rgba(18,15,11,.04) 100%)",
       }} />
       <div style={{
-        position: "absolute", inset: 0,
-        backgroundImage: "linear-gradient(180deg, rgba(18,15,11,.12) 45%, rgba(18,15,11,.93) 100%)",
+        position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+        backgroundImage: "linear-gradient(180deg, rgba(18,15,11,0) 45%, rgba(18,15,11,.64) 100%)",
       }} />
-      <div style={{ display: "flex", position: "absolute", inset: 24, border: "1px solid rgba(245,242,234,.25)", borderRadius: 25 }} />
+      <div style={{ display: "flex", position: "absolute", top: 24, right: 24, bottom: 24, left: 24, border: "1px solid rgba(245,242,234,.25)", borderRadius: 25 }} />
       <div style={{ display: "flex", position: "absolute", top: 62, left: 70, right: 70, alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 34, fontWeight: 700 }}>
           <img alt="" src={`data:image/png;base64,${logo}`} width={48} height={48} style={{ borderRadius: 12 }} />
