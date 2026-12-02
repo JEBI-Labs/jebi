@@ -17,8 +17,9 @@ import {
 const number = new Intl.NumberFormat("en-US");
 const EDITIONS: AwardKind[] = ["ranked", "draw"];
 
-export function GenesisRewards({ account, onConnect }: { account?: string; onConnect: () => void }) {
-  const query = useQuery({
+/** The Genesis season and this wallet's place in it. Shared by the hero and the Genesis card. */
+export function useGenesisRewards(account?: string) {
+  return useQuery({
     queryKey: ["points", "genesis", account?.toLowerCase()],
     queryFn: async ({ signal }) => {
       const res = await fetch(account ? `/api/points/rewards?limit=1&account=${account}` : "/api/points/rewards?limit=1", { signal });
@@ -28,19 +29,22 @@ export function GenesisRewards({ account, onConnect }: { account?: string; onCon
     refetchInterval: (result) => result.state.data?.season.phase === "drawing" ? 4_000 : 60_000,
     refetchOnWindowFocus: true,
   });
+}
 
+export function GenesisRewards({ account, onConnect }: { account?: string; onConnect: () => void }) {
+  const query = useGenesisRewards(account);
   const phase = query.data?.season.phase;
   return (
-    <section id="genesis" className="genesis-section scroll-mt-24" aria-labelledby="genesis-title">
+    <section id="genesis" className="panel points-card genesis-card scroll-mt-24" aria-labelledby="genesis-title">
       <header className="genesis-header">
-        <h2 id="genesis-title" className="h-section">Genesis season</h2>
+        <h2 id="genesis-title" className="h-item">Genesis season</h2>
         {phase && (
           <span className="genesis-status" data-phase={phase}><span className="seed-dot" aria-hidden="true" />
             {phase === "open" ? "Open until JEBI closes it" : phase === "drawing" ? "Drawing rewards" : "Final results"}
           </span>
         )}
       </header>
-      {query.isLoading && <div className="mt-5"><RowsSkeleton rows={3} label="Loading Genesis rewards" /></div>}
+      {query.isLoading && <div className="mt-4"><RowsSkeleton rows={2} label="Loading Genesis rewards" /></div>}
       {query.isError && (
         <div role="alert" className="callout callout-danger mt-5">
           <span className="flex-1">Genesis rewards could not be loaded.</span>
@@ -74,7 +78,6 @@ function GenesisArt({ award }: { award: AwardKind | undefined }) {
             </button>
           ))}
         </div>
-        <span className="meta">{kind === "ranked" ? `Up to ${number.format(GENESIS_REWARD_LIMIT)} awards` : `Up to ${GENESIS_DRAW_LIMIT} awards`}</span>
       </figcaption>
     </figure>
   );
@@ -88,10 +91,9 @@ function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => vo
 
   return (
     <>
-      <div className="points-columns genesis-grid">
+      <div className="genesis-grid">
         <GenesisArt award={me?.award?.kind} />
-        <div className="genesis-wallet panel panel-pad">
-          <h3 className="h-item">Your season</h3>
+        <div className="genesis-wallet">
           <p className="genesis-intro">
             Up to {number.format(GENESIS_REWARD_LIMIT)} SBTs by rank and {GENESIS_DRAW_LIMIT} by draw for the remaining eligible wallets.
             JEBI awards one per wallet when the season ends.
@@ -101,15 +103,13 @@ function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => vo
               <dl className="genesis-metrics">
                 <div><dt className="meta">Season MOI</dt><dd className="num text-amber-text">{number.format(me.points)}</dd></div>
                 <div><dt className="meta">Eligible rank</dt><dd className="num">{formatMoiRank(place)}</dd></div>
+                <div>
+                  <dt className="meta">Identity</dt>
+                  <dd className="genesis-x">{me.linkedX ? <span className="text-success">X linked</span>
+                    : season.phase === "open" ? <a className="link text-amber-text" href="#moi-account">Link X</a> : <span className="text-text-muted">X unlinked at cutoff</span>}</dd>
+                </div>
               </dl>
-              <div className="genesis-identity meta">
-                <span><Icon name="check" /> Wallet connected</span>
-                <span>
-                  <Icon name={me.linkedX ? "check" : "seed"} />
-                  {me.linkedX ? "X linked" : season.phase === "open" ? <a className="link" href="#moi-account">Link X</a> : "X unlinked at cutoff"}
-                </span>
-              </div>
-              <MoiBadges badges={me.badges.filter((badge) => badge !== "rankedSbt" && badge !== "drawSbt")} className="mt-4" />
+              <MoiBadges badges={me.badges.filter((badge) => badge !== "rankedSbt" && badge !== "drawSbt")} className="mt-3" />
               {me.award && (
                 <div className="genesis-earned" role="status">
                   <MoiBadgeTag badge={me.award.kind === "ranked" ? "rankedSbt" : "drawSbt"} />
@@ -117,34 +117,33 @@ function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => vo
                 </div>
               )}
             </>
-          ) : season.phase === "open" ? (
+          ) : (
             <div className="genesis-connect">
-              <p className="meta">Connect your wallet to see your progress.</p>
+              <p className="meta">{season.phase === "open" ? "Connect your wallet to see your progress." : "Connect to check your result on JEBI."}</p>
               <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>
             </div>
-          ) : <p className="meta mt-3">Connect to check your result on JEBI.</p>}
-          {!me && season.phase !== "open" && <button className="btn btn-light btn-sm mt-3" type="button" onClick={onConnect}>Connect wallet</button>}
-
-          <ul className="genesis-paths" aria-label="Ways to earn a Genesis SBT">
-            <li>
-              <span className="genesis-path-mark" aria-hidden="true"><Icon name="arrow-up" /></span>
-              <span><strong>Ranked edition</strong>
-                <span className="meta">{me
-                  ? `${Math.min(me.runDays, GENESIS_MIN_RUN_DAYS)}/${GENESIS_MIN_RUN_DAYS} run days or ${Math.min(me.cardUsers, GENESIS_MIN_CARD_USERS)}/${GENESIS_MIN_CARD_USERS} distinct runners on your cards`
-                  : "Link X and run cards on two days, or get two distinct runners on your cards."}</span>
-              </span>
-            </li>
-            <li>
-              <span className="genesis-path-mark" aria-hidden="true"><Icon name="plus" /></span>
-              <span><strong>Community edition</strong>
-                <span className="meta">{topRank ? "Your current rank is within the ranked allocation."
-                  : me?.drawEligible ? season.phase === "open" ? "Currently eligible for the draw."
-                    : "Your wallet was entered at cutoff."
-                  : "Link X and make one credited card run or earn a creator credit."}</span>
-              </span>
-            </li>
-          </ul>
+          )}
         </div>
+
+        <ul className="genesis-paths" aria-label="Ways to earn a Genesis SBT">
+          <li>
+            <span className="genesis-path-mark" aria-hidden="true"><Icon name="arrow-up" /></span>
+            <span><strong>Ranked edition</strong>
+              <span className="meta">{me
+                ? `${Math.min(me.runDays, GENESIS_MIN_RUN_DAYS)}/${GENESIS_MIN_RUN_DAYS} run days or ${Math.min(me.cardUsers, GENESIS_MIN_CARD_USERS)}/${GENESIS_MIN_CARD_USERS} distinct runners on your cards`
+                : "Link X and run cards on two days, or get two distinct runners on your cards."}</span>
+            </span>
+          </li>
+          <li>
+            <span className="genesis-path-mark" aria-hidden="true"><Icon name="plus" /></span>
+            <span><strong>Community edition</strong>
+              <span className="meta">{topRank ? "Your current rank is within the ranked allocation."
+                : me?.drawEligible ? season.phase === "open" ? "Currently eligible for the draw."
+                  : "Your wallet was entered at cutoff."
+                : "Link X and make one credited card run or earn a creator credit."}</span>
+            </span>
+          </li>
+        </ul>
       </div>
 
       <div className="genesis-foot">

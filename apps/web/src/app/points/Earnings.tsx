@@ -51,23 +51,26 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
 
   if (!account) {
     return (
-      <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
-        <p className="text-[15px] text-text-muted">Connect your wallet to see the commission your cards have earned and withdraw it.</p>
-        <button type="button" className="btn btn-light" onClick={onConnect}>Connect wallet</button>
+      <div className="flex flex-1 flex-col items-start gap-4">
+        <p className="text-[14px] text-text-muted">Earn a share each time someone runs a card you published.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-light btn-sm" onClick={onConnect}>Connect wallet</button>
+          <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
+        </div>
       </div>
     );
   }
-  if (stats.isLoading) return <div className="mt-6"><RowsSkeleton rows={3} label="Loading earnings" /></div>;
+  if (stats.isLoading) return <RowsSkeleton rows={2} label="Loading earnings" />;
   if (stats.isError || !stats.data) {
     return (
-      <div className="callout callout-danger mt-6 items-center" role="alert">
+      <div className="callout callout-danger items-center" role="alert">
         <Icon name="alert" /><span className="flex-1">Earnings could not be loaded.</span>
         <button type="button" className="btn btn-quiet btn-sm" onClick={() => stats.refetch()}>Retry</button>
       </div>
     );
   }
   if (!router) {
-    return <p className="mt-6 text-[15px] text-text-muted">This server routes no calls through JebiRouter, so there is no commission to show.</p>;
+    return <p className="text-[14px] text-text-muted">This server routes no calls through JebiRouter, so there is no commission to show.</p>;
   }
 
   const d = stats.data;
@@ -76,57 +79,44 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
     { asset: "eth", symbol: "ETH", decimals: 18, amount: reads.data[0]?.status === "success" ? (reads.data[0].result as bigint) : 0n },
     ...tokens.map((t, i) => ({ asset: t.address, symbol: t.symbol, decimals: t.decimals, amount: reads.data![i + 1]?.status === "success" ? (reads.data![i + 1].result as bigint) : 0n })),
   ] : undefined;
-  // ETH always; a token only when something is claimable or was ever earned in it.
-  const earnedIn = new Set(d.earned.map((e) => e.asset));
-  const shown = claimable?.filter((c) => c.asset === "eth" || c.amount > 0n || earnedIn.has(c.asset));
+  // Only assets with something to withdraw: one Withdraw button per asset that holds a balance.
+  const shown = claimable?.filter((c) => c.amount > 0n);
 
   return (
-    <div className="mt-6 grid gap-10 lg:grid-cols-2 lg:gap-16">
-      <section aria-labelledby="claimable">
-        <h3 id="claimable" className="h-item">Ready to withdraw</h3>
-        <p className="mt-1 text-[14px] text-text-muted">Read from JebiRouter on GIWA Sepolia. Each asset is withdrawn in one transaction, to this wallet.</p>
-        {!shown ? <div className="mt-4"><RowsSkeleton rows={2} label="Reading balances" /></div> : (
-          <ul className="row-list mt-4" data-testid="claimable">
-            {shown.map((c) => <ClaimRow key={c.asset} c={c} router={router} canWithdraw={canWithdraw} onDone={() => { void reads.refetch(); void stats.refetch(); }} />)}
-          </ul>
-        )}
-        {readFailed && (
-          <div className="callout callout-warn mt-4 items-center" role="status">
-            <Icon name="warn" /><span className="flex-1">Some balances could not be read from GIWA Sepolia.</span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => reads.refetch()}>Retry</button>
-          </div>
-        )}
-        {!canWithdraw && <p className="mt-4 text-[13px] text-text-subtle">Read only. Connect {shortAddress(account)} to withdraw.</p>}
-      </section>
-
-      <section aria-labelledby="lifetime">
-        <h3 id="lifetime" className="h-item">Earned so far</h3>
-        <p className="mt-1 text-[14px] text-text-muted">The creator&apos;s 70% of the 1% commission, from JebiRouter events{d.runs ? ` over ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}.</p>
+    <div className="flex flex-1 flex-col">
+      <h3 id="claimable" className="text-[13px] text-text-muted">Ready to withdraw</h3>
+      {!shown ? <div className="mt-3"><RowsSkeleton rows={1} label="Reading balances" /></div> : shown.length === 0 ? (
+        <p className="mt-2 text-[14px] text-text-muted" data-testid="claimable">Nothing to withdraw right now.</p>
+      ) : (
+        <ul className="row-list" data-testid="claimable">
+          {shown.map((c) => <ClaimRow key={c.asset} c={c} router={router} canWithdraw={canWithdraw} onDone={() => { void reads.refetch(); void stats.refetch(); }} />)}
+        </ul>
+      )}
+      {readFailed && (
+        <div className="callout callout-warn mt-3 items-center" role="status">
+          <Icon name="warn" /><span className="flex-1">Some balances could not be read from GIWA Sepolia.</span>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => reads.refetch()}>Retry</button>
+        </div>
+      )}
+      <div className="points-card-foot">
         {d.earned.length === 0 ? (
-          <div className="panel panel-pad mt-4 flex flex-col items-start gap-3">
-            <p className="text-[15px] text-text-muted">No commission yet. Cards that send ETH or spend tokens through JebiRouter earn it when someone runs them.</p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[14px] text-text-muted">No commission yet. Cards that send ETH or spend tokens earn it when someone runs them.</p>
             <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
           </div>
         ) : (
-          <>
-            <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1" data-testid="lifetime">
-              {d.earned.map((e) => <span key={e.asset} className="num text-[20px]">{formatAmount(e.amount, e.decimals)} <span className="text-[14px] text-text-subtle">{e.symbol}</span></span>)}
-            </p>
-            <table className="amt-table mt-5" data-testid="per-card">
-              <thead><tr><th scope="col">Card</th><th scope="col">Runs</th><th scope="col">Earned</th></tr></thead>
-              <tbody>
-                {d.cards.map((c) => (
-                  <tr key={c.shortId ?? "none"}>
-                    <th scope="row" className="max-w-[16rem] truncate">{c.shortId ? <Link className="link" href={`/b/${c.shortId}`}>{c.title}</Link> : <span className="text-text-muted">Runs without a JEBI card</span>}</th>
-                    <td className="num">{c.runs}</td>
-                    <td className="num">{c.earned.map((e) => <span key={e.asset} className="block">{formatAmount(e.amount, e.decimals)} {e.symbol}</span>)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+          <ul className="points-earned" data-testid="per-card" aria-labelledby="lifetime">
+            <li id="lifetime" className="meta">Earned so far{d.runs ? `, ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}</li>
+            {d.cards.map((c) => (
+              <li key={c.shortId ?? "none"}>
+                <span className="min-w-0 truncate">{c.shortId ? <Link className="link" href={`/b/${c.shortId}`}>{c.title}</Link> : <span className="text-text-muted">Runs without a JEBI card</span>}</span>
+                <span className="num shrink-0 text-text-muted">{c.runs} {c.runs === 1 ? "run" : "runs"} · {c.earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(", ")}</span>
+              </li>
+            ))}
+          </ul>
         )}
-      </section>
+        {!canWithdraw && <p className="mt-3 text-[13px] text-text-subtle">Read only. Connect {shortAddress(account)} to withdraw.</p>}
+      </div>
     </div>
   );
 }
@@ -180,7 +170,7 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
     <li className="py-3">
       <div className="flex items-center justify-between gap-4">
         <span className="min-w-0">
-          <span className="num block text-[18px]">{formatAmount(c.amount, c.decimals)} <span className="text-[14px] text-text-subtle">{c.symbol}</span></span>
+          <span className="num block text-[24px] leading-tight">{formatAmount(c.amount, c.decimals)} <span className="text-[14px] text-text-subtle">{c.symbol}</span></span>
           {txHash && (
             <span className="meta mt-0.5 block">
               <span>{s.phase === "done" ? <span className="ok">Withdrawn</span> : s.phase === "pending" ? "Waiting for GIWA Sepolia" : "Transaction"}</span>

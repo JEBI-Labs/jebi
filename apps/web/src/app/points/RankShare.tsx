@@ -6,7 +6,7 @@ import { Dialog } from "../_components/ui/Dialog";
 import { Icon } from "../_components/ui/Icon";
 import { formatMoiRank, rankPath, RANK_CARD_SIZE, type MoiStanding } from "./rank-card";
 
-export function RankShare({ standing, origin }: { standing: MoiStanding; origin: string }) {
+export function RankShare({ standing, origin, quiet }: { standing: MoiStanding; origin: string; quiet?: boolean }) {
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState("");
   const path = rankPath(standing.account);
@@ -52,7 +52,7 @@ export function RankShare({ standing, origin }: { standing: MoiStanding; origin:
 
   return (
     <>
-      <button type="button" className="btn btn-light btn-sm" onClick={() => { setFeedback(""); setOpen(true); }}>
+      <button type="button" className={`btn ${quiet ? "btn-quiet" : "btn-light"} btn-sm`} onClick={() => { setFeedback(""); setOpen(true); }}>
         <Icon name="cards" /> Share my rank
       </button>
       {open && (

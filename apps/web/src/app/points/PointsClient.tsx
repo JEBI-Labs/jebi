@@ -12,11 +12,14 @@ import { CountUp, RowsSkeleton } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { Earnings } from "./Earnings";
-import { MoiProgram } from "./MoiProgram";
-import { GenesisRewards } from "./GenesisRewards";
+import { MoiProgram, useMoiProgram } from "./MoiProgram";
+import { GenesisRewards, useGenesisRewards } from "./GenesisRewards";
+import { missionGroups } from "./Missions";
+import { MOI_PROGRAM } from "@jebi/core";
 import { Leaderboard } from "./Leaderboard";
 import { RankShare } from "./RankShare";
 import { formatMoiRank, type MoiStanding } from "./rank-card";
+import type { MoiProgramState } from "@/lib/moi-program";
 
 export function PointsClient({ rules, viewAccount, invalidAccount, origin, invite, requiresX, xAvailable, xOutcome }: {
   rules: { execute: number; creatorExecute: number; cardCreate: number };
@@ -55,11 +58,93 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
     await connectWallet();
     setConnecting(false);
   };
+  const ownAccount = mounted && isConnected ? connected : undefined;
+  const program = useMoiProgram(own ? connected : undefined);
+  const genesis = useGenesisRewards(other ? undefined : ownAccount);
+  const genesisMe = !other ? genesis.data?.me : undefined;
+  const rankShare = mounted && own && standing.data ? <RankShare key={rankAccount} standing={standing.data} origin={origin} quiet /> : undefined;
   const earn = [
     { pts: rules.execute, title: "Run a card", body: "Each confirmed transaction you run from a card." },
     { pts: rules.creatorExecute, title: "Your card gets run", body: "Each time someone else runs a card you made." },
     { pts: rules.cardCreate, title: "Publish a card", body: "Once per card, when someone else first runs it." },
+    { pts: MOI_PROGRAM.inviterBonus, title: "Invite a wallet", body: "When the wallet you invited completes its first eligible run." },
   ];
+  const rulesList = (
+    <ul className="row-list">
+      {earn.map((rule) => (
+        <li key={rule.title} className="flex items-center justify-between gap-3 py-2.5">
+          <div className="min-w-0"><p className="text-[14px]">{rule.title}</p><p className="meta mt-0.5">{rule.body}</p></div>
+          <span className="num shrink-0 text-[13px] text-amber-text">+{rule.pts} MOI</span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const history = (
+    <section id="history" className="panel points-card points-activity scroll-mt-24" aria-labelledby="mine">
+      <div className="points-card-head">
+        <h2 id="mine" className="h-item">{other ? "Points" : "Recent activity"}</h2>
+        <span className="meta">Newest first</span>
+      </div>
+      {!mounted && !viewAccount ? <RowsSkeleton rows={5} label="Loading your points" />
+        : !address || (!viewAccount && !isConnected) ? (
+          <div className="flex flex-col items-start gap-4 py-2">
+            <p className="text-[14px] text-text-muted">Connect your wallet to see your MOI total and history.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-light btn-sm" aria-busy={connecting} onClick={connect}>
+                {connecting && <span className="spinner" aria-hidden="true" />}
+                {connecting ? "Connecting…" : "Connect wallet"}
+              </button>
+              <Link className="btn btn-quiet btn-sm" href="/explore">Browse cards</Link>
+            </div>
+          </div>
+        ) : points.isLoading ? <RowsSkeleton rows={5} label="Loading your points" />
+        : points.isError ? (
+          <div className="callout callout-danger items-center" role="alert">
+            <Icon name="alert" /><span className="flex-1">Your points could not be loaded.</span>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => points.refetch()}>Retry</button>
+          </div>
+        ) : points.data!.events.length === 0 ? (
+          <div className="flex flex-col items-start gap-4 py-2">
+            <p className="text-[14px] text-text-muted">{other ? "This wallet has no points yet." : "No points yet. Run a card or publish one to start."}</p>
+            <div className="flex gap-2">
+              <Link className="btn btn-light btn-sm" href="/explore">Browse cards</Link>
+              <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
+            </div>
+          </div>
+        ) : (
+          <ul className="row-list" data-testid="my-history">
+            {points.data!.events.map((e, i) => (
+              <li key={`${e.txHash}-${e.reason}-${i}`} className="flex items-center justify-between gap-4 py-2.5 text-[14px]">
+                <span className="min-w-0">
+                  <span className="block">{POINT_REASON_LABELS[e.reason] ?? e.reason}</span>
+                  <span className="meta block">
+                    <span>{new Date(e.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                    {e.shortId && <span><Link className="link" href={`/b/${e.shortId}`}>Card</Link></span>}
+                    {e.txHash && <span><a className="link num" href={explorerTxUrlFor(e.txHash, e.chainId ?? undefined)} target="_blank" rel="noopener noreferrer">{shortAddress(e.txHash)}</a></span>}
+                  </span>
+                </span>
+                <span className="num text-[13px] text-amber-text">+{e.points}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      <div className="points-card-foot points-foot-row">
+        <span className="meta num">{points.data && points.data.eventCount > points.data.events.length ? `Latest ${points.data.events.length} of ${points.data.eventCount}` : ""}</span>
+        <details className="points-rules">
+          <summary className="btn btn-quiet btn-sm">How MOI is earned</summary>
+          <div className="points-rules-panel">{rulesList}</div>
+        </details>
+      </div>
+    </section>
+  );
+
+  const earningsCard = (
+    <section aria-labelledby="earnings-title" className="panel points-card points-earnings scroll-mt-24" id="earnings">
+      <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
+      <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
+    </section>
+  );
 
   return (
     <>
@@ -71,23 +156,40 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
           <div className="points-scene-light" />
         </div>
         <header className="container-page points-width points-hero">
-          <div className="points-columns items-end">
-            <div>
-              <p className="live hero-in mb-4"><span className="seed-dot" aria-hidden="true" /> GIWA Sepolia</p>
-              <h1 className="h-display hl-line"><span style={{ "--i": 1 } as React.CSSProperties}>Points</span></h1>
-              <p className="lede hero-in mt-4" style={{ "--i": 2 } as React.CSSProperties}>Earn MOI when you run a card, someone runs yours, or a friend you invite completes their first eligible run.</p>
-              {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite <Icon name="arrow-right" /></a>}
-            </div>
-            <div className="points-totals hero-in" style={{ "--i": 3 } as React.CSSProperties}>
-              <dl className="grid grid-cols-2 gap-5">
-                <div><dt className="meta">MOI balance</dt><dd className="num mt-1 text-2xl text-amber-text">{points.data?.total.toLocaleString("en-US") ?? "—"}</dd></div>
-                <div><dt className="meta">{other ? "Global rank" : "Your global rank"}</dt><dd className="num mt-1 text-xl sm:text-2xl">{rank}</dd></div>
-              </dl>
-              <div className="points-rank-action">
-                {mounted && own && standing.data && <RankShare key={rankAccount} standing={standing.data} origin={origin} />}
-                {standing.isError && <button type="button" className="btn btn-quiet btn-sm" onClick={() => standing.refetch()}>Retry rank</button>}
+          <div className="points-hero-grid">
+            <div className="points-hero-main">
+              <div>
+                <p className="live hero-in mb-4"><span className="seed-dot" aria-hidden="true" /> GIWA Sepolia</p>
+                <h1 className="h-display hl-line"><span style={{ "--i": 1 } as React.CSSProperties}>Points</span></h1>
+                <p className="lede hero-in mt-4" style={{ "--i": 2 } as React.CSSProperties}>Earn MOI when you run a card, someone runs yours, or a friend you invite completes their first eligible run.</p>
+              </div>
+              <div className="hero-in" style={{ "--i": 3 } as React.CSSProperties}>
+                {!mounted && !viewAccount ? (
+                  <div className="points-figs" aria-hidden="true"><div className="skeleton h-16 w-24" /><div className="skeleton h-16 w-20" /><div className="skeleton h-16 w-20" /></div>
+                ) : address ? (
+                  <dl className="points-figs">
+                    <div><dt className="meta">MOI balance</dt><dd className="points-fig num text-amber-text" data-testid="my-total">{points.data ? <CountUp value={points.data.total} /> : "—"}</dd><dd className="meta num">{shortAddress(address)}</dd></div>
+                    <div><dt className="meta">Global rank</dt><dd className="points-fig num">{rank}</dd><dd className="meta">All time</dd></div>
+                    {!other && genesisMe && <div><dt className="meta">Genesis<span className="points-long"> season</span></dt><dd className="points-fig num">{formatMoiRank(genesisMe.rank)}</dd><dd className="meta num">{genesisMe.points.toLocaleString("en-US")}<span className="points-long"> season</span> MOI</dd></div>}
+                  </dl>
+                ) : (
+                  <div className="grid justify-items-start gap-3">
+                    <p className="text-[14px] text-text-muted">Connect your wallet to see your MOI, rank and missions.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="btn btn-light btn-sm" aria-busy={connecting} onClick={connect}>{connecting && <span className="spinner" aria-hidden="true" />}{connecting ? "Connecting…" : "Connect wallet"}</button>
+                      <a className="btn btn-quiet btn-sm" href="#leaderboard">See the leaderboard</a>
+                    </div>
+                  </div>
+                )}
+                {standing.isError && <button type="button" className="btn btn-quiet btn-sm mt-3" onClick={() => standing.refetch()}>Retry rank</button>}
+                {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite <Icon name="arrow-right" /></a>}
               </div>
             </div>
+            <aside className="points-glass hero-in" style={{ "--i": 3 } as React.CSSProperties} aria-label={own ? "Next up" : "How MOI is earned"}>
+              {own && mounted ? <NextUp program={program.data} loading={program.isPending} requiresX={requiresX} /> : (
+                <><h2 className="points-glass-title">How MOI is earned</h2>{rulesList}</>
+              )}
+            </aside>
           </div>
           {viewAccount && (
             <p className="callout mt-6 max-w-2xl" data-testid="viewing-other">
@@ -104,113 +206,81 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         </header>
       </HeroStage>
 
-      <div className="container-page page points-width points-page">
-        <nav className="points-nav flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-3" aria-label="Points sections">
-          {!other && <><a className="btn btn-ghost btn-sm" href="#missions">Missions</a><a className="btn btn-ghost btn-sm" href="#referrals">Referrals</a></>}
-          {!other && <a className="btn btn-ghost btn-sm" href="#genesis">Genesis rewards</a>}
-          <a className="btn btn-ghost btn-sm" href="#leaderboard">Leaderboard</a>
-          <a className="btn btn-ghost btn-sm" href="#history">History</a>
-          <a className="btn btn-ghost btn-sm" href="#earnings">Creator earnings</a>
-        </nav>
-
-        {!other && <MoiProgram
-          key={`${connected ?? "guest"}:${invite ?? ""}`}
-          account={mounted && isConnected ? connected : undefined}
-          origin={origin}
-          invite={invite}
-          onConnect={connect}
-          requiresX={requiresX}
-          xAvailable={xAvailable}
-          xOutcome={xOutcome}
-        />}
-
-        {!other && <GenesisRewards account={mounted && isConnected ? connected : undefined} onConnect={connect} />}
-
-        <Leaderboard account={mounted && isConnected ? connected?.toLowerCase() : undefined} />
-
-        <div className="points-columns points-history">
-          <section id="history" className="scroll-mt-24" aria-labelledby="mine">
-            <h2 id="mine" className="h-section">{other ? "Points" : "Your points"}</h2>
-            {!mounted && !viewAccount ? (
-              <div className="mt-6"><div className="skeleton h-14 w-40" /><div className="mt-6"><RowsSkeleton rows={3} label="Loading your points" /></div></div>
-            ) : !address || (!viewAccount && !isConnected) ? (
-              <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
-                <p className="text-[15px] text-text-muted">Connect your wallet to see your MOI total and history.</p>
-                <button
-                  type="button"
-                  className="btn btn-light"
-                  aria-busy={connecting}
-                  onClick={connect}
-                >
-                  {connecting && <span className="spinner" aria-hidden="true" />}
-                  {connecting ? "Connecting…" : "Connect wallet"}
-                </button>
-              </div>
-            ) : points.isLoading ? (
-              <div className="mt-6"><div className="skeleton h-14 w-40" /><div className="mt-6"><RowsSkeleton rows={4} label="Loading your points" /></div></div>
-            ) : points.isError ? (
-              <div className="callout callout-danger mt-6 items-center" role="alert">
-                <Icon name="alert" /><span className="flex-1">Your points could not be loaded.</span>
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => points.refetch()}>Retry</button>
-              </div>
-            ) : (
-              <>
-                <p className="figure mt-6" data-testid="my-total"><CountUp value={points.data!.total} /></p>
-                <p className="meta mt-3"><span>MOI for <span className="num">{shortAddress(address)}</span></span></p>
-                {points.data!.events.length === 0 ? (
-                  <div className="panel panel-pad mt-6 flex flex-col items-start gap-4">
-                    <p className="text-[15px] text-text-muted">{other ? "This wallet has no points yet." : "No points yet. Run a card or publish one to start."}</p>
-                    <div className="flex gap-2">
-                      <Link className="btn btn-light btn-sm" href="/explore">Browse cards</Link>
-                      <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
-                    </div>
-                  </div>
-                ) : (
-                  <ul className="row-list mt-6">
-                    {points.data!.events.map((e, i) => (
-                      <li key={`${e.txHash}-${e.reason}-${i}`} className="flex items-center justify-between gap-4 py-3 text-[15px]">
-                        <span className="min-w-0">
-                          <span className="block">{POINT_REASON_LABELS[e.reason] ?? e.reason}</span>
-                          <span className="meta block">
-                            <span>{new Date(e.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
-                            {e.shortId && <span><Link className="link" href={`/b/${e.shortId}`}>Card</Link></span>}
-                            {e.txHash && <span><a className="link num" href={explorerTxUrlFor(e.txHash, e.chainId ?? undefined)} target="_blank" rel="noopener noreferrer">{shortAddress(e.txHash)}</a></span>}
-                          </span>
-                        </span>
-                        <span className="num text-[14px] text-amber-text">+{e.points}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {points.data!.eventCount > points.data!.events.length && (
-                  <p className="meta mt-3 num">Latest {points.data!.events.length} of {points.data!.eventCount}</p>
-                )}
-              </>
-            )}
-          </section>
-
-          <details className="points-rules panel panel-pad" open>
-            <summary className="h-item cursor-pointer">How MOI is earned</summary>
-            <ul className="row-list mt-2">
-              {earn.map((rule) => (
-                <li key={rule.title} className="flex items-center justify-between gap-3 py-3 last:pb-0">
-                  <div><p className="text-[15px]">{rule.title}</p><p className="meta mt-1">{rule.body}</p></div>
-                  <span className="num shrink-0 text-[14px] text-amber-text">+{rule.pts} MOI</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-
-        <section aria-labelledby="earnings-title" className="mt-12 scroll-mt-24" id="earnings">
-          <h2 id="earnings-title" className="h-section">{other ? "Creator earnings" : "Your creator earnings"}</h2>
-          <p className="mt-3 max-w-2xl text-[15px] text-text-muted">
-            Cards that send ETH or spend tokens through JebiRouter include a 1% commission in the amount; 70% of it is credited to
-            the card&apos;s creator and can be withdrawn at any time. Testnet amounts.
-          </p>
-          <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
-        </section>
+      <div className="container-page page points-width points-page points-board">
+        {other ? (
+          <>
+            <div className="points-grid">{earningsCard}{history}</div>
+            <Leaderboard account={ownAccount?.toLowerCase()} />
+          </>
+        ) : (
+          <>
+            <MoiProgram
+              key={`${connected ?? "guest"}:${invite ?? ""}`}
+              account={ownAccount}
+              origin={origin}
+              invite={invite}
+              onConnect={connect}
+              requiresX={requiresX}
+              xAvailable={xAvailable}
+              xOutcome={xOutcome}
+              aside={earningsCard}
+              rankShare={rankShare}
+            />
+            <div className="points-grid">
+              <Leaderboard account={ownAccount?.toLowerCase()} />
+              {history}
+            </div>
+            <GenesisRewards account={ownAccount} onConnect={connect} />
+          </>
+        )}
       </div>
+    </>
+  );
+}
+
+/** Today, this week, and the next one-time mission, so the hero says what to do next. */
+function NextUp({ program, loading, requiresX }: { program?: MoiProgramState; loading: boolean; requiresX: boolean }) {
+  const needsX = requiresX && program && !program.xLinked;
+  const g = missionGroups(needsX ? undefined : program);
+  const daily = g.daily[0]!, weekly = g.weekly[0]!;
+  const next = g.once.find((m) => (m.progress ?? 0) < m.target);
+  const done = (m: { progress?: number; target: number }) => (m.progress ?? 0) >= m.target;
+  return (
+    <>
+      <h2 className="points-glass-title">Next up <span className="meta num">{needsX ? "Link X first" : "Resets 00:00 UTC"}</span></h2>
+      {loading ? <RowsSkeleton rows={3} label="Loading your missions" /> : (
+        <ul className="row-list">
+          {needsX && (
+            <li className="points-next">
+              <span className="mission-mark text-amber-text"><Icon name="info" /></span>
+              <span className="min-w-0"><span className="block text-[14px]">Link X to start earning</span><span className="meta block">Missions and invites count after X is linked</span></span>
+              <a className="btn btn-light btn-sm" href="#moi-account">Link X</a>
+            </li>
+          )}
+          <li className="points-next" data-done={!needsX && done(daily) || undefined}>
+            <span className={`mission-mark ${!needsX && done(daily) ? "text-success" : "text-amber-text"}`}><Icon name={!needsX && done(daily) ? "check" : "cards"} /></span>
+            <span className="min-w-0"><span className="block text-[14px]">{daily.title}</span><span className="meta block">{needsX ? "Not counting yet" : done(daily) ? `${daily.progress} ${daily.progress === 1 ? "run" : "runs"} today` : "One credited run"}</span></span>
+            {!needsX && done(daily) ? <span className="flex items-center gap-1 text-[13px] text-success"><Icon name="check" size={14} />Done</span> : null}
+          </li>
+          <li className="points-next">
+            <span className="mission-mark text-amber-text"><Icon name="grid" /></span>
+            <span className="min-w-0"><span className="block text-[14px]">{weekly.title}</span><progress aria-label={weekly.title} className="moi-meter mt-2 max-w-40" value={Math.min(weekly.progress ?? 0, weekly.target)} max={weekly.target} /></span>
+            <span className="num text-[13px] text-text-muted">{needsX ? "–" : `${Math.min(weekly.progress ?? 0, weekly.target)}/${weekly.target}`}</span>
+          </li>
+          {!needsX && (next ? (
+            <li className="points-next">
+              <span className="mission-mark text-amber-text"><Icon name={next.icon} /></span>
+              <span className="min-w-0"><span className="block text-[14px]">{next.title}</span><span className="meta block">One-time mission</span></span>
+              <Link className="btn btn-quiet btn-sm" href={next.href}>{next.action}<Icon name="arrow-right" size={13} /></Link>
+            </li>
+          ) : (
+            <li className="points-next">
+              <span className="mission-mark text-success"><Icon name="check" /></span>
+              <span className="min-w-0"><span className="block text-[14px]">All one-time missions done</span><span className="meta block">Daily and weekly missions keep counting</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
