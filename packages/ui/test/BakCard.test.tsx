@@ -226,6 +226,17 @@ describe('BakCard', () => {
       expect(screen.getByTestId('bak-commission')).toBeTruthy();
     });
 
+    it('a commission on some picks only says so', () => {
+      const { commission: _c, ...rest } = chainMeta as typeof chainMeta & { commission?: unknown };
+      void _c;
+      const some = (inclusive: boolean) => ({ ...rest, commissionOnSome: { bps: 100, router: '0x7E05B723abf92141474b7cF6d54c4447828c6f65' as const, symbol: 'WETH', inclusive } });
+      const { unmount } = render(<BakCard meta={some(false)} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission amount="0.01 WETH" />);
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1% on some tokens, added on top');
+      unmount();
+      render(<BakCard meta={some(true)} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission amount="0.01 WETH" />);
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1% on some tokens');
+    });
+
     it('marks a step that has not run as a verified block, not as done', () => {
       render(
         <BakCard meta={chainMeta} state={{ phase: 'success', txHash: '0xabc', hasNext: true }} onExecute={() => {}} onRetry={() => {}} showStages />,

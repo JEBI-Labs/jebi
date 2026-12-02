@@ -426,9 +426,12 @@ export function BakCard({
   // The fee in a few characters, at the end of a row the card already has: the amount presets
   // when there are some, else the "1 block · creator" line. The button chip says "incl. 1% fee"
   // and the review spells out the amounts.
-  const feeText = showCommission && meta.commission && !sponsoredView
-    ? `Fee: ${formatBps(meta.commission.bps)}${meta.commission.inclusive === false ? ', added on top' : ''}`
-    : null;
+  // Before the runner picks a token routed for some picks only (commissionOnSome): say it applies
+  // to some tokens; the review after the pick says whether it applies to this one.
+  const feeText = !showCommission || sponsoredView ? null
+    : meta.commission ? `Fee: ${formatBps(meta.commission.bps)}${meta.commission.inclusive === false ? ', added on top' : ''}`
+      : meta.commissionOnSome ? `Fee: ${formatBps(meta.commissionOnSome.bps)} on some tokens${meta.commissionOnSome.inclusive === false ? ', added on top' : ''}`
+        : null;
   const feeSlotKey = feeText && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
