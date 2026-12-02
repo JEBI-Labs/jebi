@@ -231,3 +231,22 @@ model MoiSeasonAward {
   @@id([seasonId, account])
   @@unique([seasonId, kind, position])
 }
+
+/// Ammora launch curves found on chain (lib/ammora-catalog.ts): every curve the Ammora factory made
+/// with WETH as the quote token. `status` mirrors ALCSegmentedPoolV4.status() at the last refresh.
+model AmmoraCurve {
+  curve        String   @id // lowercase
+  token        String
+  name         String
+  symbol       String
+  createdBlock Int
+  status       Int      @default(1)
+  updatedAt    DateTime @updatedAt
+}
+
+/// Small persisted cursors and flags (e.g. the last block the Ammora factory scan reached).
+model KvState {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

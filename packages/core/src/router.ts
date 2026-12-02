@@ -1,6 +1,6 @@
 import { encodeFunctionData, formatUnits, keccak256, parseAbi, stringToBytes, isAddress } from 'viem';
 import type { TxPayload } from './types';
-import { blockTarget, blockTargetOptions, blockUserParams, hasRunnerTarget, type BlockDef } from './blocks';
+import { blockTarget, blockUserParams, hasRunnerTarget, liveOption, offeredTargetOptions, type BlockDef } from './blocks';
 import { blockSelector } from './onchain';
 import { CHAIN_ID } from './chain';
 
@@ -165,12 +165,14 @@ export function isTokenRouted(
   if (!router || !block.tokenRoute || block.chainId !== CHAIN_ID || block.builtin) return false;
   const only = block.tokenRoute.onlyTargets;
   if (!only) return true;
-  const listed = (t: string) => only.some((x) => x.toLowerCase() === t.toLowerCase());
+  // A live catalog (ParamSpec.optionsFrom) may add targets the router was opened for since.
+  const from = typeof block.target === 'object' ? block.target.optionsFrom : undefined;
+  const listed = (t: string) => only.some((x) => x.toLowerCase() === t.toLowerCase()) || (!!from && !!liveOption(from, t)?.routed);
   // A runner-picked target: routed when every option is listed (before the pick: the card's
   // promise), or when the picked one is (at build time).
   if (hasRunnerTarget(block)) {
     const t = block.target as { param: string };
-    if (userParams?.[t.param] === undefined || userParams[t.param] === '') return blockTargetOptions(block).every(listed);
+    if (userParams?.[t.param] === undefined || userParams[t.param] === '') return offeredTargetOptions(block).every(listed);
   } else if (!creatorParams) return false;
   try {
     return listed(blockTarget(block, creatorParams ?? {}, userParams));

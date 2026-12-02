@@ -69,6 +69,12 @@ export interface ParamSpec {
    * composer shows a picker instead of a free text field.
    */
   options?: ParamOption[];
+  /**
+   * A live catalog that extends `options` at run time (see setLiveOptions): its values are
+   * accepted too, and while it is loaded the composer offers the catalog's current picks first.
+   * The static `options` stay accepted, so a card made from them never stops building.
+   */
+  optionsFrom?: string;
 }
 
 /**
@@ -76,6 +82,48 @@ export interface ParamSpec {
  * it keep working and explain themselves) but no longer offered to new cards.
  */
 export interface ParamOption { value: string; label: string; retired?: boolean }
+
+/**
+ * A value of a live catalog (ParamSpec.optionsFrom). `retired`: accepted but not offered (e.g. a
+ * curve that graduated or trades too little). `routed`: the commission router may call it.
+ */
+export interface LiveOption extends ParamOption { routed?: boolean }
+
+// On globalThis: a Next.js server bundles this module more than once (instrumentation, each route),
+// and they must all see the catalog the server loaded.
+type LiveCatalog = { options: LiveOption[]; byValue: Map<string, LiveOption> };
+const liveCatalogs: Map<string, LiveCatalog> =
+  ((globalThis as { __jebiLiveCatalogs?: Map<string, LiveCatalog> }).__jebiLiveCatalogs ??= new Map());
+
+/**
+ * Loads (or replaces) a live catalog. The server calls this with values it has verified on chain
+ * (e.g. Ammora curves made by the Ammora factory); the order is the composer's order.
+ */
+export function setLiveOptions(source: string, options: LiveOption[]): void {
+  const clean = options.filter((o) => o && typeof o.value === 'string' && o.value && typeof o.label === 'string' && o.label.trim());
+  liveCatalogs.set(source, { options: clean, byValue: new Map(clean.map((o) => [o.value.toLowerCase(), o])) });
+}
+
+/** The live catalog's values (empty until loaded). */
+export function liveOptions(source: string): LiveOption[] {
+  return liveCatalogs.get(source)?.options ?? [];
+}
+
+/** One value of a live catalog, or undefined. */
+export function liveOption(source: string, value: string): LiveOption | undefined {
+  return liveCatalogs.get(source)?.byValue.get(value.toLowerCase());
+}
+
+/** A param's allowed values: the live catalog's (when loaded) first, then the static ones it lacks. */
+function mergedOptions(spec: Pick<ParamSpec, 'options' | 'optionsFrom'>): ParamOption[] | undefined {
+  const own = spec.options?.map((x) => ({ ...x }));
+  const live = spec.optionsFrom ? liveOptions(spec.optionsFrom) : [];
+  if (!live.length) return own;
+  const seen = new Set(live.map((o) => o.value.toLowerCase()));
+  // A static value the catalog leaves out stays accepted, but the catalog decides what is offered.
+  const rest = (own ?? []).filter((o) => !seen.has(o.value.toLowerCase())).map((o) => ({ ...o, retired: true }));
+  return [...live.map(({ value, label, retired }) => ({ value, label, ...(retired ? { retired: true } : {}) })), ...rest];
+}
 
 export type FixedValue = string | number | boolean | FixedValue[];
 
@@ -396,7 +444,8 @@ function toField(o: ParamOccurrence): ParamField {
   }
   if (o.spec.pattern) field.pattern = o.spec.pattern;
   if (o.spec.placeholder) field.placeholder = o.spec.placeholder;
-  if (o.spec.options) field.options = o.spec.options.map((x) => ({ ...x }));
+  const options = mergedOptions(o.spec);
+  if (options) field.options = options;
   return field;
 }
 
@@ -575,6 +624,10 @@ function validateParamSpec(spec: ParamSpec, where: string): void {
       throw new BlockError(`${where}: options of ${spec.param}: retired must be a boolean`);
     }
     if (spec.options.every((o) => o.retired)) throw new BlockError(`${where}: options of ${spec.param} are all retired`);
+  }
+  if (spec.optionsFrom !== undefined) {
+    if (typeof spec.optionsFrom !== 'string' || !ID_RE.test(spec.optionsFrom)) throw new BlockError(`${where}: invalid optionsFrom for ${spec.param}`);
+    if (!spec.options?.length) throw new BlockError(`${where}: optionsFrom on ${spec.param} needs static options too`);
   }
 }
 
@@ -925,10 +978,16 @@ export function hasRunnerTarget(block: Pick<BlockDef, 'target'>): boolean {
   return typeof block.target === 'object' && block.target.source === 'user';
 }
 
+/** The targets a composer or runner is offered now: retired ones (and live ones left out) dropped. */
+export function offeredTargetOptions(block: Pick<BlockDef, 'target'>): `0x${string}`[] {
+  if (typeof block.target === 'string') return [block.target];
+  return (mergedOptions(block.target) ?? []).filter((o) => !o.retired).map((o) => o.value as `0x${string}`);
+}
+
 /** Every address a block can call: its fixed target, or the options of a picked target. */
 export function blockTargetOptions(block: Pick<BlockDef, 'target'>): `0x${string}`[] {
   if (typeof block.target === 'string') return [block.target];
-  return (block.target.options ?? []).map((o) => o.value as `0x${string}`);
+  return (mergedOptions(block.target) ?? []).map((o) => o.value as `0x${string}`);
 }
 
 /**
