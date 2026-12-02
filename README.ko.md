@@ -8,6 +8,7 @@
 [site-performance]: https://jebi.app/registry/performance
 [site-api]: https://jebi.app/guide/api
 [site-zip]: https://jebi.app/jebi-extension.zip
+[store]: https://chromewebstore.google.com/detail/hdkekfiimllmafcpnabckbdbcelcmpie
 [card-mint]: https://jebi.app/b/cqkd3ecv
 [card-tip]: https://jebi.app/b/qpanskaf
 [card-ready]: https://jebi.app/b/9zxn0emz
@@ -272,10 +273,12 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 **할 일:**
 
-1. **[jebi-extension.zip][site-zip]** 을 내려받아(사이트 문서 페이지에도 있음) 압축을 풉니다. `manifest.json`
-   이 들어 있는 `chrome-mv3` 폴더가 나옵니다.
-2. `chrome://extensions` 를 열고 오른쪽 위 **개발자 모드** 를 켠 뒤 **압축해제된 확장 프로그램을 로드합니다**
-   (Load unpacked)를 눌러 `chrome-mv3` 폴더를 고릅니다. 목록에 "JEBI — HEUNGBU" 가 나타납니다.
+1. **[크롬 웹스토어의 JEBI — HEUNGBU][store]** 에서 **Chrome에 추가** 를 누릅니다. 업데이트는 크롬이 알아서
+   합니다.
+2. 또는 최신 빌드(1.1.0)를 직접 설치합니다: **[jebi-extension.zip][site-zip]** 을 내려받아(사이트 문서
+   페이지에도 있음) 압축을 풀면 `manifest.json` 이 들어 있는 `chrome-mv3` 폴더가 나옵니다.
+   `chrome://extensions` 를 열고 오른쪽 위 **개발자 모드** 를 켠 뒤 **압축해제된 확장 프로그램을 로드합니다**
+   (Load unpacked)를 눌러 그 폴더를 고릅니다. 어느 쪽이든 목록에 "JEBI — HEUNGBU" 가 나타납니다.
 3. [x.com](https://x.com) 을 엽니다 (이미 열려 있던 X 탭은 새로고침).
 4. JEBI 카드 링크가 들어 있는 게시물을 찾습니다. 가장 빠른 방법은 내 게시물입니다: 6단계에서 **Share on X**
    를 누르거나(위 카드 링크 아무거나 올려도 됨) 그 게시물을 엽니다.
@@ -502,7 +505,7 @@ pnpm --filter extension build                           # apps/extension/.output
 
 1. **신뢰:** 지금은 큐레이션된 블록 → 컨트랙트 소유자가 직접 블록 제안(JebiRegistry가 지원, JEBI가 검토) →
    제출된 컨트랙트의 자동 사전 심사.
-2. **노출면:** 크롬 웹 스토어 출시, GIWA Wallet 출시 후 지갑 안 기본 렌더링, 메신저(텔레그램)와 임의 사이트 임베드.
+2. **노출면:** 확장 프로그램은 [크롬 웹스토어][store]에 출시됨, GIWA Wallet 출시 후 지갑 안 기본 렌더링, 메신저(텔레그램)와 임의 사이트 임베드.
 3. **메인넷:** 외부 감사, 멀티시그와 타임락, 그다음 GIWA 메인넷.
 
 ## 팀

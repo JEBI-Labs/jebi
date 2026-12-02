@@ -8,6 +8,7 @@
 [site-performance]: https://jebi.app/registry/performance
 [site-api]: https://jebi.app/guide/api
 [site-zip]: https://jebi.app/jebi-extension.zip
+[store]: https://chromewebstore.google.com/detail/hdkekfiimllmafcpnabckbdbcelcmpie
 [card-mint]: https://jebi.app/b/cqkd3ecv
 [card-tip]: https://jebi.app/b/qpanskaf
 [card-ready]: https://jebi.app/b/9zxn0emz
@@ -284,10 +285,12 @@ users.**
 
 **Do:**
 
-1. Download **[jebi-extension.zip][site-zip]** (also on the site's Docs page) and unzip it. You get a
-   folder named `chrome-mv3` with `manifest.json` inside.
-2. Open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and pick
-   the `chrome-mv3` folder. "JEBI — HEUNGBU" appears in the list.
+1. Install **[JEBI — HEUNGBU from the Chrome Web Store][store]** (**Add to Chrome**). Chrome keeps it
+   up to date.
+2. Or load the latest build by hand (version 1.1.0): download **[jebi-extension.zip][site-zip]** (also on
+   the site's Docs page) and unzip it to get a `chrome-mv3` folder with `manifest.json` inside. Open
+   `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and pick that
+   folder. Either way, "JEBI — HEUNGBU" appears in the list.
 3. Open [x.com](https://x.com) (reload any X tab that was already open).
 4. Find a post that contains a JEBI card link. The quickest is your own: in step 6 press **Share on X**
    (or post any card link above), then open that post.
@@ -521,7 +524,7 @@ links, and the extension on a real X account. Next:
 
 1. **Trust:** curated blocks today → contract owners propose their own blocks (supported by JebiRegistry,
    reviewed by JEBI) → automated pre-screening of submitted contracts.
-2. **Surfaces:** Chrome Web Store release of the extension; native rendering in GIWA Wallet once it
+2. **Surfaces:** the extension is on the [Chrome Web Store][store]; native rendering in GIWA Wallet once it
    launches; messengers (Telegram) and embeds on any site.
 3. **Mainnet:** external audit, multisig and timelock, then GIWA mainnet.
 
