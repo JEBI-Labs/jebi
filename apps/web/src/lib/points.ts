@@ -26,6 +26,7 @@ import {
   ADDRESSES, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
   buildBlockTx, buildMintTx, cardIdOf,
   type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
+  quotedArgs,
 } from '@jebi/core';
 import { stageTargets, isStageTarget, CallError, type BlinkRow, type StageTarget } from './call-logic';
 
@@ -171,8 +172,15 @@ const T_ATTESTED = keccak256(stringToBytes('Attested(address,address,bytes32,byt
 const T_NAME = keccak256(stringToBytes('NameClaimed(address,string)'));
 
 /** The exact log a block must emit for `account` when run directly (batch evidence), or null. */
-function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): { address: string; topics: (string | null)[]; positive?: boolean } | null {
+function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): { address: string; topics: (string | null | ((topic: string) => boolean))[]; positive?: boolean } | null {
   const id = m.block?.id ?? (m.legacy ? `legacy.${m.legacy.kind}` : '');
+  // A runner-picked token-routed block (the Ammora swap picker), run direct: the picked target
+  // pulls tokenIn from the runner, so the runner's Transfer of a positive amount to one of the
+  // stage's accepted targets is the evidence.
+  if (m.t.eitherWay && m.block?.tokenRoute) {
+    const toTarget = (topic: string) => topic.length === 66 && isStageTarget(m.t, `0x${topic.slice(26)}`);
+    return { address: m.block.tokenRoute.tokenIn.toLowerCase(), topics: [T_TRANSFER, pad(account), toTarget], positive: true };
+  }
   switch (id) {
     case 'jebi.nft.mint':
     case 'legacy.mint':
@@ -196,7 +204,7 @@ function findLog(logs: Log[], used: Set<number>, want: NonNullable<ReturnType<ty
     if (used.has(i) || l.address.toLowerCase() !== want.address) return false;
     const t = (l.topics ?? []).map((x) => x.toLowerCase());
     if (t.length !== want.topics.length) return false;
-    if (!want.topics.every((w, k) => w === null || t[k] === w)) return false;
+    if (!want.topics.every((w, k) => w === null || (typeof w === 'function' ? w(t[k]) : t[k] === w))) return false;
     if (want.positive) {
       try { return BigInt(slice((l.data ?? '0x') as Hex, 0, 32)) > 0n; } catch { return false; }
     }
@@ -222,6 +230,8 @@ function compareArg(spec: ArgSpec, p: AbiParameter, got: unknown, exp: unknown, 
   switch (spec.source) {
     case 'deadline':
       return null;
+    case 'quoted':
+      try { return BigInt(String(got)) > 0n ? null : `${name} must be positive`; } catch { return `${name} is not a number`; }
     case 'user': {
       if (valueParams.has(spec.param)) {
         try { if (BigInt(String(got)) <= 0n) return `${name} must be positive`; } catch { return `${name} is not a number`; }
@@ -305,7 +315,10 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
   const fn = parseAbi([b.abi])[0] as AbiFunction;
   let expected: Hex;
   try {
-    expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n }).data;
+    // A runner-picked stage's quoted minimum is priced per run on the picked curve: a placeholder
+    // here, and compareArg only asks for > 0. Other stages build as before.
+    const quotes = m.t.eitherWay ? Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n])) : undefined;
+    expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n, quotes }).data;
   } catch {
     return 'this step cannot be verified';
   }
@@ -425,7 +438,8 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
   // Routed: the router's card-bound event decides, never the calldata.
   if (routerAddr && to === routerAddr) {
     const reasons: string[] = [];
-    for (const m of onChain.filter((x) => x.t.routed)) {
+    // A runner-picked stage routed for some picks only may be evidenced here too.
+    for (const m of onChain.filter((x) => x.t.routed || x.t.eitherWay)) {
       const r = matchRouterEvent(m, logs, new Set(), cardId, (m.t.router ?? routerAddr), from);
       if (typeof r === 'number') {
         return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), ...(minedAt && { minedAt }), credits: executionCredits(from, blink.creator) };
@@ -524,13 +538,13 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
   const routerAddr = (args.routerV2 ?? args.router)?.address.toLowerCase();
 
   const stages: BatchStageResult[] = models.map((m) => {
-    if (!m.t.target && !m.t.anyOf?.length) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
-    if (m.t.routed) {
+    if (!m.t.target && !m.t.anyOf?.size) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
+    if (m.t.routed || m.t.eitherWay) {
       const r = m.t.router ?? routerAddr;
-      if (!r) return { stage: m.t.index, credited: false, reason: 'no router is configured' };
-      const hit = matchRouterEvent(m, logs, used, cardId, r, executor);
+      const hit = r ? matchRouterEvent(m, logs, used, cardId, r, executor) : 'no router is configured';
       if (typeof hit === 'number') { used.add(hit); return { stage: m.t.index, credited: true }; }
-      return { stage: m.t.index, credited: false, reason: hit };
+      // A stage that may also have been built direct falls through to the direct evidence.
+      if (!m.t.eitherWay) return { stage: m.t.index, credited: false, reason: hit };
     }
     if (m.legacy?.kind === 'transfer' || m.block?.abi === '') {
       return { stage: m.t.index, credited: false, reason: 'a plain ETH send cannot be evidenced in a batch' };
