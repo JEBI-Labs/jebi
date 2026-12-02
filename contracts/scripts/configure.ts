@@ -6,11 +6,17 @@
  *
  *  1. JebiRouter: `setCalls` for every (target, selector) the seed routes (routerCallsFor), and
  *     `setWatchToken` for targets that pull their payment token without an allowance.
+ *     Then the Ammora curves the site offers from its live catalog (GET {JEBI_SITE_URL}/api/ammora/curves)
+ *     that the router does not allow yet: each is checked on chain first (made by the Ammora
+ *     factory, a clone of the curve implementation, quoted in WETH, trading; see lib/ammora-live.ts)
+ *     and opened for the Ammora swap selector. Until then the site builds those calls direct (no
+ *     commission). Skipped, with a note, when the site cannot be read.
  *  2. JebiRegistry: `registerMany` for seed blocks with no curated record (or a Revoked one), in
  *     chunks; `setSpec` for Verified blocks whose spec hash changed.
  *  3. JebiNames: `setAttesterId(id, true)` for the Dojang attester ids JEBI accepts.
  * Addresses come from packages/core/src/deployments.ts (generated from the deployments manifest).
- * Env: GIWA_RPC, JEBI_URI_BASE (registry entry uris; default https://jebi-app.onrender.com).
+ * Env: GIWA_RPC, JEBI_URI_BASE (registry entry uris; default https://jebi-app.onrender.com),
+ * JEBI_SITE_URL (where the live Ammora list is read; default JEBI_URI_BASE).
  */
 import {
   createPublicClient, createWalletClient, http, parseAbi, formatEther, zeroAddress, type Hex, type Address,
@@ -18,11 +24,13 @@ import {
 import { privateKeyToAccount } from '../../packages/core/node_modules/viem/accounts';
 import {
   giwaSepolia, JEBI_DEPLOYMENTS, JEBI_ROUTER_ABI, JEBI_REGISTRY_ABI, DOJANG_ATTESTER_IDS, blockRegistry,
-  routerCallsFor, registryEntryOf, registryBlockId,
+  routerCallsFor, registryEntryOf, registryBlockId, blockSelector,
 } from '../../packages/core/src/index';
+import { fetchOfferedCurves, checkLiveCurve } from './lib/ammora-live';
 
 const RPC = process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/';
 const URI_BASE = process.env.JEBI_URI_BASE ?? 'https://jebi-app.onrender.com';
+const SITE_URL = process.env.JEBI_SITE_URL ?? URI_BASE;
 const DRY = process.argv.includes('--dry-run');
 const CHUNK = 6;
 const NAMES_ABI = parseAbi([
@@ -71,6 +79,30 @@ async function main() {
       address: router, abi: JEBI_ROUTER_ABI, functionName: 'setCalls',
       args: [missing.map((c) => c.target), missing.map((c) => c.selector), true],
     } as never);
+  }
+  // 1b. The Ammora curves the site offers now (its live catalog), not yet allowed.
+  const ammoraBuy = blockRegistry.get('ammora.curve.buy');
+  if (ammoraBuy) {
+    const selector = blockSelector(ammoraBuy);
+    const { curves, note } = await fetchOfferedCurves(SITE_URL);
+    if (note) console.log(`ammora live curves: skipped (${note})`);
+    const seen = new Set(calls.filter((c) => c.selector === selector).map((c) => c.target.toLowerCase()));
+    const open: Address[] = [];
+    for (const c of curves) {
+      if (seen.has(c.curve.toLowerCase())) continue;
+      const ok = await pub.readContract({ address: router, abi: JEBI_ROUTER_ABI, functionName: 'allowedCall', args: [c.curve, selector] });
+      if (ok) { console.log(`router ok      ${c.curve} ${selector} (ammora live: ${c.label})`); continue; }
+      const why = await checkLiveCurve(pub as never, c);
+      if (why) { console.warn(`router SKIP    ${c.curve} (ammora live: ${c.label}): ${why}`); continue; }
+      console.log(`router MISSING ${c.curve} ${selector} (ammora live: ${c.label})`);
+      open.push(c.curve);
+    }
+    for (let i = 0; i < open.length; i += 20) {
+      const chunk = open.slice(i, i + 20);
+      await send(`router setCalls(ammora live ×${chunk.length})`, {
+        address: router, abi: JEBI_ROUTER_ABI, functionName: 'setCalls', args: [chunk, chunk.map(() => selector), true],
+      } as never);
+    }
   }
   for (const c of calls) {
     const want = c.watchToken ?? zeroAddress;
