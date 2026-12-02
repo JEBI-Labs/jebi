@@ -69,17 +69,18 @@ export const PARTNER_ADDRESSES = {
  * longer offers it. The order is the composer's order; the first one is preselected.
  */
 export const AMMORA_CURVES = [
-  { value: '0x3A0d0B799B36aD548C806a27230E17a76489ea00', label: 'NEXIUM (NXM)' },
-  { value: '0x902912b64888f0a479a81976D07d2C51467ea10C', label: 'Soul (SOUL)' },
-  { value: '0xCe3CA8b6cB73B1f02a976fBF9d4F3691049CDC9E', label: 'Golden Cobalt (GOLCOBA)' },
-  { value: '0x5f74090FEBc48619c7AAE41E90cBc4df8097Ae94', label: 'Pabal 2.0 (PABAL)' },
-  { value: '0x5F8848B24431043F73C598E282b4BbF003989970', label: 'Onyx Orbit (ONYORBI)' },
-  { value: '0x8CC840DD576f66051d3c8fe5e4A56A9f4af456E8', label: 'Static Cobalt (STACOBA)' },
-  { value: '0x90530929158A96201f324d8A856B6b4d36627A2B', label: 'Numencash (NUMEN)' },
+  // Still trading on 2026-12-02 (status 1), ordered by room left before graduation: each curve
+  // migrates at 0.05 WETH of quote reserve, so the first one (preselected) has the most headroom.
   { value: '0xB3B39F604E94269A9c07CfBf3FdeD59507288bfb', label: 'Oshi (OSHI)' },
-  // About 95% of the way to graduation on 2026-12-01: listed last of the live ones.
-  { value: '0x4B08Ef6356Bf5E2a7913732eb8Ea4dF1C14E4d67', label: 'ZeCash on Moralume (ZECMORA)' },
-  // Reached its migration threshold (status 2, ReadyToMigrate) on 2026-12-01.
+  { value: '0x90530929158A96201f324d8A856B6b4d36627A2B', label: 'Numencash (NUMEN)' },
+  { value: '0x8CC840DD576f66051d3c8fe5e4A56A9f4af456E8', label: 'Static Cobalt (STACOBA)' },
+  { value: '0x5F8848B24431043F73C598E282b4BbF003989970', label: 'Onyx Orbit (ONYORBI)' },
+  { value: '0x5f74090FEBc48619c7AAE41E90cBc4df8097Ae94', label: 'Pabal 2.0 (PABAL)' },
+  { value: '0xCe3CA8b6cB73B1f02a976fBF9d4F3691049CDC9E', label: 'Golden Cobalt (GOLCOBA)' },
+  { value: '0x902912b64888f0a479a81976D07d2C51467ea10C', label: 'Soul (SOUL)' },
+  // Graduated (status 3, Migrated) by 2026-12-02: kept so their cards explain themselves.
+  { value: '0x3A0d0B799B36aD548C806a27230E17a76489ea00', label: 'NEXIUM (NXM)', retired: true },
+  { value: '0x4B08Ef6356Bf5E2a7913732eb8Ea4dF1C14E4d67', label: 'ZeCash on Moralume (ZECMORA)', retired: true },
   { value: '0x28ba204D436bEd962c97a14688137DA04d5451dE', label: 'DexGate (DXGT)', retired: true },
 ] as const satisfies readonly { value: string; label: string; retired?: boolean }[];
 /** @deprecated Same addresses as AMMORA_CURVES (every listed curve is routed). */

@@ -183,10 +183,11 @@ Notes for card clients:
   `quadrix.qduo.create` 2 (mBTC, mWC); all others 0.
 - **Creator-picked targets come from a closed list.** `ammora.curve.buy`'s `curve` param has
   `options` (`AMMORA_CURVES` in the seed): the composer shows a picker, and any other address is
-  refused at card creation and when a stored card is built (web audit C-2/C-3). Nine curves are
-  offered (NEXIUM, Soul, Golden Cobalt, Pabal 2.0, Onyx Orbit, Static Cobalt, Numencash, Oshi,
-  ZeCash on Moralume); DexGate reached its migration threshold on 2026-12-01 and is kept as
-  `retired: true` (accepted for cards already made, no longer offered). Every stage summary
+  refused at card creation and when a stored card is built (web audit C-2/C-3). Seven curves are
+  offered, the one with the most room before graduation first (Oshi, Numencash, Static Cobalt,
+  Onyx Orbit, Pabal 2.0, Golden Cobalt, Soul; each migrates at 0.05 WETH of quote reserve).
+  NEXIUM, ZeCash on Moralume and DexGate have graduated and are kept as `retired: true`
+  (accepted for cards already made, no longer offered). Every stage summary
   carries `target` (what the wallet calls) and `spenders` (whom it approves: the JebiRouter when
   token-routed, else the block's approval spender) for the card UI to display.
 - **Live pre-checks (Ammora).** Before `POST /api/calls/{id}` hands out a transaction it reads the
