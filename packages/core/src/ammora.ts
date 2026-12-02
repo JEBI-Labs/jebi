@@ -68,7 +68,7 @@ export function curveStatusMessage(status: number): string | null {
 /** Null when the call may go ahead (or the chain could not be read); otherwise the card's message. */
 export async function ammoraPrecheck(client: PrecheckClient, input: PrecheckInput): Promise<string | null> {
   try {
-    if (input.block.id === 'ammora.curve.buy') {
+    if (input.block.id === 'ammora.curve.buy' || input.block.id === 'ammora.swap.buy') {
       const status = await client.readContract({ address: input.target, abi: AMMORA_CURVE_ABI, functionName: 'status' });
       return curveStatusMessage(Number(status));
     }
@@ -102,5 +102,5 @@ export async function ammoraPrecheck(client: PrecheckClient, input: PrecheckInpu
 
 /** True when `ammoraPrecheck` has something to check for this block. */
 export function hasAmmoraPrecheck(block: Pick<BlockDef, 'id'>): boolean {
-  return block.id === 'ammora.curve.buy' || block.id === 'ammora.tamm.buy' || block.id === 'ammora.tamm.stake';
+  return ['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake'].includes(block.id);
 }

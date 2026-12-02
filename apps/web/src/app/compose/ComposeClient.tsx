@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isAddress } from "viem";
 import { useAccount, useSignTypedData } from "wagmi";
 import { BakCard, cardKindOf, presetUrl } from "@jebi/ui";
-import { CHAIN_ID, CARD_PUBLISH_NOTICE, cardPublishTypedData, initialParamValue, pickerOptions, type CallGetResponse, type ParamField, type StageSummary } from "@jebi/core";
+import { CHAIN_ID, CARD_PUBLISH_NOTICE, cardPublishTypedData, initialParamValue, pickerOptions, runnerInputsText, type CallGetResponse, type ParamField, type StageSummary } from "@jebi/core";
 import type { ComposerBlock } from "../_lib/blocks";
 import { chainName, shareOnXUrl, shortAddress } from "../_lib/site";
 import { useWalletUI } from "../_components/wallet";
@@ -465,7 +465,7 @@ export function ComposeClient({
                         <StageNotes block={b} commission={commission} index={i} prev={stageBlocks[i - 1]} />
                         <div className="mt-5 grid gap-4">
                           {b.creatorParams.length === 0 && (
-                            <p className="text-[14px] text-text-muted">Nothing to fill in. Runners {b.userParams.length ? `type ${b.userParams.map((f) => f.label.toLowerCase()).join(", ")} on the card` : "just press the button"}.</p>
+                            <p className="text-[14px] text-text-muted">Nothing to fill in. Runners {runnerInputsText(b.userParams)}.</p>
                           )}
                           {b.creatorParams.map((f) => (
                             <ParamInput

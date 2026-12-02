@@ -115,6 +115,9 @@ type AmountStatus = {
   invalid: boolean; over: boolean; max: bigint | null;
 };
 
+/** A closed-list input starts on its first option, so the card is runnable without touching it. */
+const initialOf = (p: CallParameter) => p.options?.[0]?.value ?? '';
+
 /** A text input with a rule the server enforces (pattern and/or length bounds). */
 const hasTextRule = (p: CallParameter) => p.pattern !== undefined || p.minLength !== undefined || p.maxLength !== undefined;
 const ruleOf = (p: CallParameter): TextRule => ({ label: p.label, pattern: p.pattern, minLength: p.minLength, maxLength: p.maxLength });
@@ -175,6 +178,7 @@ const ICONS = {
   check: 'M3.5 8.5l3 3 6-7',
   warn: 'M8 2.5l6 10.5H2L8 2.5ZM8 6.5v3M8 11.4v.1',
   alert: 'M8 5v3.5M8 11v.1M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12Z',
+  chevron: 'M4.5 6.5L8 10l3.5-3.5',
 };
 
 function Icon({ name, size = 16 }: { name: keyof typeof ICONS; size?: number }) {
@@ -243,7 +247,7 @@ export function BakCard({
       const out: Record<number, Record<string, string>> = {};
       for (const group of batch!.inputs) {
         out[group.stage] = {};
-        for (const param of group.parameters) out[group.stage][param.name] = values[batchKey(group.stage, param.name)] ?? '';
+        for (const param of group.parameters) out[group.stage][param.name] = values[batchKey(group.stage, param.name)] ?? initialOf(param);
       }
       onExecuteBatch!(out);
       return;
@@ -251,7 +255,7 @@ export function BakCard({
     if (!action) return;
     const collected: Record<string, string> = {};
     for (const param of parameters) {
-      collected[param.name] = values[batchKey(current, param.name)] ?? '';
+      collected[param.name] = values[batchKey(current, param.name)] ?? initialOf(param);
     }
     onExecute(action, collected);
   };
@@ -419,6 +423,17 @@ export function BakCard({
     amountInputs.current.get(key)?.focus();
   };
 
+  // The fee in a few characters, at the end of a row the card already has: the amount presets
+  // when there are some, else the "1 block · creator" line. The button chip says "incl. 1% fee"
+  // and the review spells out the amounts.
+  const feeText = showCommission && meta.commission && !sponsoredView
+    ? `Fee: ${formatBps(meta.commission.bps)}${meta.commission.inclusive === false ? ', added on top' : ''}`
+    : null;
+  const feeSlotKey = feeText && showInputs && !batching
+    ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
+    : undefined;
+  const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
+
   const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
     const st = statuses.get(sl.key)!;
     const { field, param } = sl;
@@ -476,9 +491,12 @@ export function BakCard({
           )}
         </label>
         {presets.length > 0 && (
-          <div className="jebi-bak__chips" role="group" aria-label="Amount presets" data-testid="bak-chips">
-            {presets.map((p) => chip(p, p))}
-            {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
+          <div className="jebi-bak__chiprow">
+            <div className="jebi-bak__chips" role="group" aria-label="Amount presets" data-testid="bak-chips">
+              {presets.map((p) => chip(p, p))}
+              {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
+            </div>
+            {feeSlotKey === sl.key && feeTag}
           </div>
         )}
       </div>
@@ -488,6 +506,30 @@ export function BakCard({
   const field = (key: string, param: CallParameter, label?: string) => {
     const sl = slotByKey.get(key);
     if (sl) return figure(sl, label, !!label);
+    if (param.options?.length) {
+      // A closed list (e.g. which Ammora token to buy): a picker, never free text.
+      const select = (
+        <span className="jebi-bak__select-wrap" key={key}>
+          <select
+            className="jebi-bak__input jebi-bak__select"
+            aria-label={label ? `${label}: ${param.label}` : param.label}
+            value={values[key] ?? initialOf(param)}
+            disabled={isBusy}
+            onChange={(e) => handleChange(key, e.target.value)}
+            data-testid="bak-select"
+          >
+            {param.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <span className="jebi-bak__select-chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
+        </span>
+      );
+      return label ? select : (
+        <label className="jebi-bak__field" key={key}>
+          <span className="jebi-bak__field-label" aria-hidden="true">{param.label}</span>
+          {select}
+        </label>
+      );
+    }
     const ruled = hasTextRule(param);
     // A pattern with a-z but no capitals: what is typed is lowercased, never otherwise rewritten.
     const lower = ruled && textRuleLowercase(param.pattern);
@@ -628,6 +670,7 @@ export function BakCard({
             />
           )}
           <span className="jebi-bak__creator" title={meta.creator.address}>{creator}</span>
+          {!feeSlotKey && feeTag}
         </div>
 
         {stats && stats.length > 0 && (
@@ -710,17 +753,6 @@ export function BakCard({
               </div>
             ))}
           </div>
-        )}
-
-        {showCommission && meta.commission && !sponsoredView && (
-          <p className="jebi-bak__commission" data-testid="bak-commission">
-            {meta.commission.inclusive === false
-              // A fixed or creator-set price: the app must receive it in full, so the commission is added.
-              ? meta.commission.symbol
-                ? <>A {formatBps(meta.commission.bps)} JEBI commission is added on top of the {meta.commission.symbol} price, shared with the card creator.</>
-                : <>Any ETH this step sends carries a {formatBps(meta.commission.bps)} JEBI commission on top, shared with the card creator.</>
-              : <>A {formatBps(meta.commission.bps)} JEBI commission is included in the {meta.commission.symbol ? `${meta.commission.symbol} ` : ''}amount, shared with the card creator.</>}
-          </p>
         )}
 
         {notice && !inert && <div className="jebi-bak__notice">{notice}</div>}

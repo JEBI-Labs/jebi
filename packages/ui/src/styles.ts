@@ -287,6 +287,12 @@ export const CSS = `
 .jebi-bak__input:hover { box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .3); }
 .jebi-bak__input:focus-visible { box-shadow: inset 0 0 0 1px var(--jc-focus), 0 0 0 1px var(--jc-focus); background: rgba(245, 242, 234, .1); }
 .jebi-bak__input:disabled { opacity: .6; }
+.jebi-bak__select-wrap { position: relative; display: block; }
+/* the picker: the text input's surface, with room on the right for the chevron */
+.jebi-bak__select { appearance: none; -webkit-appearance: none; padding-right: 40px; cursor: pointer; text-overflow: ellipsis; }
+.jebi-bak__select:disabled { cursor: default; }
+.jebi-bak__select option { color: #14120f; background: #f5f2ea; }
+.jebi-bak__select-chevron { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: flex; color: var(--jc-text-2); pointer-events: none; }
 /* a text input whose value breaks its rule: the danger hairline, and one plain line under it */
 .jebi-bak__input[aria-invalid="true"],
 .jebi-bak__input[aria-invalid="true"]:hover { box-shadow: inset 0 0 0 1px var(--jc-danger); }
@@ -388,6 +394,11 @@ export const CSS = `
 .jebi-bak__amount[data-tone="error"] .jebi-bak__figure-input { color: var(--jc-danger); }
 .jebi-bak__amount[data-tone="error"] .jebi-bak__balance { color: var(--jc-danger); }
 .jebi-bak__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+/* the presets row, with the fee pushed to its right end (no line of its own) */
+.jebi-bak__chiprow { display: flex; align-items: flex-end; gap: 8px; }
+.jebi-bak__chiprow .jebi-bak__chips { flex: 1 1 auto; min-width: 0; }
+.jebi-bak__fee { margin-left: auto; flex: none; font-size: 13px; line-height: 16px; color: var(--jc-text-2); white-space: nowrap; }
+.jebi-bak__chiprow .jebi-bak__fee { padding-bottom: 6px; }
 .jebi-bak__chip {
   height: 28px;
   padding: 0 12px;
@@ -412,7 +423,6 @@ export const CSS = `
 .jebi-bak__amount--small .jebi-bak__chips { margin-top: 8px; }
 /* with a figure on the card the description keeps to one line, so the bottom block fits */
 .jebi-bak--amount:not(.jebi-bak--detail) .jebi-bak__description { -webkit-line-clamp: 1; }
-.jebi-bak__commission { margin: 0 0 12px; font-size: 13px; line-height: 18px; color: var(--jc-text-2); }
 .jebi-bak__notice { margin-bottom: 10px; font-size: 13px; line-height: 1.45; color: var(--jc-text); }
 
 /* the action: one off-white pill, label left, cost in a mono capsule right */

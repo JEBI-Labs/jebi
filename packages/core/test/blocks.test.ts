@@ -59,7 +59,7 @@ describe('seed registry', () => {
     expect(blockRegistry.blocks.map((b) => b.id)).toEqual([
       'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim',
       'giwa.bridge.deposit-eth', 'giwa.weth.wrap', 'giwa.dojang.verify', 'giwa.upname.register', 'giwa.faucet.test-token',
-      'ammora.curve.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit',
+      'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
     ]);
     expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);

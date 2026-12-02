@@ -41,7 +41,7 @@ const CURVE_IMPLEMENTATION = '0x014133029714f185D976549Dd4Ea2d6Aca9EC031';
 /** Ammora's ARLCompoundingPoolV4 implementation (verified): the tAMM pool is a clone of it. */
 const POOL_IMPLEMENTATION = '0x13bF46ff9D0AEc90F32766205859117475B0FA1C';
 const POOL_ABI = parseAbi(['function isActive() view returns (bool)']);
-const AMMORA_BLOCKS = ['ammora.curve.buy', 'ammora.tamm.buy', 'ammora.tamm.stake'] as const;
+const AMMORA_BLOCKS = ['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake'] as const;
 const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
 const CURVE_ABI = parseAbi(['function quoteToken() view returns (address)', 'function status() view returns (uint8)', 'function baseToken() view returns (address)']);
 const ERC20_ABI = parseAbi(['function symbol() view returns (string)']);

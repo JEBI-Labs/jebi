@@ -60,6 +60,11 @@ export interface CallParameter {
   maxLength?: number;
   /** The rule in plain words, e.g. "Use lowercase letters, numbers and hyphens, 3–32 characters." */
   hint?: string;
+  /**
+   * A closed list: the card shows a picker (first option preselected) instead of a text field.
+   * Additive; older clients ignore it and the server still refuses anything else.
+   */
+  options?: { value: string; label: string }[];
 }
 
 export interface LinkedCall {

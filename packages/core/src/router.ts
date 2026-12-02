@@ -1,6 +1,6 @@
 import { encodeFunctionData, formatUnits, keccak256, parseAbi, stringToBytes, isAddress } from 'viem';
 import type { TxPayload } from './types';
-import { blockTarget, blockUserParams, type BlockDef } from './blocks';
+import { blockTarget, blockTargetOptions, blockUserParams, hasRunnerTarget, type BlockDef } from './blocks';
 import { blockSelector } from './onchain';
 import { CHAIN_ID } from './chain';
 
@@ -160,14 +160,20 @@ export function routeTx(
  */
 export function isTokenRouted(
   block: BlockDef, router: RouterConfig | undefined, creatorParams?: Record<string, unknown>,
+  userParams?: Record<string, unknown>,
 ): router is RouterConfig {
   if (!router || !block.tokenRoute || block.chainId !== CHAIN_ID || block.builtin) return false;
   const only = block.tokenRoute.onlyTargets;
   if (!only) return true;
-  if (!creatorParams) return false;
+  const listed = (t: string) => only.some((x) => x.toLowerCase() === t.toLowerCase());
+  // A runner-picked target: routed when every option is listed (before the pick: the card's
+  // promise), or when the picked one is (at build time).
+  if (hasRunnerTarget(block)) {
+    const t = block.target as { param: string };
+    if (userParams?.[t.param] === undefined || userParams[t.param] === '') return blockTargetOptions(block).every(listed);
+  } else if (!creatorParams) return false;
   try {
-    const target = blockTarget(block, creatorParams).toLowerCase();
-    return only.some((t) => t.toLowerCase() === target);
+    return listed(blockTarget(block, creatorParams ?? {}, userParams));
   } catch {
     return false;
   }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BakCard, PRESETS, PRESET_NAMES, THUMBS, presetUrl, type Preset } from '@jebi/ui';
-import { initialParamValue, pickerOptions, type BlockInfo, type CallGetResponse, type ParamField } from '@jebi/core';
+import { initialParamValue, pickerOptions, runnerInputsText, type BlockInfo, type CallGetResponse, type ParamField } from '@jebi/core';
 import { api, apiError, isBackgroundError } from '../../../utils/messages';
 import { chainName, GIWA_ID, shortAddress } from '../../../utils/chains';
 import {
@@ -447,7 +447,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
             <div style={{ marginTop: 10 }}>
               {b.creatorParams.length === 0 && (
                 <p className="jx-small jx-muted" style={{ margin: '0 0 10px' }}>
-                  Nothing to fill in. Runners {b.userParams.length ? `type ${b.userParams.map((f) => f.label.toLowerCase()).join(', ')} on the card` : 'just press the button'}.
+                  Nothing to fill in. Runners {runnerInputsText(b.userParams)}.
                 </p>
               )}
               {b.creatorParams.map((f) => (

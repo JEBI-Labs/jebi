@@ -97,7 +97,7 @@ describe('block ↔ router event mapping', () => {
   });
 
   it('exactly the router-capable blocks are measured with amounts', () => {
-    expect([...idx.routed].sort()).toEqual(['ammora.curve.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.eth.transfer', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect([...idx.routed].sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.eth.transfer', 'jebi.nft.mint', 'sae.launchpad.buy']);
   });
 
   it('ledger rows: the recorded stage, else the only stage, else the only unrouted stage on that chain', () => {

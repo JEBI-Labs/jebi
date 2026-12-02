@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi, toFunctionSelector } from 'viem';
-import { blockCreatorParams, blockUserParams, buildBlockApprovals, buildBlockTx, initialParamValue, pickerOptions, validateBlockDef, type BlockDef } from '../src/blocks';
+import { blockQuoteCalls, NO_QUOTE, runnerInputsText, blockTarget, blockTargetOptions, hasRunnerTarget, blockCreatorParams, blockUserParams, buildBlockApprovals, buildBlockTx, initialParamValue, pickerOptions, validateBlockDef, type BlockDef } from '../src/blocks';
 import { blockRegistry, resolveChainCard } from '../src/registry';
 import { AMMORA_CURVES, KNOWN_TOKEN_SYMBOLS, PARTNER_ADDRESSES } from '../src/blocks.seed';
 import { AMMORA_MESSAGES, ammoraPrecheck, curveStatusMessage, hasAmmoraPrecheck, type PrecheckClient } from '../src/ammora';
@@ -68,6 +68,50 @@ describe('closed-list pickers', () => {
     expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N' }, { value: DEXGATE, label: 'D', retired: true }]))).not.toThrow();
     expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N', retired: 'yes' }]))).toThrow('retired must be a boolean');
     expect(() => validateBlockDef(base([{ value: NEXIUM, label: 'N', retired: true }]))).toThrow('all retired');
+  });
+});
+
+describe('ammora.swap.buy (the runner picks the token)', () => {
+  const b = get('ammora.swap.buy');
+  const ROUTER = { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as never;
+  it('has nothing for the creator to fill; the runner picks the curve and types the amount', () => {
+    expect(hasRunnerTarget(b)).toBe(true);
+    expect(blockCreatorParams(b)).toEqual([]);
+    const [curve, amount] = blockUserParams(b);
+    expect(curve.name).toBe('curve');
+    expect(pickerOptions(curve)!.map((o) => o.value)).toEqual(AMMORA_CURVES.filter((c) => !('retired' in c)).map((c) => c.value));
+    expect(amount.name).toBe('amount');
+    expect(blockTargetOptions(b)).toEqual(AMMORA_CURVES.map((c) => c.value));
+  });
+  it('builds the same swap as ammora.curve.buy on the picked curve, approval to that curve', () => {
+    const picked = AMMORA_CURVES[3].value;
+    const c = { ...ctx({ userParams: { curve: picked, amount: '0.01' } }), quotes: { minimumAmountOut: 12n } };
+    const tx = buildBlockTx(b, c);
+    expect(tx.to).toBe(picked);
+    expect(tx.data).toBe(buildBlockTx(get('ammora.curve.buy'), { ...ctx({ creatorParams: { curve: picked }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 12n } }).data);
+    // The quote reads the curve the runner picked.
+    expect(blockQuoteCalls(b, c)[0].call.to).toBe(picked);
+    expect(() => buildBlockTx(b, ctx({ userParams: { curve: picked, amount: '0.01' } }))).toThrow(NO_QUOTE);
+    const approve = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
+    expect(decodeFunctionData({ abi: approve, data: buildBlockApprovals(b, c)[0].data }).args![0]).toBe(picked);
+  });
+  it('refuses a curve that is not listed (the runner cannot type an address)', () => {
+    expect(() => buildBlockTx(b, ctx({ userParams: { curve: CREATOR, amount: '0.01' } }))).toThrow('not one of the allowed values');
+    expect(() => blockTarget(b, {}, {})).toThrow('missing curve');
+  });
+  it('is token-routed: before the pick (every option is on the router) and for a picked listed curve', () => {
+    expect(isTokenRouted(b, ROUTER, {})).toBe(true);
+    expect(isTokenRouted(b, ROUTER, {}, { curve: NEXIUM })).toBe(true);
+    expect(isTokenRouted(b, ROUTER, {}, { curve: CREATOR })).toBe(false);
+  });
+  it('composer copy: the token is picked, the amount typed', () => {
+    expect(runnerInputsText(blockUserParams(b))).toBe('pick token and type amount (weth) on the card');
+    expect(runnerInputsText(blockUserParams(get('giwa.weth.wrap')))).toBe('type amount (eth) on the card');
+    expect(runnerInputsText([])).toBe('just press the button');
+  });
+  it('validation: a runner-picked target needs options', () => {
+    const bad = { ...b, target: { source: 'user', param: 'curve', label: 'Token', unit: 'address' } } as BlockDef;
+    expect(() => validateBlockDef(bad)).toThrow('closed list of options');
   });
 });
 

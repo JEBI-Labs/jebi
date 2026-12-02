@@ -39,7 +39,7 @@ describe('routerCallsFor (the router allowlist the seed needs)', () => {
   it('allows exactly the routed (target, selector) pairs and watches tETH for the SAE launchpad', () => {
     const calls = routerCallsFor(blockRegistry.blocks);
     const byBlock = Object.fromEntries(calls.flatMap((c) => c.blocks.map((b) => [b, c])));
-    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
     expect(byBlock['jebi.nft.mint']).toMatchObject({ target: JEBI_NFT_ADDRESS, selector: toFunctionSelector('function mint(address to)') });
     expect(byBlock['giwater.earn.deposit'].selector).toBe(toFunctionSelector('function deposit(uint256,address)'));
     expect(byBlock['sae.launchpad.buy'].watchToken).toBe(PARTNER_ADDRESSES.saeTestEth);

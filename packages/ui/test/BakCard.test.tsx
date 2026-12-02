@@ -51,6 +51,26 @@ describe('BakCard', () => {
     expect(onExecute).toHaveBeenCalledTimes(1);
   });
 
+  it('a closed-list input is a picker: first option preselected, the pick goes to the call', () => {
+    const NXM = '0x3A0d0B799B36aD548C806a27230E17a76489ea00';
+    const SOUL = '0x902912b64888f0a479a81976D07d2C51467ea10C';
+    const m = { ...meta, label: 'Swap', links: { calls: [{ href: '/api/calls/x?curve={curve}&amount={amount}', label: 'Swap', parameters: [
+      { name: 'curve', label: 'Token', required: true, options: [{ value: NXM, label: 'NEXIUM (NXM) · 0x3A0d…ea00' }, { value: SOUL, label: 'Soul (SOUL) · 0x9029…a10C' }] },
+      { name: 'amount', label: 'Amount (WETH)', required: true },
+    ] }] } };
+    const onExecute = vi.fn();
+    render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+    const select = screen.getByTestId('bak-select') as HTMLSelectElement;
+    expect(select.value).toBe(NXM);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['NEXIUM (NXM) · 0x3A0d…ea00', 'Soul (SOUL) · 0x9029…a10C']);
+    fireEvent.change(screen.getByLabelText('Amount (WETH)'), { target: { value: '0.01' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Swap/ }));
+    expect(onExecute.mock.calls[0][1]).toEqual({ curve: NXM, amount: '0.01' });
+    fireEvent.change(select, { target: { value: SOUL } });
+    fireEvent.click(screen.getByRole('button', { name: /^Swap/ }));
+    expect(onExecute.mock.calls[1][1]).toEqual({ curve: SOUL, amount: '0.01' });
+  });
+
   it('picks the picture from the call type and shows kind and amount', () => {
     const { container } = render(
       <BakCard meta={meta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} variant="full" pictureBase="/img/cards/" />,
@@ -419,15 +439,25 @@ describe('BakCard', () => {
       expect(screen.getByTestId('bak-amount').hasAttribute('data-empty')).toBe(false);
     });
 
-    it('says the commission is included in a typed amount, and on top of a fixed price', () => {
+    it('puts the fee at the end of the presets row, or of the block line when there are no presets', () => {
+      const { container, unmount } = render(<BakCard meta={{ ...meta, commission: { bps: 100, router: earn.commission.router } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').parentElement!.className).toBe('jebi-bak__chiprow');
+      expect(container.querySelectorAll('[data-testid="bak-commission"]').length).toBe(1);
+      unmount();
+      const noAmount = { ...meta, links: { calls: [{ href: '/api/calls/x', label: 'Mint' }] }, commission: { bps: 100, router: earn.commission.router } };
+      render(<BakCard meta={noAmount} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
+      expect(screen.getByTestId('bak-commission').parentElement!.className).toBe('jebi-bak__metaline');
+    });
+
+    it('shows the fee in one short line: included in a typed amount, on top of a fixed price', () => {
       const { unmount } = render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: true } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the USDC amount, shared with the card creator.');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%');
       unmount();
       const eth = render(<BakCard meta={{ ...meta, commission: { bps: 100, router: earn.commission.router } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toBe('A 1% JEBI commission is included in the amount, shared with the card creator.');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%');
       eth.unmount();
       render(<BakCard meta={{ ...earn, commission: { ...earn.commission, inclusive: false } }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showCommission />);
-      expect(screen.getByTestId('bak-commission').textContent).toContain('added on top of the USDC price');
+      expect(screen.getByTestId('bak-commission').textContent).toBe('Fee: 1%, added on top');
     });
 
     describe('a batch plan that arrives or goes away while idle (chain call 2 of 3)', () => {
