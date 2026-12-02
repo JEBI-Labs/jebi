@@ -36,7 +36,7 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 [![JEBI 사이트: 모든 GIWA 트랜잭션을 공유 카드 한 장으로](docs/assets/readme/01-home.jpg)][site]
 
-**라이브 사이트: <https://jebi.app>** · 사이트 안 문서: [/guide][site-guide] · API 레퍼런스: [/guide/api][site-api] · 블록 대시보드: [/registry/performance][site-performance] · 저장소의 기술 문서: [docs/](./docs) (영문)
+**라이브 사이트: <https://jebi.app>** · [크롬에서 HEUNGBU 설치][store] · 사이트 안 문서: [/guide][site-guide] · API 레퍼런스: [/guide/api][site-api] · 블록 대시보드: [/registry/performance][site-performance] · 저장소의 기술 문서: [docs/](./docs) (영문)
 
 ---
 
@@ -273,12 +273,13 @@ GIWA Sepolia 테스트넷(체인 91342) 전용입니다. 모든 트랜잭션은 
 
 **할 일:**
 
-1. **[크롬 웹스토어의 JEBI — HEUNGBU][store]** 에서 **Chrome에 추가** 를 누릅니다. 업데이트는 크롬이 알아서
-   합니다.
-2. 또는 최신 빌드(1.1.0)를 직접 설치합니다: **[jebi-extension.zip][site-zip]** 을 내려받아(사이트 문서
-   페이지에도 있음) 압축을 풀면 `manifest.json` 이 들어 있는 `chrome-mv3` 폴더가 나옵니다.
-   `chrome://extensions` 를 열고 오른쪽 위 **개발자 모드** 를 켠 뒤 **압축해제된 확장 프로그램을 로드합니다**
-   (Load unpacked)를 눌러 그 폴더를 고릅니다. 어느 쪽이든 목록에 "JEBI — HEUNGBU" 가 나타납니다.
+1. **[크롬 웹스토어의 JEBI — HEUNGBU][store]** 에서 **Chrome에 추가** 를 누릅니다. 새 버전이 스토어에
+   게시되면 크롬이 자동으로 업데이트합니다.
+2. **1.1.0의 Ammora 토큰 선택 카드**를 바로 사용하려면 **[jebi-extension.zip][site-zip]** 을 내려받아
+   압축을 풉니다. `chrome://extensions` 에서 **개발자 모드**를 켜고 **압축해제된 확장 프로그램을 로드합니다**
+   (Load unpacked)를 눌러 `manifest.json` 이 들어 있는 `chrome-mv3` 폴더를 고릅니다. 테스트할 때는 HEUNGBU
+   한 개만 활성화하세요. ZIP으로 설치한 버전은 압축을 푼 파일을 교체한 후 확장 프로그램의 **새로고침**을
+   눌러 업데이트합니다.
 3. [x.com](https://x.com) 을 엽니다 (이미 열려 있던 X 탭은 새로고침).
 4. JEBI 카드 링크가 들어 있는 게시물을 찾습니다. 가장 빠른 방법은 내 게시물입니다: 6단계에서 **Share on X**
    를 누르거나(위 카드 링크 아무거나 올려도 됨) 그 게시물을 엽니다.

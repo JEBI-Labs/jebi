@@ -36,7 +36,7 @@ GIWA Sepolia testnet (chain 91342) only: every transaction is real, paid in free
 
 [![The JEBI site: any GIWA transaction, one shareable card](docs/assets/readme/01-home.jpg)][site]
 
-**Live site: <https://jebi.app>** · Docs on the site: [/guide][site-guide] · API reference: [/guide/api][site-api] · Block dashboard: [/registry/performance][site-performance] · Technical docs in this repository: [docs/](./docs)
+**Live site: <https://jebi.app>** · [Install HEUNGBU on Chrome][store] · Docs on the site: [/guide][site-guide] · API reference: [/guide/api][site-api] · Block dashboard: [/registry/performance][site-performance] · Technical docs in this repository: [docs/](./docs)
 
 ---
 
@@ -285,12 +285,13 @@ users.**
 
 **Do:**
 
-1. Install **[JEBI — HEUNGBU from the Chrome Web Store][store]** (**Add to Chrome**). Chrome keeps it
-   up to date.
-2. Or load the latest build by hand (version 1.1.0): download **[jebi-extension.zip][site-zip]** (also on
-   the site's Docs page) and unzip it to get a `chrome-mv3` folder with `manifest.json` inside. Open
-   `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and pick that
-   folder. Either way, "JEBI — HEUNGBU" appears in the list.
+1. Install **[JEBI — HEUNGBU from the Chrome Web Store][store]** (**Add to Chrome**). Chrome updates this
+   installation automatically when a new version is published in the store.
+2. To try the **1.1.0 Ammora token picker** immediately, download **[jebi-extension.zip][site-zip]** and
+   unzip it. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the
+   `chrome-mv3` folder containing `manifest.json`. Keep only one HEUNGBU installation enabled while
+   testing. To update a ZIP installation, replace the extracted files and click **Reload** on its
+   extension tile.
 3. Open [x.com](https://x.com) (reload any X tab that was already open).
 4. Find a post that contains a JEBI card link. The quickest is your own: in step 6 press **Share on X**
    (or post any card link above), then open that post.
