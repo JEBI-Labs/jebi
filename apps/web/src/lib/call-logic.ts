@@ -9,6 +9,7 @@ import {
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
   ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions,
+  quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
 
@@ -87,6 +88,8 @@ export interface PostOpts extends RegistryOpts {
    * the trust badge) so callers need not change.
    */
   demoAttestations?: Record<string, `0x${string}`>;
+  /** Quoted minimums for the stage being built (quotePost); a stage with a quoted arg needs them. */
+  quotes?: QuotedMinimum[];
 }
 
 /** The router that builds `routeToken` stages: the single JebiRouter (or a legacy `routerV2`). */
@@ -424,14 +427,15 @@ export function tokenCommissionMessage(bps: number, amount: bigint, fee: bigint,
   return `Includes a ${formatBps(bps)} JEBI commission: ${f(fee)} on top of the ${f(amount)} price (${f(total)} total). ${tail}`;
 }
 
-/** Encodes one registry block's transaction, routed through JebiRouter when configured and allowed. */
-function buildForBlock(
+/**
+ * The build context of one stage: the runner's typed amounts, net of the commission when the stage
+ * is routed fee-inclusive, so the call, its approvals and its quote all use the same figures.
+ */
+function stageContext(
   blink: BlinkRow, block: BlockDef, stage: ChainStage, query: Record<string, string>,
-  account: `0x${string}`, opts: PostOpts,
-): CallPostResponse {
+  account: `0x${string}`, opts: Omit<PostOpts, 'baseUrl' | 'stampSchemaUid'> & { stampSchemaUid?: `0x${string}` },
+): { ctx: BuildBlockContext; inclusiveParams: ReturnType<typeof feeInclusiveParams> } {
   const tr = tokenRouter(opts);
-  // Fee-inclusive typed amounts: the runner's figure is the total spent, so the block is built
-  // with the amount that leaves room for the commission (a + fee(a) <= typed, router rounding).
   const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params);
   const feeBps = isTokenRouted(block, tr, stage.params, query) ? tr.feeBps : opts.router?.feeBps ?? 0;
   let userParams: Record<string, unknown> = query;
@@ -441,12 +445,38 @@ function buildForBlock(
     if (e instanceof FeeInclusiveError) throw new CallError(e.message, 400);
     throw e;
   }
-  const inclusive = inclusiveParams.length > 0;
-  const ctx = {
+  const ctx: BuildBlockContext = {
     creatorParams: stage.params, userParams, account,
     creator: blink.creator.toLowerCase(), now: opts.now,
     builtin: { stampSchemaUid: opts.stampSchemaUid },
   };
+  if (opts.quotes?.length) ctx.quotes = Object.fromEntries(opts.quotes.map((q) => [q.arg, q.minimum]));
+  return { ctx, inclusiveParams };
+}
+
+/** "9,412.0491" — a token amount for the card, at most 4 decimals, thousands separated. */
+export function formatTokenAmount(raw: bigint, decimals: number): string {
+  const [whole, frac = ''] = formatUnits(raw, decimals).split('.');
+  const cut = frac.slice(0, 4).replace(/0+$/, '');
+  const out = `${BigInt(whole).toLocaleString('en-US')}${cut ? `.${cut}` : ''}`;
+  return out === '0' && raw > 0n ? '<0.0001' : out;
+}
+
+/** "You receive at least 9,412.04 DXGT (quoted now, less 1% slippage)." */
+export function receiveLine(q: Pick<QuotedMinimum, 'minimum' | 'decimals' | 'symbol' | 'slippageBps'>): string {
+  return `You receive at least ${formatTokenAmount(q.minimum, q.decimals)} ${q.symbol} (quoted now, less ${formatBps(q.slippageBps)} slippage).`;
+}
+
+/** Encodes one registry block's transaction, routed through JebiRouter when configured and allowed. */
+function buildForBlock(
+  blink: BlinkRow, block: BlockDef, stage: ChainStage, query: Record<string, string>,
+  account: `0x${string}`, opts: PostOpts,
+): CallPostResponse {
+  const tr = tokenRouter(opts);
+  // Fee-inclusive typed amounts: the runner's figure is the total spent, so the block is built
+  // with the amount that leaves room for the commission (a + fee(a) <= typed, router rounding).
+  const { ctx, inclusiveParams } = stageContext(blink, block, stage, query, account, opts);
+  const inclusive = inclusiveParams.length > 0;
   let res: CallPostResponse;
   try {
     const transaction = buildBlockTx(block, ctx);
@@ -455,6 +485,8 @@ function buildForBlock(
     res = { transaction, message: renderBlockMessage(block, { ...ctx, userParams: query }) };
     if (approvals.length) res.approvals = approvals;
   } catch (e) {
+    // A quoted arg without its quote: the card says no minimum could be quoted (never a floor of 1).
+    if (e instanceof QuoteError) throw new CallError(e.message, 409);
     throw new CallError((e as Error).message, 400);
   }
   if (isTokenRouted(block, tr, stage.params, query)) {
@@ -493,6 +525,17 @@ function buildForBlock(
     return f?.decimals ?? (f?.unit === 'ether' ? 18 : f?.unit === 'raw' ? 0 : 18);
   };
   res.review = reviewOf(res, block, decimalsFor, tr ?? opts.router);
+  // The quoted minimum leads the review, so the runner reads it before the wallet opens.
+  const quoted = quotedArgs(block).flatMap(({ arg }) => opts.quotes?.filter((q) => q.arg === arg) ?? []);
+  if (quoted.length) {
+    const lines = quoted.map(receiveLine);
+    res.review.summary = `${lines.join(' ')} ${res.review.summary}`;
+    res.review.receive = quoted.map((q) => ({
+      token: q.token.toLowerCase() as `0x${string}`, symbol: q.symbol, decimals: q.decimals,
+      minimum: q.minimum.toString(), expected: q.expected.toString(), slippageBps: q.slippageBps,
+    }));
+    res.message = `${res.message}${res.message?.endsWith('.') ? '' : '.'} ${lines.join(' ')}`;
+  }
   return res;
 }
 
@@ -554,6 +597,37 @@ export async function precheckPost(
   }
   const message = await ammoraPrecheck(client, { block, target, account, now });
   if (message) throw new CallError(message, 409);
+}
+
+/**
+ * Quotes the minimum received for the stage a POST would build (see @jebi/core quoteBlock), with
+ * the same amounts the transaction carries: the runner's typed amount net of the router commission
+ * when the stage is routed fee-inclusive. Returns undefined when the stage quotes nothing. When a
+ * quote cannot be had (graduated curve, RPC failure, zero), throws a 409 CallError with the card
+ * text: the trade is not built rather than sent with no floor.
+ */
+export async function quotePost(
+  blink: BlinkRow, query: Record<string, string>, account: `0x${string}`, client: QuoteClient,
+  opts: RegistryOpts & { now: bigint },
+): Promise<QuotedMinimum[] | undefined> {
+  if (blink.template !== 'chain') return undefined;
+  let block: BlockDef;
+  let ctx: BuildBlockContext;
+  try {
+    const stages = readChainStages(parseParams(blink), opts.registry ?? blockRegistry);
+    const { stage, block: b } = stages[readPostStage(query, stages.length)];
+    if (!quotedArgs(b).length) return undefined;
+    block = b;
+    ctx = stageContext(blink, b, stage, query, account, opts).ctx;
+  } catch {
+    return undefined; // a broken card or bad input: toPostResponse reports it
+  }
+  try {
+    return await quoteBlock(client, block, ctx);
+  } catch (e) {
+    if (e instanceof QuoteError) throw new CallError(e.message, 409);
+    return undefined; // bad params (e.g. an amount that does not parse): toPostResponse reports it
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ describe('ammora.swap.buy on a card', () => {
     const [curve, amount] = call.parameters!;
     expect(curve.name).toBe('curve');
     expect(curve.options!.map((o) => o.value)).toEqual(live.map((c) => c.value));
-    expect(curve.options![0].label).toBe('NEXIUM (NXM) · 0x3A0d…ea00');
+    expect(curve.options![0].label).toBe('Oshi (OSHI) · 0xB3B3…8bfb');
     expect(amount.name).toBe('amount');
     expect(res.commission).toMatchObject({ bps: 100, router: ROUTER.address, symbol: 'WETH' });
     // The stage names its only spender (the router) even though the curve is not picked yet.
@@ -36,7 +36,8 @@ describe('ammora.swap.buy on a card', () => {
   });
   it('POST: builds routeToken to the picked curve', () => {
     const picked = live[4].value;
-    const res = toPostResponse(card, { stage: '1', curve: picked, amount: '0.01' }, ACCT, postOpts);
+    const quotes = [{ arg: 'minimumAmountOut', expected: 100n, minimum: 99n, slippageBps: 100, token: picked as `0x${string}`, symbol: 'T', decimals: 18 }];
+    const res = toPostResponse(card, { stage: '1', curve: picked, amount: '0.01' }, ACCT, { ...postOpts, quotes });
     expect(res.transaction.to).toBe(ROUTER.address);
     const { args } = decodeFunctionData({ abi: JEBI_ROUTER_V2_ABI, data: res.transaction.data });
     expect(String(args![0]).toLowerCase()).toBe(picked.toLowerCase());

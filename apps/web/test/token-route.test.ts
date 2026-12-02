@@ -24,6 +24,9 @@ const base = { shortId: 'tok12345', creator: CREATOR, title: 'T', description: '
 const chain = (stages: unknown[]) => ({ ...base, template: 'chain', params: JSON.stringify({ stages }) });
 const postOpts = (over: Record<string, unknown> = {}) => ({ baseUrl: BASE_URL, stampSchemaUid: ('0x' + '1'.repeat(64)) as `0x${string}`, now: 1000n, demoAttestations: {}, ...over });
 const APPROVE = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
+/** A quoted minimum as quotePost returns it (the live quote itself is tested in quoted-minimum.test.ts). */
+const quote = (arg: string, token: string, symbol: string) =>
+  [{ arg, expected: 10_000n * 10n ** 18n, minimum: 9_900n * 10n ** 18n, slippageBps: 100, token: token as `0x${string}`, symbol, decimals: 18 }];
 
 const sae = chain([{ blockId: 'sae.teth.claim', params: {} }, { blockId: 'sae.launchpad.buy', params: { token: SDOG } }]);
 const giwater = chain([{ blockId: 'giwater.earn.deposit', params: {} }]);
@@ -56,7 +59,7 @@ describe('token routing — GET', () => {
 
 describe('token routing — POST', () => {
   it('SAE buy → routeToken with the router approval (amount + fee, at most the typed figure) and a token commission', () => {
-    const res = toPostResponse(sae, { stage: '1', amount: '0.01' }, ACCT, postOpts({ routerV2: V2, router: ROUTER }));
+    const res = toPostResponse(sae, { stage: '1', amount: '0.01' }, ACCT, postOpts({ routerV2: V2, router: ROUTER, quotes: quote('minTokensOut', SDOG, 'SDOG') }));
     expect(res.transaction.to).toBe(V2.address);
     expect(res.transaction.value).toBe('0');
     const d = decodeFunctionData({ abi: JEBI_ROUTER_V2_ABI, data: res.transaction.data });
@@ -72,7 +75,8 @@ describe('token routing — POST', () => {
       total: '9999999999999999', token: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', decimals: 18, inclusive: true,
     });
     expect(BigInt(res.commission!.total)).toBeLessThanOrEqual(parseEther('0.01'));
-    expect(res.message).toBe('Buying with 0.01 tETH on SAE. Includes a 1% JEBI commission: at most 0.000099009900990099 tETH of the 0.009999999999999999 tETH you spend (the app gets up to 0.0099009900990099 tETH). You approve the JEBI router for 0.009999999999999999 tETH instead of the app; the commission is charged only on what the app actually spends, the rest comes back.');
+    expect(res.message).toBe('Buying with 0.01 tETH on SAE. Includes a 1% JEBI commission: at most 0.000099009900990099 tETH of the 0.009999999999999999 tETH you spend (the app gets up to 0.0099009900990099 tETH). You approve the JEBI router for 0.009999999999999999 tETH instead of the app; the commission is charged only on what the app actually spends, the rest comes back. You receive at least 9,900 SDOG (quoted now, less 1% slippage).');
+    expect(res.review!.summary).toMatch(/^You receive at least 9,900 SDOG \(quoted now, less 1% slippage\)\. Approve /);
   });
 
   it('Giwater deposit: the vault approval is replaced by the router approval', () => {
@@ -95,10 +99,10 @@ describe('token routing — POST', () => {
   });
 
   it('Ammora on a listed curve is token-routed; any other curve is refused', () => {
-    const res = toPostResponse(ammora(AMMORA_ROUTED_CURVES[0]), { amount: '0.001' }, ACCT, postOpts({ router: ROUTER }));
+    const res = toPostResponse(ammora(AMMORA_ROUTED_CURVES[0]), { amount: '0.001' }, ACCT, postOpts({ router: ROUTER, quotes: quote('minimumAmountOut', SDOG, 'NXM') }));
     expect(res.transaction.to).toBe(ROUTER.address);
     expect(res.commission?.symbol).toBe('WETH');
-    expect(() => toPostResponse(ammora('0x4444444444444444444444444444444444444444'), { amount: '0.001' }, ACCT, postOpts({ routerV2: V2 })))
+    expect(() => toPostResponse(ammora('0x4444444444444444444444444444444444444444'), { amount: '0.001' }, ACCT, postOpts({ routerV2: V2, quotes: quote('minimumAmountOut', SDOG, 'NXM') })))
       .toThrow('not one of the allowed values');
   });
 

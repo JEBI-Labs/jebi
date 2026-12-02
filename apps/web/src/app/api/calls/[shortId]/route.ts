@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { checkDojang } from '@jebi/core';
 import { prisma } from '@/lib/db';
-import { toGetResponse, toPostResponse, precheckPost, CallError } from '@/lib/call-logic';
+import { toGetResponse, toPostResponse, precheckPost, quotePost, CallError } from '@/lib/call-logic';
 import { registryRecords } from '@/lib/onchain-registry';
 import { relayerAddress } from '@/lib/relayer';
 import { baseUrl, demoAttestations, giwaClient, router, routerV2, stampSchemaUid } from '@/lib/server-config';
@@ -41,13 +41,17 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ shortId: s
     const query = Object.fromEntries(req.nextUrl.searchParams);
     // A graduated Ammora curve, or a wallet Ammora staking does not admit: say so on the card.
     await precheckPost(blink, query, account as `0x${string}`, giwaClient);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    // A buy with a quoted minimum: priced now, or not built at all (never sent with a floor of 1).
+    const quotes = await quotePost(blink, query, account as `0x${string}`, giwaClient, { now, router, routerV2 });
     const res = toPostResponse(blink, query, account as `0x${string}`, {
       baseUrl,
       stampSchemaUid,
-      now: BigInt(Math.floor(Date.now() / 1000)),
+      now,
       demoAttestations,
       router,
       routerV2,
+      quotes,
     });
     return json(res);
   } catch (e) {

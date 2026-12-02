@@ -239,7 +239,7 @@ Live response for the token-routed card `xkwsp2mc` (Giwater Earn deposit in USDC
 | `approvals` | no | ERC-20 `approve` transactions to send **before** `transaction`, in order, each confirmed. Absent when none. |
 | `message` | no | Plain-words summary, including the commission when routed. |
 | `commission` | no | Present when `transaction` goes through the JEBI router: `{ bps, router, fee, amount, total, inclusive }`, amounts as decimal strings in wei, or, for a token-routed stage, in raw units of `token` with `symbol` and `decimals`. With `inclusive: true` the commission came out of the typed amount: `total` (what is sent or approved) is at most the typed figure and `amount` is what the target gets. With `inclusive: false`, `amount` is a fixed price and `fee` is on top of it. For tokens `fee` is the most that can be charged: on chain the fee is taken on what the target actually spends and the rest is refunded. |
-| `review` | no | Present for every registry (`chain`) stage: what the wallet is about to be asked, **before it opens**. `summary` is one sentence; `approvals[]` names each token, exact amount and spender; `target`/`targetName` the contract called (`JEBI router → {project}` when routed); `value` the ETH sent, formatted. Legacy templates do not return it. |
+| `review` | no | Present for every registry (`chain`) stage: what the wallet is about to be asked, **before it opens**. `summary` is one sentence; `approvals[]` names each token, exact amount and spender; `target`/`targetName` the contract called (`JEBI router → {project}` when routed); `value` the ETH sent, formatted. `receive[]` (buys with a quoted minimum, see registry.md "Quoted minimums"): `{ token, symbol, decimals, minimum, expected, slippageBps }`, raw units as decimal strings; the `summary` already leads with `You receive at least N SYMBOL (quoted now, less 1% slippage).` Legacy templates do not return it. |
 | `next` | no | `{ href }` of the next stage. Present on every stage but the last. See [chaining](#chaining-stages). |
 
 ### TxPayload
@@ -607,7 +607,9 @@ no `next`.
    (with `inclusive: true`, say the commission is included in the typed amount).
 4. On activation: connect, switch the wallet to the stage's `chainId` (add GIWA Sepolia with
    `wallet_addEthereumChain` on `4902`), then `POST` the substituted `href` with `{ account }`.
-5. Show `review.summary` before the wallet opens. Send each of `approvals` and wait for its receipt,
+5. Show `review.summary` before the wallet opens (it names the quoted minimum a buy will accept; a
+   renderer that draws its own line can use `review.receive[]`). A `409` whose `error` is
+   `No minimum could be quoted…` means the trade was not built: show it and let the runner retry. Send each of `approvals` and wait for its receipt,
    then `transaction` (`value` converted to hex). Recommended (what JEBI's runners do): skip an
    approve the current allowance already covers; after an approve, wait until the allowance is
    visible through your own RPC (a GIWA Flashblocks receipt is a ~200 ms preconfirmation, and a
