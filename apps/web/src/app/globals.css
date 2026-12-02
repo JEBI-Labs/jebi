@@ -884,7 +884,7 @@ html.scroll-locked { overflow: hidden; }
 .points-card-foot { margin-top: auto; padding-top: 14px; }
 .points-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .points-activity .row-list, .points-activity .rows-skeleton { margin-bottom: 12px; }
-.points-earnings .points-card-foot { margin-top: auto; border-top: 1px solid var(--line); }
+.points-earnings .points-card-foot { margin-top: 16px; border-top: 1px solid var(--line); }
 .points-earnings .row-list { margin-top: 4px; }
 .points-earned { display: grid; gap: 6px; font-size: 13px; }
 .points-earned li { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
@@ -916,22 +916,28 @@ html.scroll-locked { overflow: hidden; }
 .points-leaderboard .leaderboard-table th, .points-leaderboard .leaderboard-table td { padding-inline: 8px; }
 .points-leaderboard .leaderboard-table td { height: 44px; }
 .points-leaderboard .leaderboard-footer { margin-top: auto; padding-inline: 0; border-top: 1px solid var(--line); }
+.genesis-card { container-type: inline-size; }
 .genesis-card .genesis-header { align-items: baseline; }
-.genesis-card .genesis-grid { display: grid; gap: 20px; margin-top: 14px; align-items: start; grid-template-columns: 160px minmax(0, 1fr) minmax(0, 1fr); }
+.genesis-card .genesis-grid { display: grid; gap: 20px; margin-top: 14px; align-items: start; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 1fr); }
+.genesis-card .genesis-art img { border-radius: 12px; }
+.genesis-card .genesis-metrics dt { white-space: nowrap; }
+.genesis-card .genesis-grid .genesis-paths { margin-top: 0; padding-top: 0; border-top: 0; }
+@container (max-width: 900px) {
+  .genesis-card .genesis-grid { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
+  .genesis-card .genesis-grid .genesis-paths { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
+}
+@container (max-width: 560px) {
+  .genesis-card .genesis-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
 .genesis-card .genesis-intro { margin-top: 0; }
 .genesis-card .genesis-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .genesis-card .genesis-metrics .genesis-x { font-size: 15px; line-height: clamp(20px, 3vw, 28px); }
-.genesis-card .genesis-grid .genesis-paths { margin-top: 0; padding-top: 0; border-top: 0; }
 .genesis-card .genesis-art-controls { display: none; }
 .points-glass { align-self: start; }
 .genesis-card .genesis-foot { padding-top: 14px; border-top: 1px solid var(--line); }
 @media (min-width: 960px) {
   .points-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); }
   .points-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-}
-@media (max-width: 959px) {
-  .genesis-card .genesis-grid { grid-template-columns: 120px minmax(0, 1fr); }
-  .genesis-card .genesis-grid .genesis-paths { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
 }
 @media (max-width: 600px) {
   .points-figs { grid-auto-columns: minmax(0, 1fr); gap: 12px; }
@@ -941,8 +947,6 @@ html.scroll-locked { overflow: hidden; }
   .points-card { padding: 16px; }
   .points-mission { grid-template-columns: 32px minmax(0, 1fr); }
   .points-mission-end { grid-column: 2; justify-content: space-between; }
-  .genesis-card .genesis-grid { grid-template-columns: 56px minmax(0, 1fr); gap: 12px; }
-  .genesis-card .genesis-art-frame { border-radius: 12px; }
 }
 .points-section-head { margin-bottom: 16px; }
 .points-history { align-items: start; margin-top: clamp(34px, 5vw, 64px); border-top: 1px solid var(--line); padding-top: clamp(24px, 4vw, 42px); }
