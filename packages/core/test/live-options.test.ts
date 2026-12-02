@@ -5,6 +5,7 @@ import {
 } from '../src/blocks';
 import { isTokenRouted } from '../src/router';
 import { blockRegistry, resolveChainCard } from '../src/registry';
+import { blockSpecHash, registryEntryOf } from '../src/onchain';
 import { AMMORA_CURVES, AMMORA_LIVE_CURVES } from '../src/blocks.seed';
 
 const get = (id: string) => blockRegistry.get(id)!;
@@ -56,6 +57,45 @@ describe('live options (Ammora curves found on chain)', () => {
     expect(isTokenRouted(swap, ROUTER, {}, {})).toBe(false);
     setLiveOptions(AMMORA_LIVE_CURVES, [{ value: QUIET_CURVE, label: 'Opened (OPN)', routed: true }]);
     expect(isTokenRouted(swap, ROUTER, {}, {})).toBe(true);
+  });
+
+  it('thousands of accepted values stay out of the fields: only the offered ones are listed', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => ({ value: `0x${(i + 1).toString(16).padStart(40, '0')}`, label: '', retired: true }));
+    setLiveOptions(AMMORA_LIVE_CURVES, [{ value: NEW_CURVE, label: 'New (NEW)' }, ...many]);
+    const b = get('ammora.curve.buy');
+    const [curve] = blockCreatorParams(b);
+    // Listed: the offered one, then the static curves (retired); none of the 3000.
+    expect(curve.options).toHaveLength(1 + AMMORA_CURVES.length);
+    expect(JSON.stringify(curve).length).toBeLessThan(3000);
+    // ...but any of them resolves, builds and validates on a card.
+    const old = many[1234].value;
+    expect(() => resolveChainCard({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: old } }] })).not.toThrow();
+    expect(buildBlockTx(b, ctx(old)).to).toBe(old);
+    const swap = get('ammora.swap.buy');
+    expect(buildBlockTx(swap, { ...ctx(''), creatorParams: {}, userParams: { curve: old, amount: '0.01' } }).to).toBe(old);
+    expect(blockTargetOptions(swap)).toHaveLength(1 + AMMORA_CURVES.length + 3000);
+    expect(() => buildBlockTx(b, ctx('0x4444444444444444444444444444444444444444'))).toThrow('not one of the allowed values');
+  });
+
+  it('a catalog that offers nothing leaves the static list offered (its values still accepted)', () => {
+    setLiveOptions(AMMORA_LIVE_CURVES, [{ value: QUIET_CURVE, label: '', retired: true }]);
+    const b = get('ammora.curve.buy');
+    expect(offeredTargetOptions(b)).toEqual(AMMORA_CURVES.filter((c) => !('retired' in c)).map((c) => c.value));
+    expect(buildBlockTx(b, ctx(QUIET_CURVE)).to).toBe(QUIET_CURVE);
+    // An empty list unloads the catalog.
+    setLiveOptions(AMMORA_LIVE_CURVES, []);
+    expect(() => buildBlockTx(b, ctx(QUIET_CURVE))).toThrow('not one of the allowed values');
+  });
+
+  it('the spec hash (registered on chain) does not depend on the live catalog', () => {
+    const ids = ['ammora.curve.buy', 'ammora.swap.buy'];
+    const before = ids.map((id) => [blockSpecHash(get(id)), registryEntryOf(get(id), 'https://x.test').specHash]);
+    setLiveOptions(AMMORA_LIVE_CURVES, [
+      { value: NEW_CURVE, label: 'New (NEW)', routed: true },
+      { value: QUIET_CURVE, label: '', retired: true },
+    ]);
+    const after = ids.map((id) => [blockSpecHash(get(id)), registryEntryOf(get(id), 'https://x.test').specHash]);
+    expect(after).toEqual(before);
   });
 
   it('validation: optionsFrom needs a catalog name and static options', () => {

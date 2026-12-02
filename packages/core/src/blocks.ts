@@ -85,44 +85,62 @@ export interface ParamOption { value: string; label: string; retired?: boolean }
 
 /**
  * A value of a live catalog (ParamSpec.optionsFrom). `retired`: accepted but not offered (e.g. a
- * curve that graduated or trades too little). `routed`: the commission router may call it.
+ * curve that graduated or trades too little); its label may be empty. `routed`: the commission
+ * router may call it.
  */
 export interface LiveOption extends ParamOption { routed?: boolean }
 
 // On globalThis: a Next.js server bundles this module more than once (instrumentation, each route),
 // and they must all see the catalog the server loaded.
-type LiveCatalog = { options: LiveOption[]; byValue: Map<string, LiveOption> };
+type LiveCatalog = { offered: LiveOption[]; all: LiveOption[]; byValue: Map<string, LiveOption> };
 const liveCatalogs: Map<string, LiveCatalog> =
   ((globalThis as { __jebiLiveCatalogs?: Map<string, LiveCatalog> }).__jebiLiveCatalogs ??= new Map());
 
 /**
  * Loads (or replaces) a live catalog. The server calls this with values it has verified on chain
- * (e.g. Ammora curves made by the Ammora factory); the order is the composer's order.
+ * (e.g. Ammora curves made by the Ammora factory). The offered values (not `retired`, with a label)
+ * keep their order: that is the composer's order. The retired ones may be many (thousands): they
+ * are only accepted, never listed in a form field (see mergedOptions), so they cost nothing in API
+ * responses or block specs. An empty list unloads the catalog (the static options alone again).
  */
 export function setLiveOptions(source: string, options: LiveOption[]): void {
-  const clean = options.filter((o) => o && typeof o.value === 'string' && o.value && typeof o.label === 'string' && o.label.trim());
-  liveCatalogs.set(source, { options: clean, byValue: new Map(clean.map((o) => [o.value.toLowerCase(), o])) });
+  const valid = options.filter((o) => o && typeof o.value === 'string' && o.value
+    && (o.retired === true || (typeof o.label === 'string' && o.label.trim())));
+  const byValue = new Map<string, LiveOption>();
+  for (const o of valid) if (!byValue.has(o.value.toLowerCase())) byValue.set(o.value.toLowerCase(), o);
+  const all = [...byValue.values()];
+  if (!all.length) { liveCatalogs.delete(source); return; }
+  liveCatalogs.set(source, { offered: all.filter((o) => !o.retired), all, byValue });
 }
 
-/** The live catalog's values (empty until loaded). */
+/** The live catalog's values, offered and retired (empty until loaded). */
 export function liveOptions(source: string): LiveOption[] {
-  return liveCatalogs.get(source)?.options ?? [];
+  return liveCatalogs.get(source)?.all ?? [];
 }
 
-/** One value of a live catalog, or undefined. */
+/** The live catalog's offered values, in order (empty until loaded). */
+export function offeredLiveOptions(source: string): LiveOption[] {
+  return liveCatalogs.get(source)?.offered ?? [];
+}
+
+/** One value of a live catalog (offered or only accepted), or undefined. */
 export function liveOption(source: string, value: string): LiveOption | undefined {
   return liveCatalogs.get(source)?.byValue.get(value.toLowerCase());
 }
 
-/** A param's allowed values: the live catalog's (when loaded) first, then the static ones it lacks. */
+/**
+ * A param's listed values: the live catalog's offered ones (when it offers any) first, then the
+ * static ones it does not offer, as retired. Values the catalog only accepts are not listed (they
+ * may be thousands); coerceParam accepts them through liveOption.
+ */
 function mergedOptions(spec: Pick<ParamSpec, 'options' | 'optionsFrom'>): ParamOption[] | undefined {
   const own = spec.options?.map((x) => ({ ...x }));
-  const live = spec.optionsFrom ? liveOptions(spec.optionsFrom) : [];
+  const live = spec.optionsFrom ? offeredLiveOptions(spec.optionsFrom) : [];
   if (!live.length) return own;
   const seen = new Set(live.map((o) => o.value.toLowerCase()));
   // A static value the catalog leaves out stays accepted, but the catalog decides what is offered.
   const rest = (own ?? []).filter((o) => !seen.has(o.value.toLowerCase())).map((o) => ({ ...o, retired: true }));
-  return [...live.map(({ value, label, retired }) => ({ value, label, ...(retired ? { retired: true } : {}) })), ...rest];
+  return [...live.map(({ value, label }) => ({ value, label })), ...rest];
 }
 
 export type FixedValue = string | number | boolean | FixedValue[];
@@ -512,14 +530,15 @@ function rawString(v: unknown): string {
 }
 
 /** Parses one creator/user param string per its unit. Returns the ABI-ready value. */
-function coerceParam(field: ParamField, abiType: string | undefined, input: unknown): bigint | string | boolean {
+function coerceParam(field: ParamField, abiType: string | undefined, input: unknown, optionsFrom?: string): bigint | string | boolean {
   let raw = rawString(input);
   if (raw === '' && field.default !== undefined) raw = field.default;
   const p = field.name;
   if (raw === '') throw new BlockError(`missing ${p} (${field.label})`);
 
   const { unit } = field;
-  if (field.options && !field.options.some((o) => (unit === 'address' ? o.value.toLowerCase() === raw.toLowerCase() : o.value === raw))) {
+  if (field.options && !field.options.some((o) => (unit === 'address' ? o.value.toLowerCase() === raw.toLowerCase() : o.value === raw))
+    && !(optionsFrom && liveOption(optionsFrom, raw))) {
     throw new BlockError(`invalid ${p}: ${raw} is not one of the allowed values`);
   }
   if (unit === 'address') {
@@ -898,7 +917,7 @@ export function resolveCreatorParams(block: BlockDef, input: unknown): Record<st
   const out: Record<string, string> = {};
   for (const f of fields) {
     const o = occ.find((x) => x.spec.param === f.name)!;
-    coerceParam(f, o.role === 'arg' ? o.abiType : undefined, raw[f.name]);
+    coerceParam(f, o.role === 'arg' ? o.abiType : undefined, raw[f.name], o.spec.optionsFrom);
     const v = rawString(raw[f.name]);
     out[f.name] = v === '' && f.default !== undefined ? f.default : v;
   }
@@ -918,7 +937,7 @@ function resolveAll(block: BlockDef, ctx: BuildBlockContext): Resolved {
     if (values.has(name)) continue;
     const field = toField(o);
     const src = o.spec.source === 'creator' ? ctx.creatorParams : ctx.userParams;
-    values.set(name, coerceParam(field, o.role === 'arg' ? o.abiType : undefined, src?.[name]));
+    values.set(name, coerceParam(field, o.role === 'arg' ? o.abiType : undefined, src?.[name], o.spec.optionsFrom));
     const raw = rawString(src?.[name]);
     rawValues[name] = raw === '' && field.default !== undefined ? field.default : raw;
   }
@@ -970,7 +989,7 @@ export function blockTarget(
   if (typeof block.target === 'string') return block.target;
   const field = toField({ spec: block.target, role: 'target' });
   const src = block.target.source === 'user' ? userParams : creatorParams;
-  return coerceParam(field, 'address', src?.[block.target.param]) as `0x${string}`;
+  return coerceParam(field, 'address', src?.[block.target.param], block.target.optionsFrom) as `0x${string}`;
 }
 
 /** True when the runner picks the block's target on the card. */
@@ -984,10 +1003,17 @@ export function offeredTargetOptions(block: Pick<BlockDef, 'target'>): `0x${stri
   return (mergedOptions(block.target) ?? []).filter((o) => !o.retired).map((o) => o.value as `0x${string}`);
 }
 
-/** Every address a block can call: its fixed target, or the options of a picked target. */
+/**
+ * Every address a block can call: its fixed target, or the options of a picked target (with every
+ * value its live catalog accepts, offered or not).
+ */
 export function blockTargetOptions(block: Pick<BlockDef, 'target'>): `0x${string}`[] {
   if (typeof block.target === 'string') return [block.target];
-  return (mergedOptions(block.target) ?? []).map((o) => o.value as `0x${string}`);
+  const listed = (mergedOptions(block.target) ?? []).map((o) => o.value as `0x${string}`);
+  const from = block.target.optionsFrom;
+  if (!from) return listed;
+  const seen = new Set(listed.map((v) => v.toLowerCase()));
+  return [...listed, ...liveOptions(from).filter((o) => !seen.has(o.value.toLowerCase())).map((o) => o.value as `0x${string}`)];
 }
 
 /**
