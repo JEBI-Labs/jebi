@@ -2,7 +2,8 @@
  * Owner-only configuration of the deployed contracts, derived from the @jebi/core seed and sent
  * from the ADMIN key. Idempotent: reads the chain first and only sends what is missing.
  *
- *   JEBI_ADMIN_KEY=0x… pnpm --filter @jebi/contracts configure [--dry-run]
+ *   JEBI_ADMIN_KEY=0x… pnpm --filter @jebi/contracts configure [--dry-run] [--ammora-live-only]
+ * `--ammora-live-only` runs step 1's live Ammora part alone (.github/workflows/ammora-router.yml, hourly).
  *
  *  1. JebiRouter: `setCalls` for every (target, selector) the seed routes (routerCallsFor), and
  *     `setWatchToken` for targets that pull their payment token without an allowance.
@@ -32,6 +33,10 @@ const RPC = process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/';
 const URI_BASE = process.env.JEBI_URI_BASE ?? 'https://jebi-app.onrender.com';
 const SITE_URL = process.env.JEBI_SITE_URL ?? URI_BASE;
 const DRY = process.argv.includes('--dry-run');
+/** Only step 1b (open the router for the site's live Ammora curves): what the scheduled job runs. */
+const LIVE_ONLY = process.argv.includes('--ammora-live-only');
+// The public RPC rate-limits bursts: retry with a growing delay.
+const transport = () => http(RPC, { retryCount: 6, retryDelay: 1000 });
 const CHUNK = 6;
 const NAMES_ABI = parseAbi([
   'function attesterIds() view returns (bytes32[])',
@@ -45,8 +50,8 @@ async function main() {
   const key = process.env.JEBI_ADMIN_KEY as Hex | undefined;
   if (!key) throw new Error('JEBI_ADMIN_KEY is required (configuration is owner-only)');
   const admin = privateKeyToAccount(key);
-  const pub = createPublicClient({ chain: giwaSepolia, transport: http(RPC) });
-  const wallet = createWalletClient({ account: admin, chain: giwaSepolia, transport: http(RPC) });
+  const pub = createPublicClient({ chain: giwaSepolia, transport: transport() });
+  const wallet = createWalletClient({ account: admin, chain: giwaSepolia, transport: transport() });
   const router = JEBI_DEPLOYMENTS.router as Address;
   const registry = JEBI_DEPLOYMENTS.registry as Address;
   const names = JEBI_DEPLOYMENTS.names as Address;
@@ -69,7 +74,7 @@ async function main() {
   // 1. Router allowlist.
   const calls = routerCallsFor(blockRegistry.blocks);
   const missing = [];
-  for (const c of calls) {
+  for (const c of LIVE_ONLY ? [] : calls) {
     const ok = await pub.readContract({ address: router, abi: JEBI_ROUTER_ABI, functionName: 'allowedCall', args: [c.target, c.selector] });
     console.log(`router ${ok ? 'ok     ' : 'MISSING'} ${c.target} ${c.selector} (${c.blocks.join(', ')})`);
     if (!ok) missing.push(c);
@@ -103,6 +108,10 @@ async function main() {
         address: router, abi: JEBI_ROUTER_ABI, functionName: 'setCalls', args: [chunk, chunk.map(() => selector), true],
       } as never);
     }
+  }
+  if (LIVE_ONLY) {
+    console.log(`done (ammora live only): ${sent.length} transaction(s); admin balance ${formatEther(await pub.getBalance({ address: admin.address }))} ETH`);
+    return;
   }
   for (const c of calls) {
     const want = c.watchToken ?? zeroAddress;
