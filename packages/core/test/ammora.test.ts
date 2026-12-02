@@ -33,7 +33,7 @@ describe('AMMORA_CURVES', () => {
     const b = get('ammora.curve.buy');
     const tr = { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as const;
     for (const c of AMMORA_CURVES) {
-      expect(buildBlockTx(b, ctx({ creatorParams: { curve: c.value }, userParams: { amount: '0.01' } })).to).toBe(c.value);
+      expect(buildBlockTx(b, { ...ctx({ creatorParams: { curve: c.value }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 1n } }).to).toBe(c.value);
       expect(isTokenRouted(b, tr as never, { curve: c.value })).toBe(true);
     }
     expect(() => resolveChainCard({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: DEXGATE } }] })).not.toThrow();

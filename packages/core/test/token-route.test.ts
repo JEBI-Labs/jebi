@@ -51,7 +51,7 @@ describe('resolveTokenRoute + routeTokenTx', () => {
 
   it('SAE buy: routeToken(launchpad, buy(...), tETH, amount, [token], creator, cardId, maxFeeBps) + approve(router, amount+fee)', () => {
     const block = get('sae.launchpad.buy');
-    const c = ctx({ token: SDOG }, { amount: '0.01' });
+    const c = { ...ctx({ token: SDOG }, { amount: '0.01' }), quotes: { minTokensOut: 5n } };
     const direct = buildBlockTx(block, c);
     const r = resolveTokenRoute(block, c)!;
     expect(r).toEqual({ tokenIn: PARTNER_ADDRESSES.saeTestEth, symbol: 'tETH', amount: parseEther('0.01'), decimals: 18, sweep: [SDOG] });

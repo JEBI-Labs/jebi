@@ -273,10 +273,24 @@ export const SEED_BLOCKS: BlockDef[] = [
     abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
     args: [
       { source: 'user', name: 'includedAmountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
-      { source: 'fixed', name: 'minimumAmountOut', value: '1' },
+      // Quoted when the tx is built: the curve's own quoteExactInput (the function the swap itself
+      // checks against) for the amount the curve receives, less 1%. A failed quote stops the build.
+      {
+        source: 'quoted', name: 'minimumAmountOut',
+        quote: {
+          abi: 'function quoteExactInput(uint256 includedAmountIn, bool baseForQuote) view returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result, uint256 fee)',
+          args: [
+            { source: 'user', name: 'includedAmountIn', param: 'amount', label: 'Amount (WETH)', unit: 'ether' },
+            { source: 'fixed', name: 'baseForQuote', value: false },
+          ],
+          output: 'result.amountOut',
+          outToken: { fn: 'baseToken' },
+        },
+      },
       { source: 'fixed', name: 'baseForQuote', value: false }, // false = spend WETH, receive the launch token
-      // Near graduation, fill what is left. Through the router the fee is charged only on what
-      // the curve actually took, and the unfilled WETH (with its fee) comes back.
+      // Near graduation, fill what is left: the curve compares the minimum with what it actually
+      // fills, and the quote already prices a partial fill. Through the router the fee is charged
+      // only on what the curve took, and the unfilled WETH (with its fee) comes back.
       { source: 'fixed', name: 'allowPartialFill', value: true },
       { source: 'account', name: 'recipient' },
       { source: 'deadline', name: 'deadline', seconds: 1200 },
@@ -364,7 +378,20 @@ export const SEED_BLOCKS: BlockDef[] = [
     args: [
       { source: 'creator', name: 'token', param: 'token', label: 'SAE token address', unit: 'address' },
       { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (tETH)', unit: 'ether' },
-      { source: 'fixed', name: 'minTokensOut', value: '1' },
+      // Quoted when the tx is built from the launchpad's quoteBuy (selector 0x0d7a94f6, read from the
+      // unverified bytecode and proven against buy() by simulation), less 1%.
+      {
+        source: 'quoted', name: 'minTokensOut',
+        quote: {
+          abi: 'function quoteBuy(address token, uint256 amountIn) view returns (uint256 tokensOut)',
+          args: [
+            { source: 'creator', name: 'token', param: 'token', label: 'SAE token address', unit: 'address' },
+            { source: 'user', name: 'amountIn', param: 'amount', label: 'Amount (tETH)', unit: 'ether' },
+          ],
+          output: 'tokensOut',
+          outToken: { param: 'token' },
+        },
+      },
     ],
     // Pays with the sender's tETH (pulled by the launchpad); no ETH value.
     routable: false,

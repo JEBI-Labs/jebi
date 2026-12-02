@@ -222,7 +222,7 @@ describe('partner seed blocks', () => {
   it('ammora: the curve is picked from a closed list, is the target and the WETH spender; recipient = account, referrer = card creator', () => {
     const b = get('ammora.curve.buy');
     const CURVE = AMMORA_CURVES[0].value as `0x${string}`;
-    const c = ctx({ creatorParams: { curve: CURVE }, userParams: { amount: '0.01' } });
+    const c = { ...ctx({ creatorParams: { curve: CURVE }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 4321n } };
     const [curveField] = blockCreatorParams(b);
     expect(curveField.name).toBe('curve');
     expect(curveField.options).toEqual(AMMORA_CURVES.map((x) => ({ value: x.value, label: x.label, ...('retired' in x ? { retired: true } : {}) })));
@@ -230,23 +230,23 @@ describe('partner seed blocks', () => {
     expect(tx.to).toBe(CURVE);
     expect(tx.value).toBe('0');
     expect(decodeFunctionData({ abi: parseAbi([b.abi]), data: tx.data }).args)
-      .toEqual([parseEther('0.01'), 1n, false, true, A, NOW + 1200n, B]);
+      .toEqual([parseEther('0.01'), 4321n, false, true, A, NOW + 1200n, B]);
     const aps = buildBlockApprovals(b, c);
     expect(aps).toHaveLength(1);
     expect(aps[0].to).toBe(PARTNER_ADDRESSES.weth);
     expect(decodeApprove(aps[0].data)).toEqual([CURVE, parseEther('0.01')]);
     // Any other address (an attacker's contract posing as a curve) is refused (web audit C-2/C-3).
-    expect(() => buildBlockTx(b, ctx({ creatorParams: { curve: C }, userParams: { amount: '0.01' } }))).toThrow('not one of the allowed values');
+    expect(() => buildBlockTx(b, { ...ctx({ creatorParams: { curve: C }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 1n } })).toThrow('not one of the allowed values');
     expect(() => resolveChainCard({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: C } }] })).toThrow('not one of the allowed values');
     // Case-insensitive match on the address.
-    expect(buildBlockTx(b, ctx({ creatorParams: { curve: CURVE.toLowerCase() }, userParams: { amount: '0.01' } })).to).toBe(CURVE.toLowerCase());
+    expect(buildBlockTx(b, { ...ctx({ creatorParams: { curve: CURVE.toLowerCase() }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 1n } }).to).toBe(CURVE.toLowerCase());
   });
   it('sae buy: creator token, tETH amount, no ETH value and no approval', () => {
     const b = get('sae.launchpad.buy');
-    const c = ctx({ creatorParams: { token: C }, userParams: { amount: '0.1' } });
+    const c = { ...ctx({ creatorParams: { token: C }, userParams: { amount: '0.1' } }), quotes: { minTokensOut: 777n } };
     const tx = buildBlockTx(b, c);
     expect(tx.value).toBe('0');
-    expect(decodeFunctionData({ abi: parseAbi([b.abi]), data: tx.data }).args).toEqual([C, parseEther('0.1'), 1n]);
+    expect(decodeFunctionData({ abi: parseAbi([b.abi]), data: tx.data }).args).toEqual([C, parseEther('0.1'), 777n]);
     expect(buildBlockApprovals(b, c)).toEqual([]);
   });
   it('giwater deposit: 6-decimal USDC amount approved to the vault', () => {
