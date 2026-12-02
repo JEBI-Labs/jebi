@@ -206,13 +206,16 @@ export function useWalletUI(): WalletUI {
   return ctx;
 }
 
-/** MOI points total for an account; shared query key so claims can invalidate it. */
+/** MOI points total for an account and its latest few events; shared query key so claims can invalidate it. */
+/** How many recent point events /points lists (the total covers everything). */
+export const POINTS_RECENT = 5;
+
 export function usePoints(account: string | undefined) {
   return useQuery({
     queryKey: ["points", account?.toLowerCase()],
     enabled: !!account,
     queryFn: async () => {
-      const res = await fetch(`/api/points?account=${account}&limit=20`);
+      const res = await fetch(`/api/points?account=${account}&limit=${POINTS_RECENT}`);
       if (!res.ok) throw new Error("Could not load points");
       return (await res.json()) as {
         total: number;

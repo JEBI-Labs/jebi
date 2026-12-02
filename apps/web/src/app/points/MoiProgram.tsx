@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MOI_PROGRAM } from "@jebi/core";
 import { useSignMessage } from "wagmi";
@@ -15,7 +15,24 @@ const X_OUTCOMES = new Map([
   ["unavailable", "X could not verify your account. Try again."],
 ]);
 
-export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAvailable, xOutcome }: {
+/** The wallet's MOI program state (missions, referral, X link). Shared by the hero and the program cards. */
+export function useMoiProgram(account?: string) {
+  return useQuery({
+    queryKey: ["points", "program", account?.toLowerCase()],
+    enabled: !!account,
+    queryFn: async () => {
+      const response = await fetch(`/api/points/referrals?account=${account}`);
+      if (!response.ok) throw new Error("The MOI program could not be loaded.");
+      return await response.json() as MoiProgramState;
+    },
+  });
+}
+
+/**
+ * The MOI program: the access bar (only while X still needs linking), the missions card, and the
+ * side column, which holds whatever the page passes as `aside` above the invite card.
+ */
+export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAvailable, xOutcome, aside, rankShare }: {
   account?: `0x${string}`;
   origin: string;
   invite?: string;
@@ -23,6 +40,8 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   requiresX: boolean;
   xAvailable: boolean;
   xOutcome?: string;
+  aside?: ReactNode;
+  rankShare?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const { signMessageAsync } = useSignMessage();
@@ -32,15 +51,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   const [copied, setCopied] = useState(false);
   const [linking, setLinking] = useState(false);
   const [linkError, setLinkError] = useState("");
-  const state = useQuery({
-    queryKey: ["points", "program", account?.toLowerCase()],
-    enabled: !!account,
-    queryFn: async () => {
-      const response = await fetch(`/api/points/referrals?account=${account}`);
-      if (!response.ok) throw new Error("The MOI program could not be loaded.");
-      return await response.json() as MoiProgramState;
-    },
-  });
+  const state = useMoiProgram(account);
   const canParticipate = !requiresX || !!state.data?.xLinked;
   const referral = canParticipate ? state.data?.referral : undefined;
   const goals = referralGoals(referral?.rewarded ?? 0);
@@ -48,6 +59,9 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   const shareUrl = referral?.code ? `${origin}/points?ref=${referral.code}` : undefined;
   const shareOnX = shareUrl ? `https://x.com/intent/tweet?${new URLSearchParams({ url: shareUrl })}` : undefined;
   const inviteCode = code.trim().toLowerCase();
+  const xMessage = linkError || X_OUTCOMES.get(xOutcome ?? "");
+  const needsX = !!account && !!state.data && !state.data.xLinked && (requiresX || xAvailable);
+  const locked = !account ? "connect" : requiresX && state.data && !state.data.xLinked ? "link-x" : undefined;
 
   async function connectX() {
     if (!account || linking) return;
@@ -116,113 +130,123 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
     }
   }
 
+  const linkXButton = (
+    <button className="btn btn-light btn-sm" type="button" onClick={connectX} disabled={linking || state.isPending || !xAvailable} aria-busy={linking}>
+      {linking && <span className="spinner" aria-hidden="true" />}
+      {linking ? "Connecting to X…" : "Link X"}
+    </button>
+  );
+
   return (
-    <div className="points-columns points-workspace items-start">
-      {(requiresX || xAvailable) && (
-        <section className="points-access" aria-labelledby="moi-account">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 id="moi-account" className="h-item">MOI access</h2>
-              <p className="meta mt-2">{requiresX ? "Connect your wallet and link X to earn MOI and use referrals." : "Link X to verify your account for the MOI program."}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {account ? <span className="meta">Wallet connected</span> : <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>}
-              {account && (state.data?.xLinked ? <span className="flex items-center gap-1.5 text-[13px] text-success" role="status"><Icon name="check" />X linked</span> :
-                <button className="btn btn-light btn-sm" type="button" onClick={connectX} disabled={linking || state.isPending || !xAvailable}>
-                  {linking ? "Connecting to X…" : "Link X"}
-                </button>)}
-            </div>
+    <>
+      {(needsX || xMessage) && (
+        <section id="moi-account" className="points-access callout callout-warn scroll-mt-24" aria-labelledby="moi-account-title">
+          <Icon name="warn" />
+          <div className="points-access-body">
+            <p className="grow">
+              <strong id="moi-account-title">MOI access</strong>{" "}
+              <span className="text-text-muted">{requiresX ? "Connect your wallet and link X to earn MOI and use referrals." : "Link X to verify your account for the MOI program."}</span>
+            </p>
+            {needsX && (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="flex items-center gap-1.5 text-[13px] text-success"><Icon name="check" />Wallet connected</span>
+                {linkXButton}
+              </div>
+            )}
+            {needsX && !xAvailable && <p className="meta w-full">X linking is temporarily unavailable.</p>}
+            {xMessage && <p className="w-full text-[14px] text-text-muted" role="alert">{xMessage}</p>}
           </div>
-          {account && !xAvailable && !state.data?.xLinked && <p className="meta mt-3">X linking is temporarily unavailable.</p>}
-          {(linkError || X_OUTCOMES.get(xOutcome ?? "")) && <p className="mt-3 text-[14px] text-text-muted" role="alert">{linkError || X_OUTCOMES.get(xOutcome ?? "")}</p>}
         </section>
       )}
-      <Missions program={canParticipate ? state.data : undefined} />
 
-      <section id="referrals" className="min-w-0 scroll-mt-24" aria-labelledby="moi-invites">
-        <h2 id="moi-invites" className="h-section points-section-head">Referrals</h2>
-        <div className="panel panel-pad">
-          <h3 className="h-item">Invite a wallet</h3>
-          <p className="mt-2 text-[15px] text-text-muted">Earn {MOI_PROGRAM.inviterBonus} MOI per eligible invite. Your friend earns {MOI_PROGRAM.inviteeBonus} MOI on their first eligible run.</p>
-          {!requiresX && <p className="meta mt-2">After the first {MOI_PROGRAM.walletOnlyReferralLimit} rewards, both wallets must link X to earn the inviter bonus.</p>}
-          {!account ? (
-            <div className="mt-5">
-              {invite && <p className="mb-3 text-[14px] text-amber-text">You have an invite code.</p>}
-              {!requiresX && !xAvailable && <button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button>}
+      <div className="points-grid">
+        <Missions
+          account={account}
+          program={canParticipate ? state.data : undefined}
+          loading={!!account && state.isPending}
+          locked={locked}
+          onConnect={onConnect}
+          linkX={locked === "link-x" ? linkXButton : undefined}
+        />
+
+        <div className="points-side">
+          {aside}
+          <section id="referrals" className="panel points-card scroll-mt-24" aria-labelledby="moi-invites">
+            <div className="points-card-head">
+              <h2 id="moi-invites" className="h-item">Invite a wallet</h2>
+              <span className="meta">+{MOI_PROGRAM.inviterBonus} MOI each</span>
             </div>
-          ) : state.isError ? (
-            <div className="mt-5 flex items-center gap-3" role="alert">
-              <p className="text-[14px] text-text-muted">Invites could not be loaded.</p>
-              <button className="btn btn-quiet btn-sm" type="button" onClick={() => state.refetch()}>Retry</button>
-            </div>
-          ) : !canParticipate && state.data ? (
-            <p className="meta mt-5">Link X to create or accept an invite.</p>
-          ) : referral ? (
-            <>
-              <dl className="my-5 grid grid-cols-3 gap-3 border-y border-line py-4">
-                {[["Pending", referral.pending], ["Qualified", referral.qualified], ["MOI earned", referral.earned]].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="meta">{label}</dt>
-                    <dd className="num mt-1 text-lg">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {shareUrl ? (
-                <div className="grid gap-2">
-                  <input className="input num min-w-0 text-sm" readOnly value={shareUrl} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
-                  <div className="flex flex-wrap gap-2">
-                    <button className="btn btn-light btn-sm" type="button" onClick={copyInvite}><Icon name={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy link"}</button>
-                    <a className="btn btn-quiet btn-sm" href={shareOnX} target="_blank" rel="noopener noreferrer">Share on X <Icon name="open" /></a>
-                  </div>
-                </div>
-              ) : (
-                <button className="btn btn-light btn-sm" type="button" disabled={!!action} onClick={() => submit("create-code")}>
-                  {action === "create-code" ? "Confirm in wallet…" : "Create invite link"}
-                </button>
-              )}
-              <div className="mt-5 border-t border-line pt-4">
-                {referral.status === "available" ? (
-                  <form onSubmit={accept}>
-                    <label className="mb-2 block text-[14px]" htmlFor="moi-invite-code">Have an invite code?</label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input className="input num min-w-0 flex-1 text-sm" id="moi-invite-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="16-character code" maxLength={16} autoComplete="off" spellCheck={false} />
-                      <button className="btn btn-quiet btn-sm" disabled={!!action || !INVITE_CODE_RE.test(inviteCode)}>{action === "accept-code" ? "Confirm in wallet…" : "Accept invite"}</button>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="text-[14px] text-text-muted" role="status">
-                    {referral.status === "pending" ? "Invite accepted. Earn the bonus by completing a credited, value-moving GIWA card from another creator." :
-                      referral.status === "qualified" ? "Your invite qualified. The bonus is in your points history." : "Invite codes must be accepted before your first credited value-moving GIWA run."}
-                  </p>
-                )}
+            <p className="text-[14px] text-text-muted">Earn {MOI_PROGRAM.inviterBonus} MOI per eligible invite. Your friend earns {MOI_PROGRAM.inviteeBonus} MOI on their first eligible run.</p>
+            {!requiresX && <p className="meta mt-2">After the first {MOI_PROGRAM.walletOnlyReferralLimit} rewards, both wallets must link X to earn the inviter bonus.</p>}
+            {!account ? (
+              <div className="points-card-foot grid gap-3">
+                {invite && <p className="text-[14px] text-amber-text">You have an invite code. Connect your wallet to accept it.</p>}
+                <div><button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button></div>
               </div>
-            </>
-          ) : <p className="meta mt-5" role="status">Loading your invite status…</p>}
-          {error && <p className="mt-3 text-[14px] text-text-muted" role="alert">{error}</p>}
+            ) : state.isError ? (
+              <div className="mt-5 flex items-center gap-3" role="alert">
+                <p className="text-[14px] text-text-muted">Invites could not be loaded.</p>
+                <button className="btn btn-quiet btn-sm" type="button" onClick={() => state.refetch()}>Retry</button>
+              </div>
+            ) : !canParticipate && state.data ? (
+              <p className="callout mt-4"><Icon name="info" /><span>Link X to create or accept an invite.</span></p>
+            ) : referral ? (
+              <>
+                {shareUrl ? (
+                  <div className="mt-4 grid gap-2">
+                    <div className="flex gap-2">
+                      <input className="input num min-w-0 flex-1 text-sm" readOnly value={shareUrl} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
+                      <button className="btn btn-light btn-sm shrink-0" type="button" onClick={copyInvite}><Icon name={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy link"}</button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <a className="btn btn-quiet btn-sm" href={shareOnX} target="_blank" rel="noopener noreferrer">Share on X <Icon name="open" /></a>
+                      {rankShare}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button className="btn btn-light btn-sm" type="button" disabled={!!action} aria-busy={action === "create-code"} onClick={() => submit("create-code")}>
+                      {action === "create-code" && <span className="spinner" aria-hidden="true" />}
+                      {action === "create-code" ? "Confirm in wallet…" : "Create invite link"}
+                    </button>
+                    {rankShare}
+                  </div>
+                )}
+                <dl className="points-trio">
+                  {[["Pending", referral.pending], ["Qualified", referral.qualified], ["MOI earned", referral.earned]].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="meta">{label}</dt>
+                      <dd className="num mt-1 text-lg">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="points-card-foot grid gap-2" aria-labelledby="referral-milestones">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 id="referral-milestones" className="text-[14px] text-text-muted">Next goal: {nextGoal} rewarded {nextGoal === 1 ? "invite" : "invites"}</h3>
+                    <span className="num text-[13px] text-text-muted">{referral.rewarded}/{nextGoal} · {nextGoal * MOI_PROGRAM.inviterBonus} MOI</span>
+                  </div>
+                  <progress aria-label="Progress to next referral goal" className="moi-meter" value={referral.rewarded} max={nextGoal} />
+                  {referral.status === "available" ? (
+                    <form onSubmit={accept} className="mt-3">
+                      <label className="mb-2 block text-[14px]" htmlFor="moi-invite-code">Have an invite code?</label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input className="input num min-w-0 flex-1 text-sm" id="moi-invite-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="16-character code" maxLength={16} autoComplete="off" spellCheck={false} />
+                        <button className="btn btn-quiet btn-sm" disabled={!!action || !INVITE_CODE_RE.test(inviteCode)} aria-busy={action === "accept-code"}>{action === "accept-code" ? "Confirm in wallet…" : "Accept invite"}</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <p className="meta mt-1" role="status">
+                      {referral.status === "pending" ? "Invite accepted. Earn the bonus by completing a credited, value-moving GIWA card from another creator." :
+                        referral.status === "qualified" ? "Your invite qualified. The bonus is in your points history." : "Invite codes must be accepted before your first credited value-moving GIWA run."}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : <div className="mt-4 grid gap-2" role="status" aria-label="Loading your invite status"><div className="skeleton h-9 w-full" /><div className="skeleton h-14 w-full" /></div>}
+            {error && <p className="mt-3 text-[14px] text-text-muted" role="alert">{error}</p>}
+          </section>
         </div>
-
-        <div className="mt-6 border-t border-line pt-5" aria-labelledby="referral-milestones">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="referral-milestones" className="h-item">Referral missions</h3>
-            {referral && <span className="num text-[13px] text-text-muted">{referral.rewarded} rewarded</span>}
-          </div>
-          {referral && <>
-            <progress aria-label="Progress to next referral goal" className="moi-meter mt-3" value={referral.rewarded} max={nextGoal} />
-            <p className="meta mt-2">{nextGoal - referral.rewarded} more to reach {nextGoal} rewarded invites</p>
-          </>}
-          <ol className="row-list mt-2">
-            {goals.map((target) => {
-              const reached = (referral?.rewarded ?? 0) >= target;
-              return (
-                <li key={target} className="points-enter flex flex-wrap items-center justify-between gap-2 py-3 last:pb-0">
-                  <span className="flex items-center gap-2 text-[14px]"><Icon name={reached ? "check" : "seed"} className={reached ? "text-success" : "text-text-subtle"} />{target} rewarded {target === 1 ? "invite" : "invites"}</span>
-                  <span className="num text-[13px] text-amber-text">{target * MOI_PROGRAM.inviterBonus} MOI total</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

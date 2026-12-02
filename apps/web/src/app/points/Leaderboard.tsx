@@ -10,7 +10,7 @@ import type { LeaderboardPage, LeaderboardResponse, LeaderboardScope } from "./l
 import { MoiBadges } from "./MoiBadges";
 
 const PAGE_SIZE = 6;
-const SCOPES = [{ value: "all", label: "All time" }, { value: "genesis", label: "Genesis season" }] satisfies { value: LeaderboardScope; label: string }[];
+const SCOPES = [{ value: "all", label: "All time" }, { value: "genesis", label: "Genesis" }] satisfies { value: LeaderboardScope; label: string }[];
 const number = new Intl.NumberFormat("en-US");
 
 export function Leaderboard({ account }: { account?: string }) {
@@ -39,23 +39,23 @@ export function Leaderboard({ account }: { account?: string }) {
   }
 
   return (
-    <section ref={section} id="leaderboard" className="points-leaderboard scroll-mt-24" aria-labelledby="board">
+    <section ref={section} id="leaderboard" className="panel points-card points-leaderboard scroll-mt-24" aria-labelledby="board">
       <header className="leaderboard-heading">
         <div>
-          <h2 id="board" className="h-section">Leaderboard</h2>
-          <p className="meta mt-2">{scope === "all" ? "Total MOI across all activity." : "Card execution and creator MOI earned during Genesis."}</p>
+          <h2 id="board" className="h-item">Leaderboard</h2>
+          <p className="meta mt-1">{scope === "all" ? "Total MOI across all activity." : "Card execution and creator MOI earned during Genesis."}</p>
         </div>
         <Segmented label="Leaderboard period" value={scope} options={SCOPES} onChange={(next) => { setScope(next); setPage(1); }} />
       </header>
-      <div className="leaderboard-panel panel" aria-busy={board.isFetching}>
-        {board.isPending ? <div className="panel-pad"><RowsSkeleton rows={PAGE_SIZE} label="Loading the leaderboard" /></div> :
+      <div className="leaderboard-panel" aria-busy={board.isFetching}>
+        {board.isPending ? <div className="pt-2"><RowsSkeleton rows={PAGE_SIZE} label="Loading the leaderboard" /></div> :
           board.isError || !data ? (
-            <div className="panel-pad flex flex-wrap items-center justify-between gap-3" role="alert">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2" role="alert">
               <p className="meta">The leaderboard could not be loaded.</p>
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => board.refetch()}>Retry</button>
             </div>
           ) : data.leaderboard.length === 0 ? (
-            <div className="panel-pad flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <p className="meta">{scope === "genesis" ? "No wallets have qualified for Genesis rankings." : "Nobody has earned MOI yet."}</p>
               {scope === "all" && <Link className="btn btn-light btn-sm" href="/explore">Browse cards</Link>}
             </div>
