@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CHAIN_ID } from "@jebi/core";
-import { CONTRACTS, EXTENSION_ZIP, GITHUB_URL, explorerAddressUrl } from "../_lib/site";
+import { CONTRACTS, EXTENSION_STORE_URL, GITHUB_URL, explorerAddressUrl } from "../_lib/site";
 import { Address } from "./ui/bits";
 
 export function SiteFooter() {
@@ -33,7 +33,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-text" href="/guide">Docs</Link></li>
             <li><Link className="hover:text-text" href="/guide/api">API reference</Link></li>
             <li><Link className="hover:text-text" href="/media-kit">Media kit</Link></li>
-            <li><a className="hover:text-text" href={EXTENSION_ZIP} download>X extension</a></li>
+            <li><a className="hover:text-text" href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer">X extension</a></li>
             {GITHUB_URL && <li><a className="hover:text-text" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>}
           </ul>
         </nav>
