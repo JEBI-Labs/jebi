@@ -15,6 +15,9 @@ import { isUserRejection, shortMessage } from "../_lib/errors";
 import { explorerTxUrlFor, shortAddress } from "../_lib/site";
 import { formatAmount, getJson, type CreatorStats } from "../_lib/stats-client";
 
+/** Cards listed before "+N more": the ones with the most runs (the API sorts by runs). */
+const TOP_CARDS = 3;
+
 interface Claimable { asset: string; symbol: string; decimals: number; amount: bigint }
 
 type Phase =
@@ -31,6 +34,7 @@ type Phase =
  * vault holds), a Withdraw button per asset, and the lifetime share per card (from router events).
  */
 export function Earnings({ account, canWithdraw, onConnect }: { account?: string; canWithdraw: boolean; onConnect: () => void }) {
+  const [showAll, setShowAll] = useState(false);
   const stats = useQuery({
     queryKey: ["stats", "creator", account?.toLowerCase()],
     queryFn: () => getJson<CreatorStats>(`/api/stats/creators/${account}`),
@@ -106,13 +110,24 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
           </div>
         ) : (
           <ul className="points-earned" data-testid="per-card" aria-labelledby="lifetime">
-            <li id="lifetime" className="meta">Earned so far{d.runs ? `, ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}</li>
-            {d.cards.map((c) => (
+            <li id="lifetime" className="points-earned-total">
+              <span className="meta">Earned so far{d.runs ? `, ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}</span>
+              <span className="num shrink-0">{d.earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(" · ")}</span>
+            </li>
+            {(showAll ? d.cards : d.cards.slice(0, TOP_CARDS)).map((c) => (
               <li key={c.shortId ?? "none"}>
                 <span className="min-w-0 truncate">{c.shortId ? <Link className="link" href={`/b/${c.shortId}`}>{c.title}</Link> : <span className="text-text-muted">Runs without a JEBI card</span>}</span>
                 <span className="num shrink-0 text-text-muted">{c.runs} {c.runs === 1 ? "run" : "runs"} · {c.earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(", ")}</span>
               </li>
             ))}
+            {d.cards.length > TOP_CARDS && (
+              <li>
+                <button type="button" className="btn btn-ghost btn-sm points-earned-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                  {showAll ? "Show top cards" : `+${d.cards.length - TOP_CARDS} more ${d.cards.length - TOP_CARDS === 1 ? "card" : "cards"}`}
+                  <Icon name="chevron-down" size={13} className={showAll ? "rotate-180" : undefined} />
+                </button>
+              </li>
+            )}
           </ul>
         )}
         {!canWithdraw && <p className="mt-3 text-[13px] text-text-subtle">Read only. Connect {shortAddress(account)} to withdraw.</p>}

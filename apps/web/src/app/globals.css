@@ -888,6 +888,8 @@ html.scroll-locked { overflow: hidden; }
 .points-earnings .row-list { margin-top: 4px; }
 .points-earned { display: grid; gap: 6px; font-size: 13px; }
 .points-earned li { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.points-earned .points-earned-total { padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); color: var(--text); }
+.points-earned-more { align-self: flex-start; margin-left: -12px; height: 32px; color: var(--text-muted); }
 .points-access { align-items: center; }
 .points-access > svg { margin-top: 0; }
 .points-access-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
@@ -945,6 +947,9 @@ html.scroll-locked { overflow: hidden; }
   .points-figs .meta { font-size: 11px; }
   .points-long { display: none; }
   .points-card { padding: 16px; }
+  .points-earned li { flex-direction: column; gap: 2px; }
+  .points-earned li > .truncate { white-space: normal; }
+  .points-earned li > .num { font-size: 12px; }
   .points-mission { grid-template-columns: 32px minmax(0, 1fr); }
   .points-mission-end { grid-column: 2; justify-content: space-between; }
 }
