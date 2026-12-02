@@ -140,7 +140,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   );
 
   const earningsCard = (
-    <section aria-labelledby="earnings-title" className="panel points-card points-earnings scroll-mt-24" id="earnings">
+    <section aria-labelledby="earnings-title" className={`panel points-card points-earnings scroll-mt-24${other ? " points-earnings-wide" : ""}`} id="earnings">
       <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
       <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
     </section>
@@ -209,8 +209,11 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
       <div className="container-page page points-width points-page points-board">
         {other ? (
           <>
-            <div className="points-grid">{earningsCard}{history}</div>
-            <Leaderboard account={ownAccount?.toLowerCase()} />
+            {earningsCard}
+            <div className="points-grid">
+              <Leaderboard account={ownAccount?.toLowerCase()} />
+              {history}
+            </div>
           </>
         ) : (
           <>

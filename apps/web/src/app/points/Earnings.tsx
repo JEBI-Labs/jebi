@@ -83,7 +83,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
   const shown = claimable?.filter((c) => c.amount > 0n);
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="points-earnings-body flex flex-1 flex-col">
       <h3 id="claimable" className="text-[13px] text-text-muted">Ready to withdraw</h3>
       {!shown ? <div className="mt-3"><RowsSkeleton rows={1} label="Reading balances" /></div> : shown.length === 0 ? (
         <p className="mt-2 text-[14px] text-text-muted" data-testid="claimable">Nothing to withdraw right now.</p>
