@@ -101,6 +101,17 @@ The web server keeps the catalog itself (`apps/web/src/lib/ammora-catalog.ts`, s
   blocks, and it never moves past a chunk that failed (or a curve whose quote token could not be
   read): the next refresh reads it again. Curves quoted in WETH are saved in `AmmoraCurve`; the
   others never count. The first backfill (about 2,450 curves, ~740 chunks) takes about a minute.
+  Under throttling it slows down rather than giving up: each chunk gets 5 attempts with jittered
+  backoff; a failed chunk ends its wave, halves the requests in flight (down to 1, raised again
+  after each clean wave), and after a pause the scan goes on from the cursor. A refresh stops
+  scanning after 4 waves in a row without progress (or 5 minutes); while the scan is incomplete the
+  next refresh comes after 30 s, doubling while nothing moves, up to `AMMORA_REFRESH_MINUTES`.
+- **Backfill first.** Until the scan has reached the head once, nothing is ranked, saved or
+  loaded: `GET /api/ammora/curves` answers `source: 'static'` with `scan: { cursor, head,
+  complete }` to watch the progress, and the static seed options stay in charge. The saved snapshot
+  carries `backfilled: true`; one without it (saved by an earlier version after an incomplete
+  backfill) is ignored. After the backfill, a refresh whose incremental scan is incomplete still
+  ranks and publishes the curves up to the cursor (newer launches wait for the next refresh).
 - **Ranking.** Every curve that has not left trading is read through Multicall3 (`status`,
   `quoteReserve`, `migrationQuoteThreshold`); status 2 (ready to migrate) and 3 (migrated) are
   final and not read again. The 7-day net buy is `quoteReserve` now minus `quoteReserve` 604,800
