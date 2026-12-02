@@ -233,18 +233,22 @@ model MoiSeasonAward {
 }
 
 /// Ammora launch curves found on chain (lib/ammora-catalog.ts): every curve the Ammora factory made
-/// with WETH as the quote token. `status` mirrors ALCSegmentedPoolV4.status() at the last refresh.
+/// with WETH as the quote token. `status` mirrors ALCSegmentedPoolV4.status() at the last refresh
+/// (2 and 3, left trading, are no longer polled). `name`/`symbol` are read only once a curve is
+/// offered ('' until then). `routed`: JebiRouter.allowedCall(curve, swap selector) when last read.
 model AmmoraCurve {
   curve        String   @id // lowercase
-  token        String
-  name         String
-  symbol       String
+  token        String // lowercase
+  name         String   @default("")
+  symbol       String   @default("")
   createdBlock Int
   status       Int      @default(1)
+  routed       Boolean  @default(false)
   updatedAt    DateTime @updatedAt
 }
 
-/// Small persisted cursors and flags (e.g. the last block the Ammora factory scan reached).
+/// Small persisted cursors and snapshots: `ammora.cursor` (the last block the Ammora factory scan
+/// read, decimal) and `ammora.snapshot` (the offered curves as JSON, see lib/ammora-catalog.ts).
 model KvState {
   key       String   @id
   value     String
