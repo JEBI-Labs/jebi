@@ -60,8 +60,8 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   };
   const ownAccount = mounted && isConnected ? connected : undefined;
   const program = useMoiProgram(own ? connected : undefined);
-  const genesis = useGenesisRewards(other ? undefined : ownAccount);
-  const genesisMe = !other ? genesis.data?.me : undefined;
+  const genesis = useGenesisRewards(other ? address : ownAccount);
+  const genesisMe = genesis.data?.me;
   const rankShare = mounted && own && standing.data ? <RankShare key={rankAccount} standing={standing.data} origin={origin} quiet /> : undefined;
   const earn = [
     { pts: rules.execute, title: "Run a card", body: "Each confirmed transaction you run from a card." },
@@ -140,7 +140,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   );
 
   const earningsCard = (
-    <section aria-labelledby="earnings-title" className={`panel points-card points-earnings scroll-mt-24${other ? " points-earnings-wide" : ""}`} id="earnings">
+    <section aria-labelledby="earnings-title" className="panel points-card points-earnings scroll-mt-24" id="earnings">
       <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
       <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
     </section>
@@ -170,7 +170,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                   <dl className="points-figs">
                     <div><dt className="meta">MOI balance</dt><dd className="points-fig num text-amber-text" data-testid="my-total">{points.data ? <CountUp value={points.data.total} /> : "—"}</dd><dd className="meta num">{shortAddress(address)}</dd></div>
                     <div><dt className="meta">Global rank</dt><dd className="points-fig num">{rank}</dd><dd className="meta">All time</dd></div>
-                    {!other && genesisMe && <div><dt className="meta">Genesis<span className="points-long"> season</span></dt><dd className="points-fig num">{formatMoiRank(genesisMe.rank)}</dd><dd className="meta num">{genesisMe.points.toLocaleString("en-US")}<span className="points-long"> season</span> MOI</dd></div>}
+                    {genesisMe && <div><dt className="meta">Genesis<span className="points-long"> season</span></dt><dd className="points-fig num">{formatMoiRank(genesisMe.rank)}</dd><dd className="meta num">{genesisMe.points.toLocaleString("en-US")}<span className="points-long"> season</span> MOI</dd></div>}
                   </dl>
                 ) : (
                   <div className="grid justify-items-start gap-3">
@@ -209,7 +209,10 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
       <div className="container-page page points-width points-page points-board">
         {other ? (
           <>
-            {earningsCard}
+            <div className="points-grid">
+              <GenesisRewards account={address} onConnect={connect} readOnly />
+              {earningsCard}
+            </div>
             <div className="points-grid">
               <Leaderboard account={ownAccount?.toLowerCase()} />
               {history}

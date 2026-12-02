@@ -884,13 +884,8 @@ html.scroll-locked { overflow: hidden; }
 .points-card-foot { margin-top: auto; padding-top: 14px; }
 .points-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .points-activity .row-list, .points-activity .rows-skeleton { margin-bottom: 12px; }
-.points-earnings .points-card-foot { margin-top: auto; border-top: 1px solid var(--line); }
+.points-earnings .points-card-foot { margin-top: 16px; border-top: 1px solid var(--line); }
 .points-earnings .row-list { margin-top: 4px; }
-@media (min-width: 760px) {
-  .points-earnings-wide .points-earnings-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
-  .points-earnings-wide .points-earnings-body > :not(.points-card-foot) { grid-column: 1; }
-  .points-earnings-wide .points-card-foot { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; padding-top: 0; border-top: 0; }
-}
 .points-earned { display: grid; gap: 6px; font-size: 13px; }
 .points-earned li { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
 .points-access { align-items: center; }

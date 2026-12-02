@@ -31,7 +31,7 @@ export function useGenesisRewards(account?: string) {
   });
 }
 
-export function GenesisRewards({ account, onConnect }: { account?: string; onConnect: () => void }) {
+export function GenesisRewards({ account, onConnect, readOnly }: { account?: string; onConnect: () => void; readOnly?: boolean }) {
   const query = useGenesisRewards(account);
   const phase = query.data?.season.phase;
   return (
@@ -51,7 +51,7 @@ export function GenesisRewards({ account, onConnect }: { account?: string; onCon
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => query.refetch()}>Retry</button>
         </div>
       )}
-      {query.data && <GenesisSeason data={query.data} onConnect={onConnect} />}
+      {query.data && <GenesisSeason data={query.data} onConnect={onConnect} readOnly={readOnly} />}
     </section>
   );
 }
@@ -83,7 +83,7 @@ function GenesisArt({ award }: { award: AwardKind | undefined }) {
   );
 }
 
-function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => void }) {
+function GenesisSeason({ data, onConnect, readOnly }: { data: Rewards; onConnect: () => void; readOnly?: boolean }) {
   const { season, me, draw } = data;
   const place = me?.rank ?? null;
   const topRank = place !== null && place <= GENESIS_REWARD_LIMIT;
@@ -106,7 +106,7 @@ function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => vo
                 <div>
                   <dt className="meta">Identity</dt>
                   <dd className="genesis-x">{me.linkedX ? <span className="text-success">X linked</span>
-                    : season.phase === "open" ? <a className="link text-amber-text" href="#moi-account">Link X</a> : <span className="text-text-muted">X unlinked at cutoff</span>}</dd>
+                    : season.phase === "open" && !readOnly ? <a className="link text-amber-text" href="#moi-account">Link X</a> : season.phase === "open" ? <span className="text-text-muted">X not linked</span> : <span className="text-text-muted">X unlinked at cutoff</span>}</dd>
                 </div>
               </dl>
               <MoiBadges badges={me.badges.filter((badge) => badge !== "rankedSbt" && badge !== "drawSbt")} className="mt-3" />
@@ -117,6 +117,8 @@ function GenesisSeason({ data, onConnect }: { data: Rewards; onConnect: () => vo
                 </div>
               )}
             </>
+          ) : readOnly ? (
+            <p className="meta">This wallet has no Genesis season progress yet.</p>
           ) : (
             <div className="genesis-connect">
               <p className="meta">{season.phase === "open" ? "Connect your wallet to see your progress." : "Connect to check your result on JEBI."}</p>
