@@ -12,7 +12,7 @@ vi.mock('../src/lib/ammora-catalog', async (orig) => ({
 }));
 vi.mock('../src/lib/db', () => ({ prisma: {} }));
 
-const { refreshCatalog, currentSnapshot } = await import('../src/lib/ammora-catalog-runtime');
+const { refreshCatalog, currentSnapshot, currentScan } = await import('../src/lib/ammora-catalog-runtime');
 
 const snap = (n: number) => ({ refreshedAt: `2026-12-02T00:00:0${n}.000Z`, head: String(n), offered: [], counts: {} });
 
@@ -41,5 +41,12 @@ describe('refreshCatalog', () => {
     await expect(refreshCatalog()).resolves.toBeNull();
     failWith = null;
     expect(currentSnapshot()?.head).toBe('2');
+  });
+
+  it('a backfill refresh (no snapshot yet) keeps the loaded snapshot and records the scan progress', async () => {
+    refresh.mockResolvedValue({ snapshot: null, scan: { from: '5', to: '900', cursor: '300', complete: false }, known: 0, ms: 1 });
+    await refreshCatalog();
+    expect(currentSnapshot()?.head).toBe('2');
+    expect(currentScan()).toEqual({ cursor: '300', head: '900', complete: false });
   });
 });

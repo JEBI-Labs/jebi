@@ -5,7 +5,11 @@
  * Every refresh:
  *  1. scans the Ammora factory's LaunchCreated logs from the stored cursor to the head, in chunks
  *     of at most 9000 blocks (the RPC refuses ranges above 10k), a few in parallel, with retries.
- *     The cursor only moves past chunks that were read (and whose curves were saved), in order;
+ *     The cursor only moves past chunks that were read (and whose curves were saved), in order.
+ *     Under throttling the scan slows down instead of giving up: fewer requests in flight after a
+ *     failure, a pause, then on from the cursor (see scan());
+ *     Until the scan has reached the head once (the backfill), steps 2–6 are skipped: no snapshot
+ *     is saved or loaded and the static seed options stay in charge (see refreshAmmoraCatalog);
  *  2. keeps the curves quoted in WETH (the others never count), saved in AmmoraCurve;
  *  3. reads status, quoteReserve and migrationQuoteThreshold of every curve that has not left
  *     trading (status 2 or 3 is final: those are not polled again), batched through Multicall3;
@@ -76,6 +80,8 @@ export interface CatalogSettings {
   multicallBatch: number;
   /** Attempts per request before a chunk or batch counts as failed. */
   attempts: number;
+  /** Attempts per eth_getLogs chunk (the call an RPC throttles first), with backoff and jitter. */
+  scanAttempts: number;
 }
 
 export const DEFAULT_SETTINGS: CatalogSettings = {
@@ -88,6 +94,7 @@ export const DEFAULT_SETTINGS: CatalogSettings = {
   parallel: 4,
   multicallBatch: 300,
   attempts: 3,
+  scanAttempts: 5,
 };
 
 /**
@@ -280,6 +287,12 @@ export interface OfferedCurve {
 export interface CatalogSnapshot {
   refreshedAt: string; // ISO
   head: string;
+  /**
+   * Always true: a snapshot is only saved once the scan has reached the head (the backfill is
+   * done). Snapshots saved without it (older versions saved one after an incomplete backfill)
+   * are not loaded, and do not count as a finished backfill.
+   */
+  backfilled: true;
   offered: OfferedCurve[];
   counts: RankCounts & { known: number };
 }
@@ -300,7 +313,7 @@ export function parseSnapshot(raw: string | null | undefined): CatalogSnapshot |
   if (!raw) return null;
   try {
     const s = JSON.parse(raw) as CatalogSnapshot;
-    if (!s || typeof s.refreshedAt !== 'string' || !Array.isArray(s.offered)) return null;
+    if (!s || typeof s.refreshedAt !== 'string' || !Array.isArray(s.offered) || s.backfilled !== true) return null;
     const ok = s.offered.every((o) => o && typeof o.curve === 'string' && /^0x[0-9a-fA-F]{40}$/.test(o.curve) && typeof o.label === 'string');
     return ok ? s : null;
   } catch {
@@ -352,18 +365,22 @@ export interface RefreshDeps {
 }
 
 export interface RefreshResult {
-  snapshot: CatalogSnapshot;
-  scan: { from: string; to: string; chunks: number; failedChunks: number; launches: number; weth: number; complete: boolean; cursor: string | null };
+  /** null while the backfill has not reached the head yet: nothing ranked, saved or loaded. */
+  snapshot: CatalogSnapshot | null;
+  scan: { from: string; to: string; chunks: number; failedChunks: number; launches: number; weth: number; complete: boolean; cursor: string | null; lastError?: string };
   known: number;
   ms: number;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-async function withRetry<T>(attempts: number, sleep: (ms: number) => Promise<void>, fn: () => Promise<T>): Promise<T> {
+/** A pause of `ms` with jitter (50–100%), so parallel retries do not hit the RPC together. */
+const jitter = (ms: number) => Math.round(ms * (0.5 + Math.random() / 2));
+
+async function withRetry<T>(attempts: number, sleep: (ms: number) => Promise<void>, fn: () => Promise<T>, baseMs = 400, capMs = 8000): Promise<T> {
   let last: unknown;
   for (let i = 0; i < attempts; i++) {
-    try { return await fn(); } catch (e) { last = e; if (i + 1 < attempts) await sleep(400 * 2 ** i); }
+    try { return await fn(); } catch (e) { last = e; if (i + 1 < attempts) await sleep(jitter(Math.min(capMs, baseMs * 2 ** i))); }
   }
   throw last;
 }
@@ -394,24 +411,60 @@ async function readMany(deps: RefreshDeps, calls: readonly ReadCall[], blockNumb
 
 /** Chunks per wave: the cursor and the new curves are saved after each wave. */
 const WAVE_CHUNKS = 40;
+/** Waves in a row that move the cursor nowhere before a refresh gives up (the RPC is down). */
+export const MAX_STALLED_WAVES = 4;
+/** Pause after a wave with a failure: doubled per stalled wave, at most SCAN_PAUSE_MAX_MS. */
+const SCAN_PAUSE_MS = 2000;
+const SCAN_PAUSE_MAX_MS = 30_000;
+/** A refresh stops scanning after this long; the next one (scheduled soon) resumes. */
+const SCAN_BUDGET_MS = 5 * 60_000;
 
+/**
+ * Reads the logs from the cursor to the head in waves of chunks. Under throttling it slows down
+ * rather than giving up: a failed chunk (after scanAttempts with backoff) ends its wave early (no
+ * new chunks are started), halves the requests in flight (down to 1; each fully read wave adds one
+ * back, up to `parallel`), and after a pause the scan goes on from the cursor. Chunks read after
+ * a failed one are kept in memory, so they are not read again in this refresh; chunks before the
+ * cursor are never read again. It stops, incomplete, after MAX_STALLED_WAVES waves in a row
+ * without progress or SCAN_BUDGET_MS.
+ */
 async function scan(deps: RefreshDeps, head: bigint): Promise<RefreshResult['scan']> {
   const { settings: s, store } = deps;
   const sleep = deps.sleep ?? defaultSleep;
+  const t0 = Date.now();
   let cursor = await store.cursor();
   const from = scanStart(cursor);
   const ranges = from <= head ? chunkRanges(from, head, s.chunkBlocks) : [];
-  const out = { from: from.toString(), to: head.toString(), chunks: ranges.length, failedChunks: 0, launches: 0, weth: 0, complete: true, cursor: cursor?.toString() ?? null };
+  const out: RefreshResult['scan'] = { from: from.toString(), to: head.toString(), chunks: ranges.length, failedChunks: 0, launches: 0, weth: 0, complete: true, cursor: cursor?.toString() ?? null };
   const weth = PARTNER_ADDRESSES.weth.toLowerCase();
-  for (let w = 0; w < ranges.length; w += WAVE_CHUNKS) {
-    const wave = ranges.slice(w, w + WAVE_CHUNKS);
-    const got = await pool(wave, s.parallel, async (r) => {
-      try { return await withRetry(s.attempts, sleep, () => deps.chain.launches(r.from, r.to)); } catch { return null; }
+  const fetched = new Map<number, Launch[]>(); // read, not saved yet (after a failed chunk)
+  let parallel = s.parallel;
+  let stalled = 0;
+  let done = 0; // ranges[0..done) are behind the cursor
+  while (done < ranges.length) {
+    const base = done;
+    const wave = ranges.slice(base, base + WAVE_CHUNKS);
+    let failed = false;
+    // undefined: not started (the wave ended early); null: failed.
+    const got: (Launch[] | null | undefined)[] = await pool(wave, parallel, async (r, i) => {
+      const cached = fetched.get(base + i);
+      if (cached) return cached;
+      if (failed) return undefined;
+      try {
+        const logs = await withRetry(s.scanAttempts, sleep, () => deps.chain.launches(r.from, r.to), 500, 8000);
+        fetched.set(base + i, logs);
+        return logs;
+      } catch (e) {
+        failed = true;
+        // Why the RPC refused (rate limit, timeout, ...): logged with the scan, first line only.
+        out.lastError = String((e as Error)?.message ?? e).split('\n')[0].slice(0, 200);
+        return null;
+      }
     });
     out.failedChunks += got.filter((g) => g === null).length;
-    // The chunks before the first failure; their curves are classified by quote token.
-    const firstFail = got.findIndex((g) => g === null);
-    const okCount = firstFail < 0 ? wave.length : firstFail;
+    // The chunks before the first one not read; their curves are classified by quote token.
+    const firstMissing = got.findIndex((g) => !Array.isArray(g));
+    const okCount = firstMissing < 0 ? wave.length : firstMissing;
     const launches = got.slice(0, okCount).flat() as Launch[];
     let quotes: unknown[] = [];
     if (launches.length) {
@@ -440,7 +493,18 @@ async function scan(deps: RefreshDeps, head: bigint): Promise<RefreshResult['sca
       await store.saveDiscovered(keep, next);
       cursor = next;
     }
-    if (stopAt < wave.length) { out.complete = false; break; }
+    for (let i = base; i < base + stopAt; i++) fetched.delete(i);
+    done = base + stopAt;
+    if (stopAt === wave.length) {
+      parallel = Math.min(s.parallel, parallel + 1);
+      stalled = 0;
+      continue;
+    }
+    // Something failed: slow down, pause, then go on from the cursor (a bounded number of times).
+    parallel = Math.max(1, Math.floor(parallel / 2));
+    stalled = stopAt > 0 ? 0 : stalled + 1;
+    if (stalled >= MAX_STALLED_WAVES || Date.now() - t0 > SCAN_BUDGET_MS) { out.complete = false; break; }
+    await sleep(jitter(Math.min(SCAN_PAUSE_MAX_MS, SCAN_PAUSE_MS * 2 ** stalled)));
   }
   out.cursor = cursor?.toString() ?? null;
   return out;
@@ -450,12 +514,28 @@ async function scan(deps: RefreshDeps, head: bigint): Promise<RefreshResult['sca
  * One refresh: scan, read, rank, label, route, save. Throws when the chain cannot be read well
  * enough to rank (the caller then keeps the catalog it has); a scan that stopped at a failed
  * chunk does not throw (the next refresh resumes from the cursor).
+ *
+ * The backfill: until a scan has reached the head once, nothing is ranked, saved or loaded
+ * (`snapshot: null`): a list ranked from part of the factory's curves would look finished but
+ * miss most of them. Whether the backfill is done is recorded by the saved snapshot itself (only
+ * saved after it, `backfilled: true`), so an incomplete snapshot an older version saved is not
+ * loaded and does not count. After the backfill, a refresh whose (incremental) scan is incomplete
+ * still ranks and publishes: every curve up to the cursor is known and read fresh, only those
+ * launched after it are missing until the next refresh, which is better than a stale list.
  */
 export async function refreshAmmoraCatalog(deps: RefreshDeps): Promise<RefreshResult> {
   const t0 = Date.now();
   const { settings: s, store, chain } = deps;
   const head = await withRetry(s.attempts, deps.sleep ?? defaultSleep, () => chain.head());
+  const backfilled = (await store.snapshot()) !== null;
   const scanned = await scan(deps, head);
+  if (!backfilled && !scanned.complete) {
+    deps.log?.('ammora_catalog_backfill', {
+      ms: Date.now() - t0, head: head.toString(), cursor: scanned.cursor, scanChunks: scanned.chunks,
+      scanFailed: scanned.failedChunks, launches: scanned.launches, weth: scanned.weth, scanComplete: false, scanError: scanned.lastError ?? null,
+    });
+    return { snapshot: null, scan: scanned, known: 0, ms: Date.now() - t0 };
+  }
 
   // Read every curve that has not left trading.
   const rows = await store.curves();
@@ -520,6 +600,7 @@ export async function refreshAmmoraCatalog(deps: RefreshDeps): Promise<RefreshRe
   const snapshot: CatalogSnapshot = {
     refreshedAt: (deps.now?.() ?? new Date()).toISOString(),
     head: head.toString(),
+    backfilled: true,
     offered: offered.map((o) => {
       const row = byCurve.get(o.curve);
       const name = labels.get(o.curve)?.name ?? row?.name ?? '';
@@ -538,15 +619,16 @@ export async function refreshAmmoraCatalog(deps: RefreshDeps): Promise<RefreshRe
   deps.log?.('ammora_catalog_refreshed', {
     ms: Date.now() - t0, head: head.toString(), known: rows.length, read: counts.read, trading: counts.trading,
     underCap: counts.underProgressCap, overMin: counts.overMinNetBuy, unknownStart: counts.unknownStart, offered: counts.offered,
-    scanChunks: scanned.chunks, scanFailed: scanned.failedChunks, scanComplete: scanned.complete,
+    scanChunks: scanned.chunks, scanFailed: scanned.failedChunks, scanComplete: scanned.complete, scanError: scanned.lastError ?? null,
     topNetBuy: snapshot.offered[0] ? formatEther(BigInt(snapshot.offered[0].netBuy7d)) : null,
   });
   return { snapshot, scan: scanned, known: rows.length, ms: Date.now() - t0 };
 }
 
 /**
- * Loads the saved snapshot into the live catalog (server start). Returns false when there is
- * nothing saved yet: the static seed options then stay in charge.
+ * Loads the saved snapshot into the live catalog (server start). Returns null when there is
+ * nothing saved yet, or only a snapshot from before the backfill finished (see parseSnapshot):
+ * the static seed options then stay in charge.
  */
 export async function loadSavedCatalog(store: CatalogStore): Promise<CatalogSnapshot | null> {
   const snap = await store.snapshot();
@@ -554,6 +636,28 @@ export async function loadSavedCatalog(store: CatalogStore): Promise<CatalogSnap
   const rows = await store.curves();
   publishCatalog(snap, rows);
   return snap;
+}
+
+// ---------------------------------------------------------------------------
+// Scheduling
+// ---------------------------------------------------------------------------
+
+/** The first quick retry after an incomplete scan. */
+export const QUICK_REFRESH_MS = 30_000;
+
+/**
+ * The pause before the next refresh. A complete scan, or a refresh that failed outright: the
+ * regular interval. An incomplete scan: soon, so a throttled backfill keeps going: QUICK_REFRESH_MS
+ * when it moved the cursor, else doubled per refresh in a row without progress, up to the regular
+ * interval (a dead RPC never makes a hot loop). `streak`: refreshes in a row without progress.
+ */
+export function nextRefreshDelay(
+  intervalMs: number, scan: Pick<RefreshResult['scan'], 'complete' | 'from' | 'cursor'> | null, streak: number,
+): { delayMs: number; streak: number } {
+  if (!scan || scan.complete) return { delayMs: intervalMs, streak: 0 };
+  const progressed = scan.cursor !== null && BigInt(scan.cursor) >= BigInt(scan.from);
+  const next = progressed ? 0 : streak + 1;
+  return { delayMs: Math.min(intervalMs, QUICK_REFRESH_MS * 2 ** next), streak: next };
 }
 
 // ---------------------------------------------------------------------------
@@ -565,6 +669,12 @@ export interface CurvesBody {
   source: 'live' | 'static';
   refreshedAt: string | null;
   head: string | null;
+  /**
+   * The last scan of the factory's logs (null before the first one in this process): `cursor` is
+   * the last block read, `head` the block it scanned to. Lets one watch the backfill while the
+   * source is still 'static'.
+   */
+  scan: { cursor: string | null; head: string; complete: boolean } | null;
   settings: { topN: number; minNetBuy7d: string; maxProgress: number; refreshMinutes: number };
   curves: Array<Omit<OfferedCurve, 'token' | 'createdBlock' | 'progress' | 'netBuy7d' | 'quoteReserve'> & {
     token: `0x${string}` | null; createdBlock: number | null; progress: number | null; netBuy7d: string | null; quoteReserve: string | null;
@@ -575,12 +685,13 @@ export interface CurvesBody {
 export function curvesBody(
   snapshot: CatalogSnapshot | null, s: CatalogSettings,
   fallback: readonly { value: string; label: string; retired?: boolean }[], staticRouted: readonly string[],
+  scan: CurvesBody['scan'] = null,
 ): CurvesBody {
   const settings = { topN: s.topN, minNetBuy7d: s.minNetBuyWei.toString(), maxProgress: s.maxProgressBps / 100, refreshMinutes: s.refreshMinutes };
-  if (snapshot) return { source: 'live', refreshedAt: snapshot.refreshedAt, head: snapshot.head, settings, curves: snapshot.offered };
+  if (snapshot) return { source: 'live', refreshedAt: snapshot.refreshedAt, head: snapshot.head, scan, settings, curves: snapshot.offered };
   const routed = new Set(staticRouted.map((a) => a.toLowerCase()));
   return {
-    source: 'static', refreshedAt: null, head: null, settings,
+    source: 'static', refreshedAt: null, head: null, scan, settings,
     curves: fallback.filter((c) => !c.retired).map((c) => {
       const m = /^(.*) \(([^()]+)\)$/.exec(c.label);
       return {

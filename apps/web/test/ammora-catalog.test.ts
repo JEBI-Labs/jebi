@@ -11,7 +11,8 @@ import {
 } from '@jebi/core';
 import {
   AMMORA_FACTORY_START_BLOCK, DEFAULT_SETTINGS, advanceCursor, catalogSettings, chunkRanges, curveLabel, curvesBody,
-  loadSavedCatalog, needsStartReserve, rankCurves, refreshAmmoraCatalog, scanStart,
+  MAX_STALLED_WAVES, QUICK_REFRESH_MS, loadSavedCatalog, needsStartReserve, nextRefreshDelay, parseSnapshot, rankCurves,
+  refreshAmmoraCatalog, scanStart,
   type CatalogChain, type CatalogSnapshot, type CatalogStore, type CurveRow, type Launch, type ReadCall,
 } from '../src/lib/ammora-catalog';
 import { toGetResponse, toPostResponse, stageTargets, isStageTarget } from '../src/lib/call-logic';
@@ -156,7 +157,8 @@ function memoryStore() {
     curves: async () => [...db.rows.values()].map((r) => ({ ...r })),
     async updateCurves(changes) { for (const { curve, ...rest } of changes) db.rows.set(curve, { ...db.rows.get(curve)!, ...rest }); },
     async saveSnapshot(s) { db.snapshot = JSON.parse(JSON.stringify(s)); },
-    snapshot: async () => db.snapshot,
+    // Read back through parseSnapshot, as the Prisma store does.
+    snapshot: async () => parseSnapshot(db.snapshot ? JSON.stringify(db.snapshot) : null),
   };
   return { db, store };
 }
@@ -166,9 +168,11 @@ const curve = (n: number, block: bigint, reserve: string, extra: Partial<FakeCur
   curve: addr(0xc000 + n), token: addr(0x7000 + n), block, quote: WETH, status: 1, reserve: e(reserve), threshold: e('0.05'),
   name: `Token ${n}`, symbol: `T${n}`, ...extra,
 });
-const deps = (chain: CatalogChain, store: CatalogStore, settings = S) => ({
-  chain, store, settings, router: { address: ROUTER.address, selector: SELECTOR }, sleep: async () => {},
+const deps = (chain: CatalogChain, store: CatalogStore, settings = S, sleep: (ms: number) => Promise<void> = async () => {}) => ({
+  chain, store, settings, router: { address: ROUTER.address, selector: SELECTOR }, sleep,
 });
+const staticOffered = () => AMMORA_CURVES.filter((c) => !('retired' in c)).map((c) => c.value);
+const offeredNow = () => pickerOptions(blockCreatorParams(blockRegistry.get('ammora.curve.buy')!)[0])!.map((o) => o.value);
 
 describe('refresh', () => {
   const head = START + 700_000n; // the window starts at head − 604800
@@ -191,10 +195,10 @@ describe('refresh', () => {
     expect(res.scan).toMatchObject({ complete: true, failedChunks: 0, launches: 7, weth: 6, cursor: head.toString() });
     expect(db.cursor).toBe(head);
     expect([...db.rows.keys()]).not.toContain(addr(0xc003));
-    expect(res.snapshot.offered.map((o) => o.curve)).toEqual([getAddress(addr(0xc007)), getAddress(addr(0xc001)), getAddress(addr(0xc002))]);
-    expect(res.snapshot.offered.map((o) => o.label)).toEqual(['Seven (SVN)', 'Token 1 (T1)', 'Token 2 (T2)']);
-    expect(res.snapshot.offered.map((o) => o.routed)).toEqual([false, false, true]);
-    expect(res.snapshot.offered[1]).toMatchObject({ createdBlock: Number(START + 10n), progress: 60, netBuy7d: e('0.025').toString(), quoteReserve: e('0.03').toString() });
+    expect(res.snapshot!.offered.map((o) => o.curve)).toEqual([getAddress(addr(0xc007)), getAddress(addr(0xc001)), getAddress(addr(0xc002))]);
+    expect(res.snapshot!.offered.map((o) => o.label)).toEqual(['Seven (SVN)', 'Token 1 (T1)', 'Token 2 (T2)']);
+    expect(res.snapshot!.offered.map((o) => o.routed)).toEqual([false, false, true]);
+    expect(res.snapshot!.offered[1]).toMatchObject({ createdBlock: Number(START + 10n), progress: 60, netBuy7d: e('0.025').toString(), quoteReserve: e('0.03').toString() });
     // Labels and statuses saved; only the offered curves were labelled.
     expect(db.rows.get(addr(0xc007))!.symbol).toBe('SVN');
     expect(db.rows.get(addr(0xc005))!.symbol).toBe('');
@@ -205,7 +209,7 @@ describe('refresh', () => {
     expect(archive).toEqual([{ fns: ['quoteReserve'], block: head - 604_800n }]);
     // Published: the three offered, every other WETH curve accepted but not listed.
     const [field] = blockCreatorParams(blockRegistry.get('ammora.curve.buy')!);
-    expect(pickerOptions(field)!.map((o) => o.value)).toEqual(res.snapshot.offered.map((o) => o.curve));
+    expect(pickerOptions(field)!.map((o) => o.value)).toEqual(res.snapshot!.offered.map((o) => o.curve));
     expect(liveOption(AMMORA_LIVE_CURVES, addr(0xc006))).toMatchObject({ retired: true });
     expect(liveOption(AMMORA_LIVE_CURVES, addr(0xc003))).toBeUndefined();
     expect(liveOption(AMMORA_LIVE_CURVES, addr(0xc002))?.routed).toBe(true);
@@ -226,31 +230,123 @@ describe('refresh', () => {
     expect(polled).toHaveLength(5 + 1); // 6 WETH curves, minus the graduated one, plus the new one
     const labelled = calls.reads.flatMap((r) => r.fns).filter((f) => f === 'symbol');
     expect(labelled).toHaveLength(1); // only the newly offered curve
-    expect(res.snapshot.offered[0]).toMatchObject({ curve: getAddress(addr(0xc008)), label: 'Token 8 (T8)', progress: 6 });
+    expect(res.snapshot!.offered[0]).toMatchObject({ curve: getAddress(addr(0xc008)), label: 'Token 8 (T8)', progress: 6 });
     expect(db.cursor).toBe(head + 50n);
   });
 
-  it('a failed chunk stops the cursor before it; the next refresh reads it again', async () => {
+  it('a chunk that keeps failing: retried with pauses from the cursor, then the backfill stops; nothing is published until it reaches the head', async () => {
     const w = world();
     const failing = START + 9000n * 3n; // the 4th chunk
     let fail = true;
     const { chain, calls } = fakeChain(head, w, { failChunk: (from) => fail && from === failing });
     const { db, store } = memoryStore();
-    const res = await refreshAmmoraCatalog(deps(chain, store));
+    const pauses: number[] = [];
+    const res = await refreshAmmoraCatalog(deps(chain, store, S, async (ms) => { pauses.push(ms); }));
     expect(res.scan.complete).toBe(false);
     expect(db.cursor).toBe(failing - 1n);
-    // Retried before giving up.
-    expect(calls.logs.filter(([a]) => a === failing)).toHaveLength(S.attempts);
-    // Only curve 1 (in the first chunk) was saved; ranking still ran on what is known.
+    // Retried (scanAttempts each), then waves from the cursor until MAX_STALLED_WAVES in a row made no progress.
+    expect(calls.logs.filter(([a]) => a === failing)).toHaveLength(S.scanAttempts * (1 + MAX_STALLED_WAVES));
+    // Chunks read after the failed one are kept: none is read twice.
+    const others = calls.logs.filter(([a]) => a !== failing).map(([a]) => a);
+    expect(new Set(others).size).toBe(others.length);
+    // Paused between waves, longer while stalled (jitter: 50–100%).
+    const wavePauses = pauses.filter((ms) => ms >= 1000);
+    expect(wavePauses.length).toBeGreaterThanOrEqual(MAX_STALLED_WAVES);
+    expect(Math.max(...wavePauses)).toBeLessThanOrEqual(30_000);
+    // Curve 1 (first chunk) is saved, but the backfill has not reached the head: nothing ranked,
+    // saved or published; the static list stays offered.
     expect([...db.rows.keys()]).toEqual([addr(0xc001)]);
-    expect(res.snapshot.offered.map((o) => o.curve)).toEqual([getAddress(addr(0xc001))]);
+    expect(res.snapshot).toBeNull();
+    expect(db.snapshot).toBeNull();
+    expect(calls.reads.some((r) => r.fns.includes('status'))).toBe(false);
+    expect(offeredNow()).toEqual(staticOffered());
     fail = false;
     calls.logs.length = 0;
     const again = await refreshAmmoraCatalog(deps(chain, store));
     expect(calls.logs[0]).toEqual([failing, failing + 8999n]);
+    expect(calls.logs.every(([a]) => a >= failing)).toBe(true); // saved chunks are not read again
     expect(again.scan.complete).toBe(true);
     expect(db.rows.size).toBe(6);
     expect(db.cursor).toBe(head);
+    expect(again.snapshot!.backfilled).toBe(true);
+    expect(offeredNow()).toEqual(again.snapshot!.offered.map((o) => o.curve));
+  });
+
+  it('throttling: a quarter of getLogs calls fail, the backfill still completes in one refresh, each chunk read once', async () => {
+    const w = world();
+    const { chain } = fakeChain(head, w);
+    const launches = chain.launches;
+    let n = 0;
+    let inFlight = 0;
+    const flights: number[] = [];
+    const okFrom: bigint[] = [];
+    chain.launches = async (from, to) => {
+      inFlight++;
+      flights.push(inFlight);
+      try {
+        await new Promise((r) => setTimeout(r, 0));
+        if (++n % 4 === 0 || (n > 100 && n < 120)) throw new Error('429 too many requests'); // and a burst
+        const got = await launches(from, to);
+        okFrom.push(from);
+        return got;
+      } finally { inFlight--; }
+    };
+    const { db, store } = memoryStore();
+    const res = await refreshAmmoraCatalog(deps(chain, store));
+    expect(res.scan.complete).toBe(true);
+    expect(res.scan.failedChunks).toBeGreaterThan(0);
+    expect(db.cursor).toBe(head);
+    expect(db.rows.size).toBe(6);
+    expect(res.snapshot!.offered.map((o) => o.curve)).toEqual([getAddress(addr(0xc007)), getAddress(addr(0xc001)), getAddress(addr(0xc002))]);
+    // Every chunk read successfully exactly once.
+    expect(new Set(okFrom).size).toBe(okFrom.length);
+    expect(okFrom.length).toBe(Math.ceil(700_001 / 9000));
+    expect(Math.max(...flights)).toBeLessThanOrEqual(S.parallel);
+    expect(n).toBeGreaterThan(okFrom.length); // the failed calls were retried
+  });
+
+  it('an incomplete snapshot an older version saved is not loaded and does not end the backfill', async () => {
+    const { db, store } = memoryStore();
+    // As production has it: a snapshot (no `backfilled`) and a cursor part-way.
+    db.snapshot = { refreshedAt: '2026-12-01T00:00:00.000Z', head: String(head), offered: [], counts: { read: 10, trading: 6, underProgressCap: 6, unknownStart: 0, overMinNetBuy: 0, offered: 0, known: 10 } } as unknown as CatalogSnapshot;
+    db.cursor = START + 9000n * 2n - 1n;
+    expect(await loadSavedCatalog(store)).toBeNull();
+    expect(offeredNow()).toEqual(staticOffered());
+    expect(curvesBody(await store.snapshot(), S, AMMORA_CURVES, []).source).toBe('static');
+    // Still throttled: no snapshot replaces it, nothing is published.
+    const failing = START + 9000n * 5n;
+    let fail = true;
+    const { chain, calls } = fakeChain(head, world(), { failChunk: (from) => fail && from === failing });
+    const res = await refreshAmmoraCatalog(deps(chain, store));
+    expect(calls.logs[0][0]).toBe(START + 9000n * 2n); // resumes from the saved cursor
+    expect(res.snapshot).toBeNull();
+    expect((db.snapshot as unknown as { backfilled?: boolean }).backfilled).toBeUndefined();
+    expect(offeredNow()).toEqual(staticOffered());
+    fail = false;
+    const done = await refreshAmmoraCatalog(deps(chain, store));
+    expect(done.scan.complete).toBe(true);
+    expect(db.snapshot!.backfilled).toBe(true);
+    setLiveOptions(AMMORA_LIVE_CURVES, []); // a restart
+    expect((await loadSavedCatalog(store))?.head).toBe(String(head));
+    expect(offeredNow()).toEqual(done.snapshot!.offered.map((o) => o.curve));
+  });
+
+  it('after the backfill, an incomplete incremental scan still ranks and publishes what is known', async () => {
+    const w = world();
+    let fail = false;
+    const { chain, calls } = fakeChain(head, w, { failChunk: (from) => fail && from > head });
+    const { db, store } = memoryStore();
+    await refreshAmmoraCatalog(deps(chain, store));
+    calls.head = head + 50n;
+    w.push(curve(8, head + 20n, '0.06', { threshold: e('1') }));
+    w[0].reserve = e('0.04'); // curve 1 bought more (net 0.035, the top)
+    fail = true;
+    const res = await refreshAmmoraCatalog(deps(chain, store));
+    expect(res.scan.complete).toBe(false);
+    expect(db.cursor).toBe(head);
+    expect(res.snapshot!.offered[0]).toMatchObject({ curve: getAddress(addr(0xc001)), quoteReserve: e('0.04').toString() });
+    expect(res.snapshot!.offered.map((o) => o.curve)).not.toContain(getAddress(addr(0xc008)));
+    expect(offeredNow()).toEqual(res.snapshot!.offered.map((o) => o.curve));
   });
 
   it('a curve whose quote token cannot be read is not skipped: the cursor stops before its chunk', async () => {
@@ -279,7 +375,7 @@ describe('refresh', () => {
     const { chain: down } = fakeChain(head, world(), { failReads: true });
     await expect(refreshAmmoraCatalog(deps(down, store))).rejects.toThrow('rpc down');
     const [field] = blockCreatorParams(blockRegistry.get('ammora.curve.buy')!);
-    expect(pickerOptions(field)!.map((o) => o.value)).toEqual(first.snapshot.offered.map((o) => o.curve));
+    expect(pickerOptions(field)!.map((o) => o.value)).toEqual(first.snapshot!.offered.map((o) => o.curve));
   });
 
   it('server start: the saved snapshot loads without the chain; nothing saved leaves the static list', async () => {
@@ -295,7 +391,7 @@ describe('refresh', () => {
     expect(db.snapshot).not.toBeNull();
     await loadSavedCatalog(store);
     const [again] = blockCreatorParams(blockRegistry.get('ammora.curve.buy')!);
-    expect(pickerOptions(again)!.map((o) => o.value)).toEqual(res.snapshot.offered.map((o) => o.curve));
+    expect(pickerOptions(again)!.map((o) => o.value)).toEqual(res.snapshot!.offered.map((o) => o.curve));
     expect(liveOption(AMMORA_LIVE_CURVES, addr(0xc006))).toBeDefined();
   });
 
@@ -303,7 +399,7 @@ describe('refresh', () => {
     const { chain } = fakeChain(head, [curve(1, head - 10n, '0.001'), curve(2, head - 5n, '0.002')]);
     const { store } = memoryStore();
     const res = await refreshAmmoraCatalog(deps(chain, store));
-    expect(res.snapshot.offered).toEqual([]);
+    expect(res.snapshot!.offered).toEqual([]);
     const [field] = blockCreatorParams(blockRegistry.get('ammora.curve.buy')!);
     expect(pickerOptions(field)!.map((o) => o.value)).toEqual(AMMORA_CURVES.filter((c) => !('retired' in c)).map((c) => c.value));
     expect(liveOption(AMMORA_LIVE_CURVES, addr(0xc001))).toBeDefined();
@@ -373,6 +469,28 @@ describe('cards and the live catalog', () => {
   });
 });
 
+describe('refresh schedule', () => {
+  const interval = 15 * 60_000;
+  const scan = (complete: boolean, from: string, cursor: string | null) => ({ complete, from, cursor });
+  it('complete or failed outright: the regular interval', () => {
+    expect(nextRefreshDelay(interval, scan(true, '10', '20'), 3)).toEqual({ delayMs: interval, streak: 0 });
+    expect(nextRefreshDelay(interval, null, 3)).toEqual({ delayMs: interval, streak: 0 });
+  });
+  it('incomplete with progress: soon; without progress: backing off up to the interval', () => {
+    expect(nextRefreshDelay(interval, scan(false, '10', '500'), 4)).toEqual({ delayMs: QUICK_REFRESH_MS, streak: 0 });
+    const delays: number[] = [];
+    let streak = 0;
+    for (let i = 0; i < 8; i++) {
+      const next = nextRefreshDelay(interval, scan(false, '10', '9'), streak);
+      delays.push(next.delayMs);
+      streak = next.streak;
+    }
+    expect(delays).toEqual([60_000, 120_000, 240_000, 480_000, interval, interval, interval, interval]);
+    expect(nextRefreshDelay(interval, scan(false, '10', null), 0).delayMs).toBe(60_000);
+    expect(nextRefreshDelay(interval, scan(false, '10', '10'), 9)).toEqual({ delayMs: QUICK_REFRESH_MS, streak: 0 });
+  });
+});
+
 describe('GET /api/ammora/curves body', () => {
   it('static until a snapshot exists, then the snapshot', () => {
     const body = curvesBody(null, S, AMMORA_CURVES, [AMMORA_CURVES[0].value]);
@@ -380,8 +498,11 @@ describe('GET /api/ammora/curves body', () => {
     expect(body.refreshedAt).toBeNull();
     expect(body.curves[0]).toMatchObject({ curve: AMMORA_CURVES[0].value, name: 'Oshi', symbol: 'OSHI', routed: true, progress: null });
     expect(body.curves).toHaveLength(AMMORA_CURVES.filter((c) => !('retired' in c)).length);
+    expect(body.scan).toBeNull();
+    const progress = { cursor: '36600000', head: '42900000', complete: false };
+    expect(curvesBody(null, S, AMMORA_CURVES, [], progress)).toMatchObject({ source: 'static', scan: progress });
     const snap: CatalogSnapshot = {
-      refreshedAt: '2026-12-02T00:00:00.000Z', head: '1',
+      refreshedAt: '2026-12-02T00:00:00.000Z', head: '1', backfilled: true,
       offered: [{ curve: getAddress(addr(1)), token: getAddress(addr(2)), createdBlock: 5, name: 'A', symbol: 'A', label: 'A (A)', progress: 12.5, netBuy7d: '1', quoteReserve: '1', routed: false }],
       counts: { read: 1, trading: 1, underProgressCap: 1, unknownStart: 0, overMinNetBuy: 1, offered: 1, known: 1 },
     };

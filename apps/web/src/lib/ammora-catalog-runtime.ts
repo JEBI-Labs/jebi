@@ -8,7 +8,7 @@
 import { blockRegistry, blockSelector, JEBI_DEPLOYMENTS } from '@jebi/core';
 import {
   AMMORA_FACTORY, LAUNCH_CREATED_EVENT, MULTICALL3, KV_CURSOR, KV_SNAPSHOT, catalogSettings, parseSnapshot,
-  refreshAmmoraCatalog, loadSavedCatalog, type CatalogChain, type CatalogStore, type CatalogSnapshot, type CurveRow,
+  refreshAmmoraCatalog, loadSavedCatalog, nextRefreshDelay, type CatalogChain, type CurvesBody, type CatalogStore, type CatalogSnapshot, type CurveRow,
   type RefreshResult,
 } from './ammora-catalog';
 import { prisma } from './db';
@@ -19,11 +19,13 @@ type RuntimeState = {
   started: boolean;
   snapshot: CatalogSnapshot | null;
   running: Promise<RefreshResult | null> | null;
-  timer: ReturnType<typeof setInterval> | null;
+  timer: ReturnType<typeof setTimeout> | null;
   lastError: string | null;
+  /** The last scan (GET /api/ammora/curves shows it, to watch the backfill). */
+  scan: CurvesBody['scan'];
 };
 const g = globalThis as { __jebiAmmoraCatalog?: RuntimeState };
-const state: RuntimeState = (g.__jebiAmmoraCatalog ??= { started: false, snapshot: null, running: null, timer: null, lastError: null });
+const state: RuntimeState = (g.__jebiAmmoraCatalog ??= { started: false, snapshot: null, running: null, timer: null, lastError: null, scan: null });
 
 export const viemCatalogChain: CatalogChain = {
   head: () => giwaClient.getBlockNumber({ cacheTime: 0 }),
@@ -88,7 +90,9 @@ export function refreshCatalog(): Promise<RefreshResult | null> {
         router: { address: (CONFIG.router?.address ?? JEBI_DEPLOYMENTS.router) as `0x${string}`, selector: blockSelector(curveBuy) },
         log: (event, fields) => logEvent(event, fields),
       });
-      state.snapshot = res.snapshot;
+      // null: the backfill has not reached the head yet; there is no snapshot to replace.
+      if (res.snapshot) state.snapshot = res.snapshot;
+      state.scan = { cursor: res.scan.cursor, head: res.scan.to, complete: res.scan.complete };
       state.lastError = null;
       return res;
     } catch (e) {
@@ -108,9 +112,16 @@ export function currentSnapshot(): CatalogSnapshot | null {
   return state.snapshot;
 }
 
+/** The last scan's progress (null before the first refresh in this process). */
+export function currentScan(): CurvesBody['scan'] {
+  return state.scan;
+}
+
 /**
  * Server start: loads the saved snapshot (bounded wait, so a slow database cannot hold the
  * server), then refreshes in the background and every AMMORA_REFRESH_MINUTES. Idempotent.
+ * A refresh whose scan is incomplete (a throttled backfill) is followed by another soon, backing
+ * off up to the regular interval while it makes no progress (nextRefreshDelay).
  */
 export async function startAmmoraCatalog(): Promise<void> {
   if (state.started) return;
@@ -122,8 +133,15 @@ export async function startAmmoraCatalog(): Promise<void> {
     logEvent('ammora_catalog_loaded', { offered: snap?.offered.length ?? 0, refreshedAt: snap?.refreshedAt ?? null });
   }).catch((e) => logError('ammora_catalog_load', e));
   await Promise.race([load, new Promise((r) => setTimeout(r, 3000).unref?.())]);
-  // After the load (or its timeout): the first refresh, then on schedule.
-  void load.finally(() => { void refreshCatalog(); });
-  state.timer = setInterval(() => { void refreshCatalog(); }, s.refreshMinutes * 60_000);
-  state.timer.unref?.();
+  // After the load (or its timeout): the first refresh, then each one schedules the next.
+  const intervalMs = s.refreshMinutes * 60_000;
+  let streak = 0;
+  const tick = async () => {
+    const res = await refreshCatalog();
+    const next = nextRefreshDelay(intervalMs, res?.scan ?? null, streak);
+    streak = next.streak;
+    state.timer = setTimeout(() => { void tick(); }, next.delayMs);
+    state.timer.unref?.();
+  };
+  void load.finally(() => { void tick(); });
 }
