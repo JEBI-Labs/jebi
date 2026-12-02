@@ -367,7 +367,7 @@ export interface RefreshDeps {
 export interface RefreshResult {
   /** null while the backfill has not reached the head yet: nothing ranked, saved or loaded. */
   snapshot: CatalogSnapshot | null;
-  scan: { from: string; to: string; chunks: number; failedChunks: number; launches: number; weth: number; complete: boolean; cursor: string | null };
+  scan: { from: string; to: string; chunks: number; failedChunks: number; launches: number; weth: number; complete: boolean; cursor: string | null; lastError?: string };
   known: number;
   ms: number;
 }
@@ -435,7 +435,7 @@ async function scan(deps: RefreshDeps, head: bigint): Promise<RefreshResult['sca
   let cursor = await store.cursor();
   const from = scanStart(cursor);
   const ranges = from <= head ? chunkRanges(from, head, s.chunkBlocks) : [];
-  const out = { from: from.toString(), to: head.toString(), chunks: ranges.length, failedChunks: 0, launches: 0, weth: 0, complete: true, cursor: cursor?.toString() ?? null };
+  const out: RefreshResult['scan'] = { from: from.toString(), to: head.toString(), chunks: ranges.length, failedChunks: 0, launches: 0, weth: 0, complete: true, cursor: cursor?.toString() ?? null };
   const weth = PARTNER_ADDRESSES.weth.toLowerCase();
   const fetched = new Map<number, Launch[]>(); // read, not saved yet (after a failed chunk)
   let parallel = s.parallel;
@@ -454,8 +454,10 @@ async function scan(deps: RefreshDeps, head: bigint): Promise<RefreshResult['sca
         const logs = await withRetry(s.scanAttempts, sleep, () => deps.chain.launches(r.from, r.to), 500, 8000);
         fetched.set(base + i, logs);
         return logs;
-      } catch {
+      } catch (e) {
         failed = true;
+        // Why the RPC refused (rate limit, timeout, ...): logged with the scan, first line only.
+        out.lastError = String((e as Error)?.message ?? e).split('\n')[0].slice(0, 200);
         return null;
       }
     });
@@ -530,7 +532,7 @@ export async function refreshAmmoraCatalog(deps: RefreshDeps): Promise<RefreshRe
   if (!backfilled && !scanned.complete) {
     deps.log?.('ammora_catalog_backfill', {
       ms: Date.now() - t0, head: head.toString(), cursor: scanned.cursor, scanChunks: scanned.chunks,
-      scanFailed: scanned.failedChunks, launches: scanned.launches, weth: scanned.weth, scanComplete: false,
+      scanFailed: scanned.failedChunks, launches: scanned.launches, weth: scanned.weth, scanComplete: false, scanError: scanned.lastError ?? null,
     });
     return { snapshot: null, scan: scanned, known: 0, ms: Date.now() - t0 };
   }
@@ -617,7 +619,7 @@ export async function refreshAmmoraCatalog(deps: RefreshDeps): Promise<RefreshRe
   deps.log?.('ammora_catalog_refreshed', {
     ms: Date.now() - t0, head: head.toString(), known: rows.length, read: counts.read, trading: counts.trading,
     underCap: counts.underProgressCap, overMin: counts.overMinNetBuy, unknownStart: counts.unknownStart, offered: counts.offered,
-    scanChunks: scanned.chunks, scanFailed: scanned.failedChunks, scanComplete: scanned.complete,
+    scanChunks: scanned.chunks, scanFailed: scanned.failedChunks, scanComplete: scanned.complete, scanError: scanned.lastError ?? null,
     topNetBuy: snapshot.offered[0] ? formatEther(BigInt(snapshot.offered[0].netBuy7d)) : null,
   });
   return { snapshot, scan: scanned, known: rows.length, ms: Date.now() - t0 };
