@@ -9,6 +9,8 @@ export const GITHUB_URL = (process.env.NEXT_PUBLIC_GITHUB_URL ?? '').trim();
 export const METAMASK_URL = 'https://metamask.io/download';
 export const OKX_URL = 'https://www.okx.com/web3';
 export const EXTENSION_ZIP = '/jebi-extension.zip';
+/** HEUNGBU on the Chrome Web Store. */
+export const EXTENSION_STORE_URL = 'https://chromewebstore.google.com/detail/hdkekfiimllmafcpnabckbdbcelcmpie';
 
 export const FAUCETS = [
   { name: 'GIWA faucet', url: 'https://faucet.giwa.io/' },
