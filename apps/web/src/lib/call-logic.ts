@@ -8,7 +8,7 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
-  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions,
+  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
@@ -356,10 +356,12 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
     } else if (isTokenRoutedOnSomePicks(block, tokenRouter(opts))) {
       // (tr is narrowed away by the isTokenRouted guard above.)
       const r = tokenRouter(opts)!;
-      // Only some of the runner's picks are routed: say so (the POST review says which applies).
-      // `inclusive` is what the POST does for a routed pick (stageContext decides it before the
-      // pick, so with unrouted curves offered the fee is added on top).
-      commissionOnSome = { bps: r.feeBps, router: r.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol, inclusive };
+      // Only some of the runner's picks are routed: say so (the POST review says which applies),
+      // with the fee mode the POST uses for a routed pick (stageContext decides it per pick).
+      const param = (block.target as { param: string }).param;
+      const pick = offeredTargetOptions(block).find((t) => isTokenRouted(block, r, stage.params, { [param]: t }));
+      const pickInclusive = feeInclusiveParams(block, opts.router, r, stage.params, { [param]: pick }).length > 0;
+      commissionOnSome = { bps: r.feeBps, router: r.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol, inclusive: pickInclusive };
     }
   } else if (isStageKind(blink.template)) {
     byTemplate = kindCard(CARD_BY_KIND[blink.template].label, blink.template);
@@ -447,7 +449,8 @@ function stageContext(
   account: `0x${string}`, opts: Omit<PostOpts, 'baseUrl' | 'stampSchemaUid'> & { stampSchemaUid?: `0x${string}` },
 ): { ctx: BuildBlockContext; inclusiveParams: ReturnType<typeof feeInclusiveParams> } {
   const tr = tokenRouter(opts);
-  const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params);
+  // The runner's pick decides (query), so a routed pick is fee-inclusive whatever else is offered.
+  const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params, query);
   const feeBps = isTokenRouted(block, tr, stage.params, query) ? tr.feeBps : opts.router?.feeBps ?? 0;
   let userParams: Record<string, unknown> = query;
   try {

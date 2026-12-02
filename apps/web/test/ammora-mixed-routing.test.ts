@@ -5,9 +5,9 @@
  * (or a router spender) before the pick that the pick may not charge.
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { encodeEventTopics, encodeAbiParameters, getAddress, parseAbi } from 'viem';
-import { AMMORA_CURVES, AMMORA_LIVE_CURVES, PARTNER_ADDRESSES, cardIdOf, setLiveOptions } from '@jebi/core';
-import { toGetResponse, toPostResponse, stageSummaries, stageTargets, isStageTarget } from '../src/lib/call-logic';
+import { decodeFunctionData, encodeEventTopics, encodeAbiParameters, encodeFunctionResult, getAddress, parseAbi, parseEther, type Hex } from 'viem';
+import { AMMORA_CURVES, AMMORA_LIVE_CURVES, JEBI_ROUTER_V2_ABI, PARTNER_ADDRESSES, cardIdOf, setLiveOptions, type QuoteClient } from '@jebi/core';
+import { toGetResponse, toPostResponse, quotePost, stageSummaries, stageTargets, isStageTarget } from '../src/lib/call-logic';
 import { verifyExecution, verifyBatchExecution, type ReceiptClient } from '../src/lib/points';
 import { routerLog } from './regression/fixtures';
 
@@ -140,8 +140,8 @@ describe('the card before the pick, mixed catalog', () => {
     const res = toGetResponse(swapCard, { baseUrl: 'https://jebi.test', dojang, stage: 0, router: ROUTER });
     const s = stageSummaries(swapCard, { router: ROUTER })[0];
     expect(res.commission).toBeUndefined();
-    expect(res.commissionOnSome).toEqual({ bps: 100, router: ROUTER.address, token: PARTNER_ADDRESSES.weth, symbol: 'WETH', inclusive: false });
-    // The same fee mode a routed pick is then built with (added on top), and none for an unrouted pick.
+    expect(res.commissionOnSome).toEqual({ bps: 100, router: ROUTER.address, token: PARTNER_ADDRESSES.weth, symbol: 'WETH', inclusive: true });
+    // The same fee mode a routed pick is then built with (included), and none for an unrouted pick.
     expect(post(OPENED).commission).toMatchObject({ bps: 100, inclusive: res.commissionOnSome!.inclusive });
     expect(post(FRESH).commission).toBeUndefined();
     expect(s.routed).toBe(false);
@@ -167,5 +167,66 @@ describe('the card before the pick, mixed catalog', () => {
     expect(res.commission).toBeUndefined();
     expect(res.commissionOnSome).toBeUndefined();
     expect(stageSummaries(swapCard, { router: ROUTER })[0].routedOnSome).toBeUndefined();
+  });
+});
+
+describe('fee mode follows the pick, not the rest of the list', () => {
+  const CURVE_QUOTE = parseAbi(['function quoteExactInput(uint256 includedAmountIn, bool baseForQuote) view returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result, uint256 fee)']);
+  const META = parseAbi(['function symbol() view returns (string)', 'function decimals() view returns (uint8)', 'function baseToken() view returns (address)']);
+  const SWAP = parseAbi(['function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer)']);
+  /** A fake GIWA RPC that records the amounts the curve is asked to quote. */
+  const rpc = (): QuoteClient & { quoted: bigint[] } => {
+    const quoted: bigint[] = [];
+    return {
+      quoted,
+      async call({ data }: { to: `0x${string}`; data: Hex }) {
+        try {
+          const d = decodeFunctionData({ abi: CURVE_QUOTE, data });
+          quoted.push(d.args[0]);
+          return { data: encodeFunctionResult({ abi: CURVE_QUOTE, functionName: 'quoteExactInput', result: [{ amountIn: d.args[0], amountOut: 1000n, amountLeft: 0n, nextSqrtPrice: 1n }, 0n] }) };
+        } catch { /* metadata */ }
+        const f = decodeFunctionData({ abi: META, data }).functionName;
+        if (f === 'baseToken') return { data: ('0x' + STRANGER.slice(2).padStart(64, '0')) as Hex };
+        if (f === 'symbol') return { data: encodeFunctionResult({ abi: META, functionName: 'symbol', result: 'T' }) };
+        return { data: encodeFunctionResult({ abi: META, functionName: 'decimals', result: 18 }) };
+      },
+    };
+  };
+  const NET = 9_900_990_099_009_900n; // 0.01 WETH typed, less the 1% commission (inclusive)
+  const run = async (blink: typeof swapCard, query: Record<string, string>) => {
+    const client = rpc();
+    const q = await quotePost(blink, query, ACCT, client, { now: 1000n, router: ROUTER });
+    const res = toPostResponse(blink, query, ACCT, { baseUrl: 'https://jebi.test', stampSchemaUid: ('0x' + '1'.repeat(64)) as `0x${string}`, now: 1000n, demoAttestations: {}, router: ROUTER, quotes: q });
+    return { quoted: client.quoted, res };
+  };
+  const innerAmount = (data: Hex) => {
+    const routed = decodeFunctionData({ abi: JEBI_ROUTER_V2_ABI, data });
+    return decodeFunctionData({ abi: SWAP, data: routed.args[1] as Hex }).args[0];
+  };
+
+  it('a routed pick includes the commission in the typed amount, mixed or all-routed, as the creator-picked card does', async () => {
+    const creatorPicked = { ...base, params: JSON.stringify({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: OPENED } }] }) };
+    for (const catalog of ['mixed', 'all routed'] as const) {
+      if (catalog === 'mixed') mixed();
+      else setLiveOptions(AMMORA_LIVE_CURVES, [{ value: OPENED, label: 'Opened (OPN)', routed: true }]);
+      const picked = await run(swapCard, { curve: OPENED, amount: '0.01' });
+      expect(picked.quoted, catalog).toEqual([NET]); // quoted on what the curve receives
+      expect(picked.res.transaction.to).toBe(ROUTER.address);
+      expect(picked.res.commission, catalog).toMatchObject({ inclusive: true, amount: NET.toString() });
+      expect(BigInt(picked.res.commission!.total)).toBeLessThanOrEqual(parseEther('0.01')); // never more than typed
+      expect(innerAmount(picked.res.transaction.data as Hex)).toBe(NET);
+      const fixed = await run(creatorPicked, { amount: '0.01' });
+      expect(fixed.quoted).toEqual(picked.quoted);
+      expect(fixed.res.commission).toEqual(picked.res.commission);
+    }
+  });
+
+  it('an unrouted pick: no commission, the full typed amount quoted and sent', async () => {
+    mixed();
+    const { quoted, res } = await run(swapCard, { curve: FRESH, amount: '0.01' });
+    expect(quoted).toEqual([parseEther('0.01')]);
+    expect(res.commission).toBeUndefined();
+    expect(res.transaction.to.toLowerCase()).toBe(FRESH.toLowerCase());
+    expect(decodeFunctionData({ abi: SWAP, data: res.transaction.data as Hex }).args[0]).toBe(parseEther('0.01'));
   });
 });

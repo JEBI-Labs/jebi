@@ -295,11 +295,12 @@ export interface InclusiveParam {
  * Which of a routed block's amounts are typed by the runner and therefore fee-inclusive.
  * Only `user` params qualify: a fixed price (`value.source: 'fixed'`, `tokenRoute.amount`) or a
  * creator-set one stays exact for the target, so its commission is charged on top. Empty when the
- * block is not routed under this config.
+ * block is not routed under this config. `userParams` carries a runner-picked target, so the mode
+ * follows the pick (as for the creator-picked block on that target), not the other options.
  */
 export function feeInclusiveParams(
   block: BlockDef, router: RouterConfig | undefined, tokenRouter: RouterConfig | undefined,
-  creatorParams?: Record<string, unknown>,
+  creatorParams?: Record<string, unknown>, userParams?: Record<string, unknown>,
 ): InclusiveParam[] {
   const user = new Map(blockUserParams(block).map((f) => [f.name, f]));
   const decimalsOf = (name: string) => {
@@ -308,7 +309,7 @@ export function feeInclusiveParams(
   };
   const out: InclusiveParam[] = [];
   const ethParam = block.value && block.value.source === 'user' && user.has(block.value.param) ? block.value.param : undefined;
-  if (isTokenRouted(block, tokenRouter, creatorParams)) {
+  if (isTokenRouted(block, tokenRouter, creatorParams, userParams)) {
     const p = block.tokenRoute!.amountParam;
     if (p && user.has(p)) out.push({ param: p, mode: 'token', decimals: decimalsOf(p) });
     // The same param in both legs keeps the stricter (token) rounding only.
