@@ -181,6 +181,26 @@ export function isTokenRouted(
   }
 }
 
+/**
+ * A runner-picked token-routed block whose offered targets are routed for some picks and not for
+ * others (a live catalog with curves the router does not allow yet): before the pick the card can
+ * only say the commission applies to some picks. False when every pick is routed, or none is.
+ */
+export function isTokenRoutedOnSomePicks(block: BlockDef, router: RouterConfig | undefined): boolean {
+  if (!hasRunnerTarget(block) || isTokenRouted(block, router)) return false;
+  const param = (block.target as { param: string }).param;
+  return offeredTargetOptions(block).some((t) => isTokenRouted(block, router, {}, { [param]: t }));
+}
+
+/**
+ * Whether a block's routing can differ from one run to the next: a token-routed block whose
+ * target the runner picks (each pick is routed or not on its own). Points then accept either
+ * evidence for its stage. A creator-picked target is fixed per card and keeps one way.
+ */
+export function tokenRouteMayVary(block: BlockDef, router: RouterConfig | undefined): boolean {
+  return !!router && !!block.tokenRoute && block.chainId === CHAIN_ID && !block.builtin && hasRunnerTarget(block);
+}
+
 const APPROVE_ABI = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
 
 /**
