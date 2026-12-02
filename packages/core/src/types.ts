@@ -30,6 +30,11 @@ export interface StageSummary {
   label: string;
   /** True when this stage's tx goes through JebiRouter. */
   routed: boolean;
+  /**
+   * The runner picks the target and only some picks go through JebiRouter (and carry its
+   * commission and router approval); `routed` is then false. Absent otherwise.
+   */
+  routedOnSome?: boolean;
   /** The contract the stage's call reaches (lowercase; the router forwards to it when routed). */
   target?: `0x${string}`;
   /**
@@ -110,6 +115,13 @@ export interface CallGetResponse {
      * receive in full: the commission is then charged on top. Absent from older servers.
      */
     inclusive?: boolean;
+  };
+  /**
+   * Instead of `commission`, when the runner picks the target on this stage and only some picks
+   * are routed: the commission applies to those picks only (the POST review says which applies).
+   */
+  commissionOnSome?: {
+    bps: number; router: `0x${string}`; token?: `0x${string}`; symbol?: string; inclusive?: boolean;
   };
 }
 

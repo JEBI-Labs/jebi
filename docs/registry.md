@@ -86,6 +86,59 @@ Ammora buy: the curve compares the minimum with what it actually fills, and the 
 prices a partial fill near graduation, so the floor holds either way. Changing a block this way
 changes its spec hash: run `pnpm --filter @jebi/contracts configure` (`setSpec`) after deploying.
 
+### Live options (Ammora curves)
+
+A creator- or runner-picked param with `options` may also name a live catalog: `optionsFrom`. The
+two Ammora buy blocks (`ammora.curve.buy`, `ammora.swap.buy`) use `optionsFrom: 'ammora-curves'`
+(`AMMORA_LIVE_CURVES`); their static `options` (`AMMORA_CURVES`) stay as the fallback.
+
+The web server keeps the catalog itself (`apps/web/src/lib/ammora-catalog.ts`, started from
+`src/instrumentation.ts`):
+
+- **Discovery.** It reads the Ammora factory `0x3535…68fA`'s `LaunchCreated` logs from its
+  deployment block (36228313) in chunks of at most 9000 blocks (the RPC refuses more than 10k), four
+  in parallel, each retried. A cursor in `KvState` (`ammora.cursor`) makes each refresh read only new
+  blocks, and it never moves past a chunk that failed (or a curve whose quote token could not be
+  read): the next refresh reads it again. Curves quoted in WETH are saved in `AmmoraCurve`; the
+  others never count. The first backfill (about 2,450 curves, ~740 chunks) takes about a minute.
+- **Ranking.** Every curve that has not left trading is read through Multicall3 (`status`,
+  `quoteReserve`, `migrationQuoteThreshold`); status 2 (ready to migrate) and 3 (migrated) are
+  final and not read again. The 7-day net buy is `quoteReserve` now minus `quoteReserve` 604,800
+  blocks ago (an archive `eth_call`, made only for curves that could pass; 0 for a curve made inside
+  the window). Offered: status 1, progress (`quoteReserve / migrationQuoteThreshold`) under 90%,
+  net buy at least 0.01 WETH, ranked by net buy, top 20. Token name and symbol are read only for the
+  offered curves, once, and kept in the database. Labels are cleaned (control characters dropped,
+  lengths capped): anyone launching a token picks its name.
+- **Routing.** For each offered curve it reads `JebiRouter.allowedCall(curve, swapExactInputWithReferral)`
+  and sets `routed`. A curve the router does not allow yet is offered anyway and built direct (no
+  commission) until the admin opens it (`configure`, below). `ammora.swap.buy` shows the router as
+  its spender before the pick only while every offered curve is routed.
+- **What creators see, what still resolves.** The offered curves are the picker (forms,
+  `GET /api/registry`, the card's token picker). Every other WETH curve the factory made is still
+  **accepted** (a card made earlier keeps validating, building and quoting; a graduated one explains
+  itself through the pre-check), but is never listed in a field, a form or an API response. Static
+  `AMMORA_CURVES` the catalog does not offer stay accepted too (and keep their router listing).
+- **Not in the spec hash.** The catalog lives in server memory (`setLiveOptions`), not in the block
+  definition: the spec hash registered on chain does not change when the list does. (Adding
+  `optionsFrom` changed it once: run `configure` / `ammora-configure` for `setSpec`.)
+- **Fail safe.** Every refresh saves its snapshot (`KvState` `ammora.snapshot`) and then loads it.
+  A server start loads the saved snapshot first (waiting at most 3 s for the database), then
+  refreshes in the background and every `AMMORA_REFRESH_MINUTES`; refreshes never overlap. A failed
+  refresh is logged (`ammora_catalog_refresh`) and the loaded catalog stays. With no snapshot at all
+  (a fresh database, the RPC down) the static seed options work exactly as before. A refresh that
+  offers nothing leaves the static options offered.
+- **Settings** (env, defaults): `AMMORA_REFRESH_MINUTES` 15 (0 = live catalog off),
+  `AMMORA_TOP_N` 20, `AMMORA_MIN_NET_BUY_WETH` 0.01, `AMMORA_MAX_PROGRESS_PERCENT` 90,
+  `AMMORA_WINDOW_BLOCKS` 604800, `AMMORA_SCAN_CHUNK_BLOCKS` 9000 (at most), `AMMORA_SCAN_PARALLEL` 4.
+
+`GET /api/ammora/curves` returns the offered list: `{ source: 'live' | 'static', refreshedAt, head,
+settings, curves: [{ curve, token, createdBlock, name, symbol, label, progress, netBuy7d,
+quoteReserve, routed }] }` (`progress` in percent, amounts in wei of WETH; `source: 'static'` and
+null figures before the first catalog load). `pnpm --filter @jebi/contracts configure` reads it
+(`JEBI_SITE_URL`, default `JEBI_URI_BASE`) and opens the router (`setCalls`) for each offered
+curve not allowed yet, after checking it on chain: the factory's `LaunchCreated` log at
+`createdBlock`, an EIP-1167 clone of the curve implementation `0x0141…C031`, quoted in WETH, trading.
+
 ### Units
 
 `unit` defaults from the ABI type (`address` → `address`, `uintN` → `raw`, `string` → `string`,
@@ -164,7 +217,7 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `giwa.dojang.verify` | GIWA | GIWAFaucetExtension `0x63CC…6121` `payAndIssueEAS()` | 91342 | fixed 0.001 ETH fee | – | no |
 | `giwa.upname.register` | GIWA | UPNameRegistry `0x091D…9628` `register(name)` | 91342 | U `name` (a-z0-9-, 3–32) | – | no |
 | `giwa.faucet.test-token` | GIWA | VerifiedTokenFaucet `0xfe4b…e83e` `claim()` | 91342 | – (10 TEST / day) | – | no |
-| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, quoted `minimumAmountOut`, referrer = card creator) | 91342 | C `curve` (one of `AMMORA_CURVES`), U `amount` WETH | WETH → `target`, `amount` | no · **token: listed curves** |
+| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, quoted `minimumAmountOut`, referrer = card creator) | 91342 | C `curve` (the live Ammora list, else `AMMORA_CURVES`), U `amount` WETH | WETH → `target`, `amount` | no · **token: listed curves** |
 | `ammora.tamm.buy` | Ammora | tAMM pool `0x1EF9…BCf8` `swapExactIn(WETH, amount, 1, account, deadline, creator)` | 91342 | U `amount` WETH | WETH → pool, `amount` | no · **token** |
 | `ammora.tamm.stake` | Ammora | Season 2 staking `0x091d…3C27` `deposit(amount)` | 91342 | U `amount` tAMM (6 dp) | tAMM `0x10B3…8B06` → staking, `amount` | no |
 | `sae.teth.claim` | SAE | tETH `0xb3Bd…d44a` `claim()` | 91342 | – (0.5 tETH) | – | no |
@@ -182,8 +235,11 @@ Notes for card clients:
 - **Approvals per stage:** `ammora.curve.buy` 1 (WETH), `ammora.tamm.buy` 1 (WETH), `ammora.tamm.stake` 1 (tAMM), `giwater.earn.deposit` 1 (USDC),
   `quadrix.qduo.create` 2 (mBTC, mWC); all others 0.
 - **Creator-picked targets come from a closed list.** `ammora.curve.buy`'s `curve` param has
-  `options` (`AMMORA_CURVES` in the seed): the composer shows a picker, and any other address is
-  refused at card creation and when a stored card is built (web audit C-2/C-3). Seven curves are
+  `options` (`AMMORA_CURVES` in the seed) extended by the server's live list of Ammora factory
+  curves ([Live options](#live-options-ammora-curves)): the composer shows a picker of the offered
+  ones, and any address that is neither a listed curve nor a WETH curve made by the Ammora factory
+  is refused at card creation and when a stored card is built (web audit C-2/C-3). Without a live
+  catalog, seven static curves are
   offered, the one with the most room before graduation first (Oshi, Numencash, Static Cobalt,
   Onyx Orbit, Pabal 2.0, Golden Cobalt, Soul; each migrates at 0.05 WETH of quote reserve).
   NEXIUM, ZeCash on Moralume and DexGate have graduated and are kept as `retired: true`

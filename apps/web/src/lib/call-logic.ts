@@ -3,12 +3,12 @@ import {
   buildMintTx, buildRegisterNameTx, buildStampTx, buildTransferTx,
   buildBlockTx, buildBlockApprovals, renderBlockMessage, blockUserParams, blockTarget,
   blockRegistry, isRouted, routeTx, cardIdOf, isTokenRouted, routeTokenTx, resolveTokenRoute,
-  feeInclusiveParams, applyFeeInclusive, FeeInclusiveError, textRuleHint, JEBI_NAME_RULE,
+  feeInclusiveParams, applyFeeInclusive, isTokenRoutedOnSomePicks, tokenRouteMayVary, FeeInclusiveError, textRuleHint, JEBI_NAME_RULE,
   ADDRESSES, CHAIN_ID, JEBI_NAMES_ADDRESS, JEBI_NFT_ADDRESS, JEBI_DEPLOYMENTS, CHAIN_MAX_STAGES, CHAIN_MIN_STAGES,
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
-  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions,
+  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
@@ -203,6 +203,8 @@ function blockSummary(
     projectVerified: block.project.verified, chainId: block.chainId, label,
     routed: isRouted(block, router) || tokenRouted,
   };
+  // A runner-picked target routed for some picks only: neither promise nor deny the commission.
+  if (!summary.routed && isTokenRoutedOnSomePicks(block, routerV2)) summary.routedOnSome = true;
   // What the user's wallet will call and approve (web audit C-3): the target, and the spender of
   // any ERC-20 approval — the router when token-routed, else the block's own approval spender(s).
   try {
@@ -325,6 +327,7 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
   let byTemplate: { label: string; calls: LinkedCall[] } | undefined;
   let index = 0;
   let commission: CallGetResponse['commission'];
+  let commissionOnSome: CallGetResponse['commissionOnSome'];
   if (blink.template === 'flow') {
     const stages = readStages(parseParams(blink));
     index = assertStageIndex(opts.stage ?? 0, stages.length);
@@ -350,6 +353,15 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
     if (isRouted(block, opts.router)) commission = { bps: opts.router.feeBps, router: opts.router.address, inclusive };
     else if (isTokenRouted(block, tr, stage.params)) {
       commission = { bps: tr.feeBps, router: tr.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol, inclusive };
+    } else if (isTokenRoutedOnSomePicks(block, tokenRouter(opts))) {
+      // (tr is narrowed away by the isTokenRouted guard above.)
+      const r = tokenRouter(opts)!;
+      // Only some of the runner's picks are routed: say so (the POST review says which applies),
+      // with the fee mode the POST uses for a routed pick (stageContext decides it per pick).
+      const param = (block.target as { param: string }).param;
+      const pick = offeredTargetOptions(block).find((t) => isTokenRouted(block, r, stage.params, { [param]: t }));
+      const pickInclusive = feeInclusiveParams(block, opts.router, r, stage.params, { [param]: pick }).length > 0;
+      commissionOnSome = { bps: r.feeBps, router: r.address, token: block.tokenRoute!.tokenIn, symbol: block.tokenRoute!.symbol, inclusive: pickInclusive };
     }
   } else if (isStageKind(blink.template)) {
     byTemplate = kindCard(CARD_BY_KIND[blink.template].label, blink.template);
@@ -367,6 +379,7 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
     trust: { dojang: opts.dojang, blocksVerified: stages.every((s) => s.projectVerified) },
   };
   if (commission) res.commission = commission;
+  else if (commissionOnSome) res.commissionOnSome = commissionOnSome;
   return res;
 }
 
@@ -436,7 +449,8 @@ function stageContext(
   account: `0x${string}`, opts: Omit<PostOpts, 'baseUrl' | 'stampSchemaUid'> & { stampSchemaUid?: `0x${string}` },
 ): { ctx: BuildBlockContext; inclusiveParams: ReturnType<typeof feeInclusiveParams> } {
   const tr = tokenRouter(opts);
-  const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params);
+  // The runner's pick decides (query), so a routed pick is fee-inclusive whatever else is offered.
+  const inclusiveParams = feeInclusiveParams(block, opts.router, tr, stage.params, query);
   const feeBps = isTokenRouted(block, tr, stage.params, query) ? tr.feeBps : opts.router?.feeBps ?? 0;
   let userParams: Record<string, unknown> = query;
   try {
@@ -641,15 +655,27 @@ export interface StageTarget {
   target: string;
   /** True when the stage is built through a router (so `to` is the router). */
   routed: boolean;
-  /** Lowercase router address for a token-routed stage; absent for a `route` / `pay` stage (opts.router). */
+  /**
+   * Lowercase router address for a token-routed stage, and for a stage that may be routed
+   * (`eitherWay`); absent for a `route` / `pay` stage (opts.router).
+   */
   router?: string;
-  /** A runner-picked target: every address the runner may pick (lowercase); `target` is then ''. */
-  anyOf?: string[];
+  /**
+   * The stage's routing can differ per run (tokenRouteMayVary: a runner-picked token-routed
+   * target, routed for some picks only): a router event and a direct call to an accepted target
+   * both count as evidence, each as strictly as for a stage that is always built that way.
+   */
+  eitherWay?: boolean;
+  /**
+   * A runner-picked target: every address the runner may pick (lowercase, thousands with a live
+   * catalog, so a set); `target` is then ''. In memory only: never serialized.
+   */
+  anyOf?: ReadonlySet<string>;
 }
 
 /** Whether `addr` (lowercase) is where this stage may send its call. */
 export function isStageTarget(t: Pick<StageTarget, 'target' | 'anyOf'>, addr: string): boolean {
-  return (!!t.target && addr === t.target) || !!t.anyOf?.includes(addr);
+  return (!!t.target && addr === t.target) || !!t.anyOf?.has(addr);
 }
 
 /** Where each stage's transaction is sent — used to verify a claimed execution. */
@@ -665,10 +691,11 @@ export function stageTargets(blink: BlinkRow, opts: RegistryOpts = {}): StageTar
   if (blink.template === 'chain') {
     return readChainStages(params, opts.registry ?? blockRegistry).map(({ stage, block }, index) => {
       let target = '';
-      const anyOf = hasRunnerTarget(block) ? blockTargetOptions(block).map((a) => a.toLowerCase()) : undefined;
+      const anyOf = hasRunnerTarget(block) ? new Set(blockTargetOptions(block).map((a) => a.toLowerCase())) : undefined;
       if (!anyOf) try { target = blockTarget(block, stage.params).toLowerCase(); } catch { /* broken stage: never matches */ }
-      const extra = anyOf ? { anyOf } : {};
       const tr = tokenRouter(opts);
+      const either = tokenRouteMayVary(block, tr) ? { eitherWay: true, router: tr!.address.toLowerCase() } : {};
+      const extra = anyOf ? { anyOf, ...either } : either;
       if (isTokenRouted(block, tr, stage.params)) {
         return { index, chainId: block.chainId, target, routed: true, router: tr.address.toLowerCase(), ...extra };
       }

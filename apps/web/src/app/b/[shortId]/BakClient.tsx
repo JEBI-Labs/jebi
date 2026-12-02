@@ -128,6 +128,7 @@ function CardPageDetails({ meta, executions, createdAt, shortId, cardUsers }: { 
   rows.push(["Runs", <span key="r" className="num">{executions.toLocaleString("en-US")}</span>]);
   rows.push(["Community Pick", <span key="pick"><span className="num">{cardUsers.toLocaleString("en-US")}</span> distinct runners · {COMMUNITY_PICK_USERS} to earn the badge</span>]);
   if (meta.commission) rows.push(["Commission", <span key="c"><span className="num">{meta.commission.bps / 100}%</span> {meta.commission.inclusive === false ? "on top of the" : "included in the"} {meta.commission.symbol ? `${meta.commission.symbol} spent` : "ETH sent"}, 70% of it to the creator</span>]);
+  else if (meta.commissionOnSome) rows.push(["Commission", <span key="c"><span className="num">{meta.commissionOnSome.bps / 100}%</span> on some tokens only, {meta.commissionOnSome.inclusive === false ? "on top of the" : "included in the"} {meta.commissionOnSome.symbol ?? "token"} spent, 70% of it to the creator</span>]);
   rows.push(["Published", new Date(createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })]);
   rows.push(["Card", <span key="id" className="num text-text-muted">{shortId}</span>]);
 

@@ -83,6 +83,11 @@ export const AMMORA_CURVES = [
   { value: '0x4B08Ef6356Bf5E2a7913732eb8Ea4dF1C14E4d67', label: 'ZeCash on Moralume (ZECMORA)', retired: true },
   { value: '0x28ba204D436bEd962c97a14688137DA04d5451dE', label: 'DexGate (DXGT)', retired: true },
 ] as const satisfies readonly { value: string; label: string; retired?: boolean }[];
+/**
+ * The live catalog name for Ammora curves: every curve the Ammora factory made with WETH as the
+ * quote token, verified on chain by the server and ranked by recent buying (see docs/registry.md).
+ */
+export const AMMORA_LIVE_CURVES = 'ammora-curves';
 /** @deprecated Same addresses as AMMORA_CURVES (every listed curve is routed). */
 export const AMMORA_ROUTED_CURVES = AMMORA_CURVES.map((c) => c.value as `0x${string}`);
 
@@ -270,6 +275,8 @@ export const SEED_BLOCKS: BlockDef[] = [
     target: {
       source: 'creator', param: 'curve', label: 'Ammora launch curve', unit: 'address',
       options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label, ...('retired' in c && c.retired ? { retired: true } : {}) })),
+      // The server's live list of Ammora factory curves (apps/web ammora-catalog) extends these.
+      optionsFrom: AMMORA_LIVE_CURVES,
     },
     abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
     args: [
@@ -318,6 +325,8 @@ export const SEED_BLOCKS: BlockDef[] = [
     target: {
       source: 'user', param: 'curve', label: 'Token', unit: 'address',
       options: AMMORA_CURVES.map((c) => ({ value: c.value, label: c.label, ...('retired' in c && c.retired ? { retired: true } : {}) })),
+      // The server's live list of Ammora factory curves (apps/web ammora-catalog) extends these.
+      optionsFrom: AMMORA_LIVE_CURVES,
     },
     abi: 'function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer) returns ((uint256 amountIn, uint256 amountOut, uint256 amountLeft, uint128 nextSqrtPrice) result)',
     args: [

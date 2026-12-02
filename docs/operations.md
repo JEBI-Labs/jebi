@@ -67,6 +67,9 @@ sweep (its key is not in this hand-off).
 | `DEMO_ATTESTATIONS_JSON` | no | `{}` | Extra "demo" source for the creator's Dojang trust badge and sponsorship eligibility. **No longer used for names** (JebiNames checks Dojang on chain). Keep `{}` | real Dojang only |
 | `JEBI_ROUTER` | no | — | **The** commission router: ETH `route`/`pay` and token `routeToken` | calls built directly |
 | `JEBI_FEE_BPS` | no | `100` | Commission bps quoted and sent as `maxFeeBps` (must match on-chain `feeBps`, or routed transactions revert `FeeAboveMax`) | 1% |
+| `AMMORA_REFRESH_MINUTES` | no | `15` | Minutes between refreshes of the live Ammora curve list (see [registry.md](registry.md#live-options-ammora-curves)); `0` turns it off | 15 min |
+| `AMMORA_TOP_N`, `AMMORA_MIN_NET_BUY_WETH`, `AMMORA_MAX_PROGRESS_PERCENT` | no | `20`, `0.01`, `90` | How many Ammora curves are offered, the minimum 7-day net buy (WETH) and the progress cap toward graduation | 20, 0.01, 90% |
+| `AMMORA_WINDOW_BLOCKS`, `AMMORA_SCAN_CHUNK_BLOCKS`, `AMMORA_SCAN_PARALLEL` | no | `604800`, `9000`, `4` | Net-buy window (blocks), `eth_getLogs` range (at most 9000) and requests in flight for the Ammora scan | 7 days, 9000, 4 |
 | `JEBI_ROUTER_V2` | — | — | **Removed.** Ignored with a logged warning if still set | — |
 | `JEBI_STATS_FROM_BLOCK` | no | — | First block the block performance dashboard (`/api/stats*`) scans for router events, used only when `JEBI_ROUTER` is not the router in `contracts/deployments/giwa-sepolia.json` (whose deployment block is built in). Set it to the deployment block of a redeployed router | manifest router: built-in block; other router: no router figures (`source.problem: "unscannable"`) |
 | `NEXT_PUBLIC_GITHUB_URL` | no | — | Repository link in the site footer (build time). The organisation is `https://github.com/JEBI-Labs`; set the repository URL once it exists | no GitHub link shown |
@@ -325,6 +328,8 @@ document. The previous session's `jebi-ops.env` (old relayer and signer) is supe
 - [ ] Set the secret `JEBI_ADMIN_TOKEN` so uploaded pictures can be taken down ([images.md](images.md)),
       and watch the size of the `UploadedImage` table.
 - [ ] Run `pnpm --filter @jebi/contracts check-registry` after every seed change, then `configure`.
+- [ ] Run `configure` now and then (e.g. daily) so the router allows the Ammora curves the site
+      offers (`GET /api/ammora/curves`, `routed: false` ones are built without commission until then).
 - [ ] Review pending proposals (`/registry` → "Proposed, awaiting review"); `verify`, `reject` or `remove`.
 - [ ] Only then set `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` and rebuild.
 - [ ] External audit of JebiRouter, JebiRegistry and JebiNames (unaudited by a third party); the

@@ -1,6 +1,6 @@
 import { encodeFunctionData, formatUnits, keccak256, parseAbi, stringToBytes, isAddress } from 'viem';
 import type { TxPayload } from './types';
-import { blockTarget, blockTargetOptions, blockUserParams, hasRunnerTarget, type BlockDef } from './blocks';
+import { blockTarget, blockUserParams, hasRunnerTarget, liveOption, offeredTargetOptions, type BlockDef } from './blocks';
 import { blockSelector } from './onchain';
 import { CHAIN_ID } from './chain';
 
@@ -165,18 +165,40 @@ export function isTokenRouted(
   if (!router || !block.tokenRoute || block.chainId !== CHAIN_ID || block.builtin) return false;
   const only = block.tokenRoute.onlyTargets;
   if (!only) return true;
-  const listed = (t: string) => only.some((x) => x.toLowerCase() === t.toLowerCase());
+  // A live catalog (ParamSpec.optionsFrom) may add targets the router was opened for since.
+  const from = typeof block.target === 'object' ? block.target.optionsFrom : undefined;
+  const listed = (t: string) => only.some((x) => x.toLowerCase() === t.toLowerCase()) || (!!from && !!liveOption(from, t)?.routed);
   // A runner-picked target: routed when every option is listed (before the pick: the card's
   // promise), or when the picked one is (at build time).
   if (hasRunnerTarget(block)) {
     const t = block.target as { param: string };
-    if (userParams?.[t.param] === undefined || userParams[t.param] === '') return blockTargetOptions(block).every(listed);
+    if (userParams?.[t.param] === undefined || userParams[t.param] === '') return offeredTargetOptions(block).every(listed);
   } else if (!creatorParams) return false;
   try {
     return listed(blockTarget(block, creatorParams ?? {}, userParams));
   } catch {
     return false;
   }
+}
+
+/**
+ * A runner-picked token-routed block whose offered targets are routed for some picks and not for
+ * others (a live catalog with curves the router does not allow yet): before the pick the card can
+ * only say the commission applies to some picks. False when every pick is routed, or none is.
+ */
+export function isTokenRoutedOnSomePicks(block: BlockDef, router: RouterConfig | undefined): boolean {
+  if (!hasRunnerTarget(block) || isTokenRouted(block, router)) return false;
+  const param = (block.target as { param: string }).param;
+  return offeredTargetOptions(block).some((t) => isTokenRouted(block, router, {}, { [param]: t }));
+}
+
+/**
+ * Whether a block's routing can differ from one run to the next: a token-routed block whose
+ * target the runner picks (each pick is routed or not on its own). Points then accept either
+ * evidence for its stage. A creator-picked target is fixed per card and keeps one way.
+ */
+export function tokenRouteMayVary(block: BlockDef, router: RouterConfig | undefined): boolean {
+  return !!router && !!block.tokenRoute && block.chainId === CHAIN_ID && !block.builtin && hasRunnerTarget(block);
 }
 
 const APPROVE_ABI = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
@@ -273,11 +295,12 @@ export interface InclusiveParam {
  * Which of a routed block's amounts are typed by the runner and therefore fee-inclusive.
  * Only `user` params qualify: a fixed price (`value.source: 'fixed'`, `tokenRoute.amount`) or a
  * creator-set one stays exact for the target, so its commission is charged on top. Empty when the
- * block is not routed under this config.
+ * block is not routed under this config. `userParams` carries a runner-picked target, so the mode
+ * follows the pick (as for the creator-picked block on that target), not the other options.
  */
 export function feeInclusiveParams(
   block: BlockDef, router: RouterConfig | undefined, tokenRouter: RouterConfig | undefined,
-  creatorParams?: Record<string, unknown>,
+  creatorParams?: Record<string, unknown>, userParams?: Record<string, unknown>,
 ): InclusiveParam[] {
   const user = new Map(blockUserParams(block).map((f) => [f.name, f]));
   const decimalsOf = (name: string) => {
@@ -286,7 +309,7 @@ export function feeInclusiveParams(
   };
   const out: InclusiveParam[] = [];
   const ethParam = block.value && block.value.source === 'user' && user.has(block.value.param) ? block.value.param : undefined;
-  if (isTokenRouted(block, tokenRouter, creatorParams)) {
+  if (isTokenRouted(block, tokenRouter, creatorParams, userParams)) {
     const p = block.tokenRoute!.amountParam;
     if (p && user.has(p)) out.push({ param: p, mode: 'token', decimals: decimalsOf(p) });
     // The same param in both legs keeps the stricter (token) rounding only.
