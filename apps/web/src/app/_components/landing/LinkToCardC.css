@@ -1,0 +1,59 @@
+/* "A link becomes a card", variation C: paste it (LinkToCardC.tsx) */
+.l2p { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+@media (min-width: 900px) { .l2p { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 64px; align-items: start; } }
+.l2p-left { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+/* On a phone the card follows the composer directly, so it is on screen while it assembles. */
+@media (max-width: 899px) { .l2p-left { display: contents; } .l2p-stage { order: 1; } .l2p-reads { order: 2; } }
+
+/* The composer, holding the pasted link. */
+.l2p-compose { display: flex; gap: 12px; padding: 16px; border-radius: 22px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.l2p-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--jebi-surface-2); box-shadow: inset 0 0 0 1px var(--line); font: 600 15px/1 var(--jebi-font-sans); color: var(--text-muted); }
+.l2p-field { padding-top: 8px; font-size: 17px; line-height: 26px; color: var(--text); }
+.l2p-url { font-family: var(--jebi-font-mono); font-size: 15px; color: var(--text); background: rgba(245, 242, 234, 0.08); border-radius: 4px; padding: 1px 3px; overflow-wrap: anywhere; }
+.l2p-caret { display: inline-block; width: 2px; height: 20px; margin-left: 2px; vertical-align: -4px; background: var(--jebi-seed); animation: l2p-blink 1.1s steps(1) 4 both; }
+@keyframes l2p-blink { 50% { opacity: 0; } }
+.l2p-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.l2p-pasted { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-subtle); }
+.l2p-post { display: inline-flex; align-items: center; height: 32px; padding: 0 16px; border-radius: 999px; background: var(--jebi-text); color: var(--jebi-bg); font-size: 14px; font-weight: 600; }
+
+/* What the link carries: each part ticks as the card takes it. */
+.l2p-reads-head { font-size: 13px; color: var(--text-subtle); }
+.l2p-parts { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.l2p-part { display: grid; grid-template-columns: 20px 76px minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.l2p-tick { display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-strong); color: transparent; transition: background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease); }
+.l2p-part[data-on] .l2p-tick { background: var(--jebi-seed); box-shadow: none; color: var(--jebi-bg); }
+.l2p-part-name { font-size: 14px; line-height: 22px; color: var(--text-subtle); transition: color var(--dur-base) var(--ease); }
+.l2p-part-value { font-size: 15px; line-height: 22px; color: var(--text-muted); transition: color var(--dur-base) var(--ease); }
+.l2p-part[data-on] .l2p-part-name { color: var(--text-muted); }
+.l2p-part[data-on] .l2p-part-value { color: var(--text); }
+.l2p-blocks { list-style: none; margin: 0; padding: 0; counter-reset: l2p; display: grid; gap: 2px; }
+.l2p-blocks li { counter-increment: l2p; }
+.l2p-blocks li::before { content: counter(l2p) ". "; font-family: var(--jebi-font-mono); font-size: 13px; color: var(--text-subtle); }
+.l2p-proj { margin-left: 8px; font-size: 13px; color: var(--text-subtle); }
+@media (max-width: 480px) { .l2p-part { grid-template-columns: 20px minmax(0, 1fr); } .l2p-part-value { grid-column: 2; } }
+
+/* The card, in the place of the preview: both fill one place, so nothing moves as it assembles. */
+.l2p-stage { width: 100%; max-width: 460px; justify-self: center; }
+.l2p-label { margin-bottom: 12px; font-size: 13px; color: var(--text-subtle); }
+.l2p-slot { display: grid; }
+.l2p-slot > * { grid-area: 1 / 1; }
+.l2p-unfurl { display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--surface-raised); transition: opacity 0.35s var(--ease); }
+.l2p-unfurl[data-on="false"] { opacity: 0; pointer-events: none; }
+.l2p-unfurl-pic { display: block; width: 100%; flex: 1 1 auto; min-height: 0; object-fit: cover; }
+.l2p-unfurl-text { display: grid; gap: 4px; padding: 14px 18px 18px; border-top: 1px solid var(--line); }
+.l2p-unfurl-title { font-size: 16px; font-weight: 500; color: var(--text); }
+.l2p-card { transition: opacity 0.4s var(--ease); }
+.l2p-card[data-on="false"] { opacity: 0; }
+.l2p-card .jebi-bak { max-width: none; min-height: 460px; }
+.l2p-card :is(.jebi-bak__metaline, .jebi-bak__steps, .jebi-bak__foot) { transition: opacity 0.35s var(--ease), transform 0.45s var(--ease); }
+.l2p[data-built="1"] .l2p-card :is(.jebi-bak__metaline, .jebi-bak__steps, .jebi-bak__foot),
+.l2p[data-built="2"] .l2p-card .jebi-bak__foot { opacity: 0; transform: translateY(8px); }
+.l2p-card [data-phase="idle"] .jebi-bak__button:disabled { background: var(--jc-text); color: var(--jc-ink); box-shadow: none; pointer-events: none; }
+.l2p-card [data-phase="idle"] .jebi-bak__button:disabled .jebi-bak__cost { background: rgba(11, 10, 8, 0.08); }
+.l2p-card[data-press] .jebi-bak__button { transform: scale(0.965); background: #fff; }
+.l2p-card .jebi-bak__explorer-link { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .l2p-caret { animation: none; }
+  .l2p-unfurl, .l2p-card, .l2p-card :is(.jebi-bak__metaline, .jebi-bak__steps, .jebi-bak__foot) { transition: none; }
+}

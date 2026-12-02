@@ -1,0 +1,60 @@
+/* "A link becomes a card", variation B: before / after (LinkToCardB.tsx) */
+.l2b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .l2b { grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); gap: 0; align-items: start; }
+  .l2b-join { align-self: center; } }
+
+.l2b-side { margin: 0; display: flex; flex-direction: column; min-width: 0; }
+.l2b-label { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; font: 700 22px/1.15 var(--jebi-font-display); font-stretch: 94%; color: var(--text); }
+.l2b-label .step-num { font-size: 13px; }
+.l2b-note { margin-top: 14px; max-width: 28rem; font-size: 15px; line-height: 22px; color: var(--text-muted); }
+
+/* Before: a chat, the way the link shows in most places. */
+.l2b-chat { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px; border-radius: 22px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
+.l2b-bubble { max-width: min(100%, 380px); padding: 9px 13px; border-radius: 18px 18px 18px 6px; background: var(--jebi-surface-2); font-size: 15px; line-height: 22px; color: var(--text); }
+.l2b-bubble--link { display: flex; flex-direction: column; gap: 9px; width: min(100%, 380px); padding: 9px 9px 9px; border-radius: 6px 18px 18px 18px; }
+.l2b-bubble--link > .l2b-url { padding: 0 4px; }
+.l2b-url { font-family: var(--jebi-font-mono); font-size: 14px; color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.l2b-unfurl { display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
+.l2b-unfurl-pic { display: block; width: 100%; aspect-ratio: 1.91 / 1; object-fit: cover; }
+.l2b-unfurl-text { display: grid; gap: 3px; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
+.l2b-unfurl-title { font-size: 15px; font-weight: 500; color: var(--text); }
+
+/* The connector: left to right on a wide screen, top to bottom on a phone. */
+.l2b-join { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-subtle); }
+.l2b-join-line { position: relative; display: block; background: var(--line-strong); }
+.l2b-join-mark { position: absolute; display: block; border-radius: 50%; width: 7px; height: 7px; background: var(--jebi-seed); opacity: 0; }
+.l2b-join-tag { font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--text-muted); }
+.l2b-join-arrow { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text); }
+@media (min-width: 900px) {
+  .l2b-join { flex-direction: column; }
+  .l2b-join-line { width: 72px; height: 1px; order: 2; }
+  .l2b-join-tag { order: 1; }
+  .l2b-join-arrow { order: 3; }
+  .l2b-join-mark { top: -3px; left: 0; }
+  .l2b[data-accent] .l2b-join-mark { animation: l2b-run-x 0.9s 0.25s var(--ease) both; }
+}
+@media (max-width: 899px) {
+  .l2b-join { flex-direction: row; justify-content: flex-start; padding-left: 18px; }
+  .l2b-join-line { width: 1px; height: 28px; }
+  .l2b-join-arrow { transform: rotate(90deg); }
+  .l2b-join-mark { left: -3px; top: 0; }
+  .l2b[data-accent] .l2b-join-mark { animation: l2b-run-y 0.9s 0.25s var(--ease) both; }
+}
+@keyframes l2b-run-x { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(65px); } }
+@keyframes l2b-run-y { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(21px); } }
+
+/* After: the post on X with the card. */
+.l2b-post { display: flex; gap: 12px; padding: 16px; border-radius: 22px; background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
+.l2b-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--jebi-surface-2); box-shadow: inset 0 0 0 1px var(--line); font: 600 15px/1 var(--jebi-font-sans); color: var(--text-muted); }
+.l2b-byline { display: flex; gap: 8px; font-size: 14px; line-height: 20px; color: var(--text-subtle); }
+.l2b-byline > * + *::before { content: "·"; margin-right: 8px; }
+.l2b-text { margin-top: 2px; font-size: 15px; line-height: 22px; color: var(--text); }
+.l2b-card { margin-top: 12px; }
+.l2b-card .jebi-bak { max-width: none; }
+.l2b-card [data-phase="idle"] .jebi-bak__button:disabled { background: var(--jc-text); color: var(--jc-ink); box-shadow: none; pointer-events: none; transition: transform 0.18s var(--ease), background-color 0.18s var(--ease); }
+.l2b-card [data-phase="idle"] .jebi-bak__button:disabled .jebi-bak__cost { background: rgba(11, 10, 8, 0.08); }
+.l2b-card[data-press] .jebi-bak__button { transform: scale(0.965); background: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .l2b-join-mark { display: none; }
+}

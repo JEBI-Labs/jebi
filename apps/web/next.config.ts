@@ -21,6 +21,15 @@ const PAGE_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Design review of "A link becomes a card": /?ltc=a|b|c shows a variation (app/landing-preview).
+  // Without the parameter the home page is untouched.
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: "/", has: [{ type: "query", key: "ltc", value: "(?<ltc>a|b|c)" }], destination: "/landing-preview/:ltc" }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       // Everything except /api/*.

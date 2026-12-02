@@ -1,0 +1,176 @@
+import Image from "next/image";
+import Link from "next/link";
+import { blockRegistry, toBlockInfo, CHAIN_MAX_STAGES, MOI_POINTS } from "@jebi/core";
+import { baseUrl, router, routerV2 } from "@/lib/server-config";
+import { HeroFan } from "../HeroFan";
+import { Icon } from "../ui/Icon";
+import { HeroStage } from "./HeroStage";
+import { LinkToCardSection, LTC_LEDE, type LinkToCardVariant } from "./LinkToCardSection";
+import { MiniComposer } from "./MiniComposer";
+import { EarnCalculator } from "./EarnCalculator";
+import { LiveNumbers } from "./LiveNumbers";
+import { BlocksMarquee } from "./BlocksMarquee";
+import { PageFx } from "./PageFx";
+import type { LandingBlock } from "./preview";
+import { toComposerBlock } from "../../_lib/blocks";
+import { commissionInfo } from "../../_lib/commission";
+import { EXTENSION_ZIP } from "../../_lib/site";
+
+const SURFACES = [
+  { name: "Card site", body: "Every card has its own page and runs with any browser wallet.", now: true },
+  { name: "X, with the JEBI extension", body: "Card links open into the card inside the timeline.", now: true },
+  { name: "GIWA Wallet", body: "Cards render natively, with nothing to install.", now: false },
+  { name: "Messengers", body: "Telegram and other chats show the same card.", now: false },
+  { name: "Embeds", body: "Drop a card into any website or app.", now: false },
+] as const;
+
+/** The blocks the "A link becomes a card" preview chains: mint, wrap, tip. */
+const DEMO = ["jebi.nft.mint", "giwa.weth.wrap", "jebi.eth.transfer"];
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "jebi.app";
+  }
+}
+
+/**
+ * The home page. `ltc` picks a design variation of "A link becomes a card" for review
+ * (`/?ltc=a|b|c`, rewritten to /landing-preview/[ltc]); the home page itself always renders the default.
+ */
+export async function HomeContent({ ltc = "base" }: { ltc?: LinkToCardVariant }) {
+  const blocks: LandingBlock[] = blockRegistry.blocks.map((b) => {
+    const info = toComposerBlock(toBlockInfo(b), router, routerV2);
+    return {
+      id: b.id, name: b.name, label: b.label, description: b.description, category: b.category, chainId: b.chainId,
+      routed: info.routed, project: { id: b.project.id, name: b.project.name, verified: b.project.verified },
+    };
+  });
+  const demo = DEMO.map((id) => blocks.find((b) => b.id === id)).filter((b): b is LandingBlock => !!b);
+  const commission = await commissionInfo();
+
+  return (
+    <>
+      <PageFx />
+      <BlocksMarquee blocks={blocks} />
+      <HeroStage>
+        <div className="hero-scene">
+          <Image src="/img/hero.jpg" alt="" fill preload sizes="100vw" quality={75} />
+        </div>
+        <div className="hero-copy">
+          <span className="live hero-in" style={{ "--i": 0 } as React.CSSProperties}><span className="seed-dot" aria-hidden="true" />Live on GIWA Sepolia</span>
+          <h1 className="h-display">
+            <span className="hl-line"><span style={{ "--i": 1 } as React.CSSProperties}>Any GIWA transaction,</span></span>{" "}
+            <span className="hl-line"><span style={{ "--i": 2 } as React.CSSProperties}>one shareable card</span></span>
+          </h1>
+          <p className="lede hero-in" style={{ "--i": 3 } as React.CSSProperties}>
+            A link that opens into a verified card you can run right in the feed. Anyone can compose one and
+            earn when it runs.
+          </p>
+        </div>
+        <HeroFan />
+      </HeroStage>
+
+      {demo.length === DEMO.length && (
+        <section id="how" aria-labelledby="how-title" className="container-page land-section" style={{ maxWidth: 1280 }}>
+          <div className="reveal land-head" data-stagger="">
+            <h2 id="how-title" className="h-section">A link becomes a card</h2>
+            <p className="lede mt-3">
+              {ltc === "base" ? "What your followers see when you share one. Let it play, or press the pill yourself." : LTC_LEDE[ltc]}
+            </p>
+          </div>
+          <div className="reveal mt-10">
+            <LinkToCardSection variant={ltc} blocks={demo} host={hostOf(baseUrl)} />
+          </div>
+        </section>
+      )}
+
+      <section id="compose" aria-labelledby="compose-title" className="container-page land-section" style={{ maxWidth: 1280 }}>
+        <div className="reveal land-head" data-stagger="">
+          <h2 id="compose-title" className="h-section">Compose in ten seconds</h2>
+          <p className="lede mt-3">
+            JEBI decides which contracts may be building blocks. It does not decide who may build. Pick up to
+            three and see the card they make; publishing needs nobody&apos;s approval.
+          </p>
+        </div>
+        <div className="reveal mt-10">
+          <MiniComposer blocks={blocks} composeMax={CHAIN_MAX_STAGES} />
+        </div>
+      </section>
+
+      {commission && (
+        <section id="earn" aria-labelledby="earn-title" className="container-page land-section" style={{ maxWidth: 1280 }}>
+          <div className="reveal land-head" data-stagger="">
+            <h2 id="earn-title" className="h-section">What a creator earns</h2>
+            <p className="lede mt-3">
+              ETH or tokens that a card step spends through JebiRouter include a {commission.feeBps / 100}% commission, taken out of the amount the runner enters.
+              {" "}{commission.creatorShareBps / 100}% of it goes to whoever made the card. Testnet amounts, real terms.
+            </p>
+          </div>
+          <div className="reveal mt-10">
+            <EarnCalculator feeBps={commission.feeBps} creatorShareBps={commission.creatorShareBps} />
+          </div>
+          <p className="reveal mt-5 text-[14px] text-text-muted">
+            Plus points: <span className="num text-amber-text">+{MOI_POINTS.creatorExecute} MOI</span> every time someone
+            else runs your card, <span className="num text-amber-text">+{MOI_POINTS.cardCreate} MOI</span> on its first run.
+          </p>
+        </section>
+      )}
+
+      <section id="registry" aria-labelledby="registry-title" className="land-section">
+        <div className="container-page" style={{ maxWidth: 1280 }}>
+          <div className="reveal grid gap-8 md:grid-cols-[1fr_auto] md:items-end" data-stagger="">
+            <div>
+              <h2 id="registry-title" className="h-section">Verified parts, open assembly</h2>
+              <p className="lede mt-3">
+                Only registered contracts can be building blocks, and every card carries its Dojang seal. These
+                figures are read live from the public API.
+              </p>
+            </div>
+            <Link href="/registry" className="btn btn-quiet btn-sm justify-self-start">Browse the registry</Link>
+          </div>
+          <div className="mt-10">
+            <LiveNumbers />
+          </div>
+          <p className="mt-10 text-[13px] text-text-subtle">
+            Public testnet contracts on GIWA Sepolia and Ethereum Sepolia. A block in the registry is not a partnership.
+          </p>
+        </div>
+      </section>
+
+      <section id="surfaces" aria-labelledby="surfaces-title" className="container-page land-section" style={{ maxWidth: 1280 }}>
+        <h2 id="surfaces-title" className="h-section reveal">Where cards run</h2>
+        <ul className="reveal mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-stagger="">
+          {SURFACES.map((s) => (
+            <li key={s.name} className={`flex flex-col p-5 ${s.now ? "panel spot" : "not-yet"}`}>
+              <span className={`flex items-center gap-2 text-[13px] ${s.now ? "text-text-muted" : "text-text-subtle"}`}>
+                {s.now && <span className="seed-dot" aria-hidden="true" />}
+                {s.now ? "Available now" : "Not yet"}
+              </span>
+              <h3 className="h-item mt-4">{s.name}</h3>
+              <p className="mt-1 text-[14px] leading-5 text-text-muted">{s.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="cta" className="container-page reveal pb-24 pt-12 md:pb-32 md:pt-16" style={{ maxWidth: 1280 }}>
+        <div id="cta-panel" className="panel spot cta-panel flex flex-col items-start gap-8 p-8 md:flex-row md:items-center md:justify-between md:p-12">
+          <div>
+            <h2 id="cta" className="h-section">Make a card your followers can run</h2>
+            <p className="mt-3 max-w-xl text-text-muted">
+              Compose it from verified blocks, share the link, and earn when it runs. On X, the JEBI extension opens
+              card links into the card.
+            </p>
+          </div>
+          <div className="flex w-full flex-wrap gap-3 md:w-auto md:justify-end">
+            <Link href="/compose" className="btn btn-light">Compose a card</Link>
+            <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
+            <a href={EXTENSION_ZIP} download className="btn btn-ghost"><Icon name="download" size={16} /> Install the extension</a>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
