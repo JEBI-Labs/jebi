@@ -146,6 +146,11 @@ export interface CallPostResponse {
     targetName: string;
     /** ETH sent with the call, formatted (e.g. "0.0101"). */
     value: string;
+    /**
+     * The minimum the call guarantees, quoted from the target when the tx was built (a block arg of
+     * source 'quoted'). Raw units as decimal strings. The summary already leads with it in words.
+     */
+    receive?: Array<{ token: `0x${string}`; symbol: string; decimals: number; minimum: string; expected: string; slippageBps: number }>;
   };
 }
 

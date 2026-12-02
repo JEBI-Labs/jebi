@@ -50,6 +50,7 @@ A block is plain data (`BlockDef`):
 | `account` | The executing wallet | — |
 | `creatorAddress` | The card creator (referral / fee recipient) | — |
 | `deadline` | `now + seconds` (unix) at build time | `seconds` |
+| `quoted` | A minimum received, quoted live when the tx is built: the target's own view for the same amounts, less `QUOTE_SLIPPAGE_BPS` (1%). No quote, no build (409 `No minimum could be quoted…`), never a floor of 1. Top-level `uint` args only. | `quote: { abi, args, output, outToken }` (see below) |
 | `tuple` | A struct, from nested specs in component order | `components: ArgSpec[]` |
 | `array` | An array `T[]` / `T[n]`, one spec per element | `items: ArgSpec[]` |
 
@@ -58,6 +59,32 @@ A block is plain data (`BlockDef`):
 `minLength`/`maxLength` (strings, default 1/256), `pattern` (full-match regex), `placeholder`.
 The same `param` may feed several places (e.g. `amount` → `amountIn` and `value`) if source and
 unit agree.
+
+### Quoted minimums
+
+A `quoted` arg names how to price the call it belongs to:
+
+| Field | Meaning |
+| --- | --- |
+| `abi` | A `view` function on the block's target, human-readable ABI (e.g. `quoteExactInput`). |
+| `args` | Its inputs in ABI order: `fixed`, or the block's **own** creator/user params (same source and unit). |
+| `output` | The output that holds the amount received: a name, or a dotted path into a named tuple (`result.amountOut`). |
+| `outToken` | The token received, for the card text: `{ param }` (one of the block's address params) or `{ fn }` (a no-arg view on the target returning it, e.g. `baseToken`). |
+
+At `POST` the server (`quotePost` → `@jebi/core` `quoteBlock`) calls the view with the amounts the
+transaction carries, **after** the fee-inclusive split when the stage is routed (the target receives
+the typed amount less the commission, so it is quoted on that), takes 1% off (rounded down) and puts
+it in the arg. The review then leads with `You receive at least N SYMBOL (quoted now, less 1%
+slippage).` and `review.receive[]` carries the figures (see protocol.md). An RPC failure, a revert
+(e.g. a graduated Ammora curve) or a zero quote stops the build with a 409; the card shows the text.
+
+Seed blocks with a quoted minimum: `ammora.curve.buy` (`quoteExactInput(includedAmountIn, false)` →
+`result.amountOut`, the very function the swap checks `minimumAmountOut` against) and
+`sae.launchpad.buy` (`quoteBuy(token, amountIn)` → `tokensOut`, selector `0x0d7a94f6` from the
+unverified bytecode, proven against `buy` by simulation). `allowPartialFill` stays `true` on the
+Ammora buy: the curve compares the minimum with what it actually fills, and the quote already
+prices a partial fill near graduation, so the floor holds either way. Changing a block this way
+changes its spec hash: run `pnpm --filter @jebi/contracts configure` (`setSpec`) after deploying.
 
 ### Units
 
@@ -103,7 +130,9 @@ never routed. Transfer and mint are ordinary declarative blocks.
 `validateBlockDef` runs on every seed block at load (so a bad edit fails the tests and the build):
 shape, category, chain id, address checksums, that `args` match the ABI's inputs in count and
 type (recursively for tuples/arrays), that units fit types, that `value` is only set on `payable`
-functions (or plain sends), that approvals reference numeric params, and that ids are unique.
+functions (or plain sends), that approvals reference numeric params, that a `quoted` arg is a
+top-level `uint` whose quote is a `view` reading only the block's own params into a `uint` output,
+and that ids are unique.
 
 ## Adding a partner block
 
@@ -135,11 +164,11 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `giwa.dojang.verify` | GIWA | GIWAFaucetExtension `0x63CC…6121` `payAndIssueEAS()` | 91342 | fixed 0.001 ETH fee | – | no |
 | `giwa.upname.register` | GIWA | UPNameRegistry `0x091D…9628` `register(name)` | 91342 | U `name` (a-z0-9-, 3–32) | – | no |
 | `giwa.faucet.test-token` | GIWA | VerifiedTokenFaucet `0xfe4b…e83e` `claim()` | 91342 | – (10 TEST / day) | – | no |
-| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, referrer = card creator) | 91342 | C `curve` (one of `AMMORA_CURVES`), U `amount` WETH | WETH → `target`, `amount` | no · **token: listed curves** |
+| `ammora.curve.buy` | Ammora | C `curve` `swapExactInputWithReferral` (buy, quoted `minimumAmountOut`, referrer = card creator) | 91342 | C `curve` (one of `AMMORA_CURVES`), U `amount` WETH | WETH → `target`, `amount` | no · **token: listed curves** |
 | `ammora.tamm.buy` | Ammora | tAMM pool `0x1EF9…BCf8` `swapExactIn(WETH, amount, 1, account, deadline, creator)` | 91342 | U `amount` WETH | WETH → pool, `amount` | no · **token** |
 | `ammora.tamm.stake` | Ammora | Season 2 staking `0x091d…3C27` `deposit(amount)` | 91342 | U `amount` tAMM (6 dp) | tAMM `0x10B3…8B06` → staking, `amount` | no |
 | `sae.teth.claim` | SAE | tETH `0xb3Bd…d44a` `claim()` | 91342 | – (0.5 tETH) | – | no |
-| `sae.launchpad.buy` | SAE | launchpad v2 `0xA238…9080` `buy(token, amountIn, 1)` | 91342 | C `token`, U `amount` tETH | – (pulls tETH itself) | no · **token** |
+| `sae.launchpad.buy` | SAE | launchpad v2 `0xA238…9080` `buy(token, amountIn, quoted minTokensOut)` | 91342 | C `token`, U `amount` tETH | – (pulls tETH itself) | no · **token** |
 | `giwater.earn.deposit` | Giwater Finance | earnUSD `0xBAC1…9f1A` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
 | `quadrix.qduo.faucet` | Quadrix Finance | qDUO faucet `0x4a8A…7add` `faucetAll()` | 91342 | – | – | no |
 | `quadrix.qduo.create` | Quadrix Finance | qDUO vault `0xa4DB…3162` `create(amounts, receiver)` | 91342 | – (fixed one-faucet basket) | mBTC + mWC → vault, fixed amounts | no |
@@ -154,10 +183,11 @@ Notes for card clients:
   `quadrix.qduo.create` 2 (mBTC, mWC); all others 0.
 - **Creator-picked targets come from a closed list.** `ammora.curve.buy`'s `curve` param has
   `options` (`AMMORA_CURVES` in the seed): the composer shows a picker, and any other address is
-  refused at card creation and when a stored card is built (web audit C-2/C-3). Nine curves are
-  offered (NEXIUM, Soul, Golden Cobalt, Pabal 2.0, Onyx Orbit, Static Cobalt, Numencash, Oshi,
-  ZeCash on Moralume); DexGate reached its migration threshold on 2026-12-01 and is kept as
-  `retired: true` (accepted for cards already made, no longer offered). Every stage summary
+  refused at card creation and when a stored card is built (web audit C-2/C-3). Seven curves are
+  offered, the one with the most room before graduation first (Oshi, Numencash, Static Cobalt,
+  Onyx Orbit, Pabal 2.0, Golden Cobalt, Soul; each migrates at 0.05 WETH of quote reserve).
+  NEXIUM, ZeCash on Moralume and DexGate have graduated and are kept as `retired: true`
+  (accepted for cards already made, no longer offered). Every stage summary
   carries `target` (what the wallet calls) and `spenders` (whom it approves: the JebiRouter when
   token-routed, else the block's approval spender) for the card UI to display.
 - **Live pre-checks (Ammora).** Before `POST /api/calls/{id}` hands out a transaction it reads the

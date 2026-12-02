@@ -15,17 +15,19 @@ const ctx = (over: Partial<Parameters<typeof buildBlockTx>[1]> = {}) => ({
 });
 const DEXGATE = '0x28ba204D436bEd962c97a14688137DA04d5451dE';
 const NEXIUM = '0x3A0d0B799B36aD548C806a27230E17a76489ea00';
+const OSHI = '0xB3B39F604E94269A9c07CfBf3FdeD59507288bfb';
+const ZECMORA = '0x4B08Ef6356Bf5E2a7913732eb8Ea4dF1C14E4d67';
 
 describe('AMMORA_CURVES', () => {
-  it('lists the ten checked curves, checksummed and unique, with only DexGate retired', () => {
+  it('lists the ten checked curves, checksummed and unique, the graduated ones retired', () => {
     expect(AMMORA_CURVES).toHaveLength(10);
     for (const c of AMMORA_CURVES) expect(getAddress(c.value)).toBe(c.value);
     expect(new Set(AMMORA_CURVES.map((c) => c.value.toLowerCase())).size).toBe(10);
-    expect(AMMORA_CURVES.filter((c) => 'retired' in c && c.retired).map((c) => c.value)).toEqual([DEXGATE]);
-    expect(AMMORA_CURVES[0]).toEqual({ value: NEXIUM, label: 'NEXIUM (NXM)' });
+    expect(AMMORA_CURVES.filter((c) => 'retired' in c && c.retired).map((c) => c.value)).toEqual([NEXIUM, ZECMORA, DEXGATE]);
+    expect(AMMORA_CURVES[0]).toEqual({ value: OSHI, label: 'Oshi (OSHI)' });
     expect(AMMORA_CURVES.map((c) => c.label)).toEqual([
-      'NEXIUM (NXM)', 'Soul (SOUL)', 'Golden Cobalt (GOLCOBA)', 'Pabal 2.0 (PABAL)', 'Onyx Orbit (ONYORBI)',
-      'Static Cobalt (STACOBA)', 'Numencash (NUMEN)', 'Oshi (OSHI)', 'ZeCash on Moralume (ZECMORA)', 'DexGate (DXGT)',
+      'Oshi (OSHI)', 'Numencash (NUMEN)', 'Static Cobalt (STACOBA)', 'Onyx Orbit (ONYORBI)', 'Pabal 2.0 (PABAL)',
+      'Golden Cobalt (GOLCOBA)', 'Soul (SOUL)', 'NEXIUM (NXM)', 'ZeCash on Moralume (ZECMORA)', 'DexGate (DXGT)',
     ]);
   });
 
@@ -33,7 +35,7 @@ describe('AMMORA_CURVES', () => {
     const b = get('ammora.curve.buy');
     const tr = { address: '0x7E05B723abf92141474b7cF6d54c4447828c6f65', feeBps: 100 } as const;
     for (const c of AMMORA_CURVES) {
-      expect(buildBlockTx(b, ctx({ creatorParams: { curve: c.value }, userParams: { amount: '0.01' } })).to).toBe(c.value);
+      expect(buildBlockTx(b, { ...ctx({ creatorParams: { curve: c.value }, userParams: { amount: '0.01' } }), quotes: { minimumAmountOut: 1n } }).to).toBe(c.value);
       expect(isTokenRouted(b, tr as never, { curve: c.value })).toBe(true);
     }
     expect(() => resolveChainCard({ stages: [{ blockId: 'ammora.curve.buy', params: { curve: DEXGATE } }] })).not.toThrow();
@@ -41,13 +43,13 @@ describe('AMMORA_CURVES', () => {
 });
 
 describe('closed-list pickers', () => {
-  it('offers the live curves with a short address, DexGate left out, the first preselected', () => {
+  it('offers the live curves with a short address, the graduated ones left out, the first preselected', () => {
     const [curve] = blockCreatorParams(get('ammora.curve.buy'));
     const picks = pickerOptions(curve)!;
-    expect(picks).toHaveLength(9);
-    expect(picks[0]).toEqual({ value: NEXIUM, label: 'NEXIUM (NXM) · 0x3A0d…ea00' });
-    expect(picks.some((p) => p.value === DEXGATE)).toBe(false);
-    expect(initialParamValue(curve)).toBe(NEXIUM);
+    expect(picks).toHaveLength(7);
+    expect(picks[0]).toEqual({ value: OSHI, label: 'Oshi (OSHI) · 0xB3B3…8bfb' });
+    expect(picks.some((p) => [DEXGATE, NEXIUM, ZECMORA].includes(p.value))).toBe(false);
+    expect(initialParamValue(curve)).toBe(OSHI);
   });
   it('free params have no picker and start empty', () => {
     const [recipient] = blockCreatorParams(get('jebi.eth.transfer'));

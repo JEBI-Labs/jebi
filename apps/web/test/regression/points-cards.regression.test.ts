@@ -49,6 +49,8 @@ const routerLog = (eventName: 'CallRouted' | 'Paid' | 'TokenCallRouted', args: R
 const pad = (a: string) => `0x${a.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
+const Q = [{ arg: 'minimumAmountOut', expected: 1000n * 10n ** 18n, minimum: 990n * 10n ** 18n, slippageBps: 100, token: '0x1234567890123456789012345678901234567890' as `0x${string}`, symbol: 'NXM', decimals: 18 }];
+
 describe('REGRESSION MOI points (web audit M-1…M-4, V2-04)', () => {
   it('M-1: publishing earns nothing; the +20 is paid once, on the first verified run by someone else (never for a self-run or a legacy card)', () => {
     const limits = DEFAULT_POINTS_LIMITS;
@@ -217,12 +219,12 @@ describe('REGRESSION card creation (web audit C-1…C-4)', () => {
     const curve = AMMORA_CURVES[0].value.toLowerCase();
     const card = chainCard([{ blockId: 'ammora.curve.buy', params: { curve: AMMORA_CURVES[0].value } }]);
     expect(stageSummaries(card)[0]).toMatchObject({ target: curve, spenders: [curve], approve: [{ token: WETH, symbol: 'WETH', spender: curve, spenderName: 'Ammora' }] });
-    const post = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n });
+    const post = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n, quotes: Q });
     expect(post.review).toMatchObject({ approvals: [{ token: WETH, symbol: 'WETH', amount: '5', spender: curve, spenderName: 'Ammora' }], targetName: 'Ammora' });
-    expect(post.review!.summary).toMatch(/^Approve 5 WETH for Ammora \(0x/);
+    expect(post.review!.summary).toMatch(/^You receive at least 990 NXM \(quoted now, less 1% slippage\)\. Approve 5 WETH for Ammora \(0x/);
     // Routed: the router is the named spender, with the exact total (amount + fee), which is the
     // typed figure (the commission is included in it).
-    const routed = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n, router: ROUTER });
+    const routed = toPostResponse(card, { amount: '5' }, VICTIM as `0x${string}`, { baseUrl: BASE, stampSchemaUid: `0x${'1'.repeat(64)}`, now: 1_800_000_000n, router: ROUTER, quotes: Q });
     expect(routed.review!.approvals[0]).toMatchObject({ spenderName: 'JEBI router', amount: '5', spender: ROUTER.address });
     expect(routed.review!.targetName).toBe('JEBI router → Ammora');
     const approve = decodeFunctionData({ abi: parseAbi(['function approve(address,uint256)']), data: routed.approvals![0].data });

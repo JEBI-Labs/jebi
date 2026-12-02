@@ -12,10 +12,12 @@
  *   account         — the executing wallet
  *   creatorAddress  — the card creator's wallet (referral / fee-recipient args)
  *   deadline        — now + N seconds, computed when the tx is built
+ *   quoted          — a minimum received, quoted live from the target's own view function when
+ *                     the tx is built, less QUOTE_SLIPPAGE_BPS (see QuoteSpec)
  *   tuple / array   — a struct or array built from nested specs, in ABI order
  */
 import {
-  encodeFunctionData, parseAbi, parseUnits, isAddress,
+  encodeFunctionData, decodeFunctionResult, decodeAbiParameters, parseAbi, parseUnits, isAddress,
   type AbiFunction, type AbiParameter,
 } from 'viem';
 import type { TxPayload } from './types';
@@ -82,6 +84,7 @@ export type ArgSpec =
   | ({ source: 'creator' | 'user'; name?: string } & ParamSpec)
   | { source: 'account' | 'creatorAddress'; name?: string }
   | { source: 'deadline'; name?: string; seconds: number }
+  | { source: 'quoted'; name?: string; quote: QuoteSpec }
   | { source: 'tuple'; name?: string; components: ArgSpec[] }
   | { source: 'array'; name?: string; items: ArgSpec[] };
 
@@ -206,6 +209,25 @@ export interface ParamField {
   options?: ParamOption[];
 }
 
+/** Slippage allowed under a quoted minimum, in basis points (1%). */
+export const QUOTE_SLIPPAGE_BPS = 100;
+
+/**
+ * How to quote a minimum-received arg: a view function on the block's target that prices this
+ * very call. The server calls it with the same amounts the transaction carries (after the router's
+ * fee-inclusive split), reads `output`, and passes output × (1 − slippage) as the arg.
+ */
+export interface QuoteSpec {
+  /** The view function, human-readable ABI (e.g. quoteExactInput). */
+  abi: string;
+  /** Its arguments, in ABI order: fixed values or the block's own creator/user params. */
+  args: ArgSpec[];
+  /** The output that holds the amount received: an output name, or a dotted path into a tuple. */
+  output: string;
+  /** The token received: one of the block's address params, or a no-arg view on the target that returns it. */
+  outToken: { param: string } | { fn: string };
+}
+
 /** Context for building a block's transaction. */
 export interface BuildBlockContext {
   /** Values the creator filled when composing the card (as stored). */
@@ -220,6 +242,8 @@ export interface BuildBlockContext {
   now: bigint;
   /** Builtin-only inputs. */
   builtin?: { stampSchemaUid?: `0x${string}` };
+  /** Quoted minimums by arg name (see quoteBlock); a block with a quoted arg cannot build without it. */
+  quotes?: Record<string, bigint>;
 }
 
 export class BlockError extends Error {
@@ -538,7 +562,7 @@ function validateParamSpec(spec: ParamSpec, where: string): void {
   }
 }
 
-function validateArgs(specs: unknown, params: readonly AbiParameter[], where: string): void {
+function validateArgs(specs: unknown, params: readonly AbiParameter[], where: string, nested = false): void {
   if (!Array.isArray(specs)) throw new BlockError(`${where}: args must be an array`);
   if (specs.length !== params.length) {
     throw new BlockError(`${where}: expected ${params.length} args for the abi, got ${specs.length}`);
@@ -567,10 +591,15 @@ function validateArgs(specs: unknown, params: readonly AbiParameter[], where: st
         if (!/^u?int\d*$/.test(p.type)) throw new BlockError(`${at}: deadline needs an integer arg, abi has ${p.type}`);
         if (!Number.isInteger(spec.seconds) || spec.seconds <= 0) throw new BlockError(`${at}: deadline seconds must be a positive integer`);
         return;
+      case 'quoted':
+        if (nested) throw new BlockError(`${at}: a quoted arg must be a top-level arg of the call`);
+        if (!/^uint\d*$/.test(p.type)) throw new BlockError(`${at}: quoted needs a uint arg, abi has ${p.type}`);
+        validateQuoteSpec(spec.quote, at);
+        return;
       case 'tuple': {
         const comps = (p as { components?: readonly AbiParameter[] }).components;
         if (p.type !== 'tuple' || !comps) throw new BlockError(`${at}: tuple spec needs a tuple arg, abi has ${p.type}`);
-        validateArgs(spec.components, comps, at);
+        validateArgs(spec.components, comps, at, true);
         return;
       }
       case 'array': {
@@ -579,7 +608,7 @@ function validateArgs(specs: unknown, params: readonly AbiParameter[], where: st
         if (!Array.isArray(spec.items)) throw new BlockError(`${at}: array spec needs items`);
         if (arr.length !== null && spec.items.length !== arr.length) throw new BlockError(`${at}: ${p.type} needs ${arr.length} items`);
         const inner = { ...p, type: arr.inner } as AbiParameter;
-        validateArgs(spec.items, spec.items.map(() => inner), at);
+        validateArgs(spec.items, spec.items.map(() => inner), at, true);
         return;
       }
       default:
@@ -661,6 +690,21 @@ export function validateBlockDef(input: unknown): asserts input is BlockDef {
     if (!prev) { byName.set(o.spec.param, o); continue; }
     if (prev.spec.source !== o.spec.source || unitKey(resolvedUnit(prev)) !== unitKey(resolvedUnit(o))) {
       throw new BlockError(`${where}: param ${o.spec.param} is declared twice with different source or unit`);
+    }
+  }
+
+  for (const { arg, spec } of quotedArgs(b)) {
+    const occ: ParamOccurrence[] = [];
+    walkArgs(spec.args, abiFunction(spec.abi).inputs, occ);
+    for (const o of occ) {
+      const own = byName.get(o.spec.param);
+      if (!own || own.spec.source !== o.spec.source || unitKey(resolvedUnit(own)) !== unitKey(resolvedUnit(o))) {
+        throw new BlockError(`${where}.${arg}: the quote's param ${o.spec.param} must be one of the call's params, same source and unit`);
+      }
+    }
+    if ('param' in spec.outToken) {
+      const own = byName.get(spec.outToken.param);
+      if (!own || resolvedUnit(own) !== 'address') throw new BlockError(`${where}.${arg}: outToken param ${spec.outToken.param} must be an address param of the call`);
     }
   }
 
@@ -821,6 +865,11 @@ function buildArgs(
       case 'account': return ctx.account;
       case 'creatorAddress': return ctx.creator;
       case 'deadline': return ctx.now + BigInt(spec.seconds);
+      case 'quoted': {
+        const v = ctx.quotes?.[spec.name ?? p.name ?? ''];
+        if (v === undefined || v <= 0n) throw new BlockError(NO_QUOTE);
+        return v;
+      }
       case 'tuple': {
         const comps = (p as { components: readonly AbiParameter[] }).components;
         const vals = buildArgs(spec.components, comps, r, ctx);
@@ -875,6 +924,9 @@ export function buildBlockTx(block: BlockDef, ctx: BuildBlockContext): TxPayload
   if (block.abi === '') return { to, data: '0x', value: value.toString(), chainId: block.chainId };
 
   const fn = abiFunction(block.abi);
+  for (const { arg } of quotedArgs(block)) {
+    if (!(ctx.quotes?.[arg] && ctx.quotes[arg] > 0n)) throw new QuoteError(NO_QUOTE);
+  }
   let data: `0x${string}`;
   try {
     data = encodeFunctionData({ abi: [fn], functionName: fn.name, args: buildArgs(block.args, fn.inputs, r, ctx) });
@@ -937,4 +989,158 @@ export function renderBlockMessage(block: BlockDef, ctx: Pick<BuildBlockContext,
   if (!block.message) return block.name;
   const lookup = (k: string) => rawString(ctx.userParams?.[k] ?? ctx.creatorParams?.[k]);
   return block.message.replace(/\{(\w+)\}/g, (_m, k: string) => lookup(k));
+}
+
+// ---------------------------------------------------------------------------
+// Quoted minimums
+// ---------------------------------------------------------------------------
+
+/** Card text when a quoted arg could not be quoted: the build stops instead of sending no floor. */
+export const NO_QUOTE = 'No minimum could be quoted for this trade, so it was not built. Try again in a moment.';
+
+export class QuoteError extends BlockError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuoteError';
+  }
+}
+
+const OUTPUT_PATH_RE = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+const FN_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+
+/** The ABI output a dotted path names ("result.amountOut"), or undefined. */
+function outputAt(outputs: readonly AbiParameter[], path: string): { index: number[]; param: AbiParameter } | undefined {
+  let params = outputs;
+  const index: number[] = [];
+  let found: AbiParameter | undefined;
+  for (const part of path.split('.')) {
+    const i = params.findIndex((o) => o.name === part);
+    if (i < 0) return undefined;
+    index.push(i);
+    found = params[i];
+    params = (found as { components?: readonly AbiParameter[] }).components ?? [];
+  }
+  return found && { index, param: found };
+}
+
+function validateQuoteSpec(q: QuoteSpec, at: string): void {
+  if (!q || typeof q !== 'object') throw new BlockError(`${at}: quoted needs a quote spec`);
+  if (typeof q.abi !== 'string') throw new BlockError(`${at}: quote.abi must be a string`);
+  const fn = abiFunction(q.abi);
+  if (fn.stateMutability !== 'view' && fn.stateMutability !== 'pure') throw new BlockError(`${at}: quote function ${fn.name} must be view`);
+  validateArgs(q.args, fn.inputs, `${at}.quote`, true);
+  if (typeof q.output !== 'string' || !OUTPUT_PATH_RE.test(q.output)) throw new BlockError(`${at}: quote.output must name an output`);
+  const out = outputAt(fn.outputs, q.output);
+  if (!out || !/^uint\d*$/.test(out.param.type)) throw new BlockError(`${at}: quote.output ${q.output} must name a uint output of ${fn.name}`);
+  const t = q.outToken as { param?: unknown; fn?: unknown } | undefined;
+  const ok = t && typeof t === 'object' && ((typeof t.param === 'string' && t.fn === undefined) || (typeof t.fn === 'string' && FN_NAME_RE.test(t.fn) && t.param === undefined));
+  if (!ok) throw new BlockError(`${at}: quote.outToken must be { param } or { fn }`);
+}
+
+/** The block's quoted args, by arg name (top-level args only, see validateArgs). */
+export function quotedArgs(block: Pick<BlockDef, 'abi' | 'args' | 'builtin'>): Array<{ arg: string; spec: QuoteSpec }> {
+  if (!block.abi || block.builtin) return [];
+  const fn = abiFunction(block.abi);
+  return block.args.flatMap((a, i) => (a.source === 'quoted' ? [{ arg: a.name ?? fn.inputs[i]?.name ?? String(i), spec: a.quote }] : []));
+}
+
+/** One quote to read for a build: the view call and where the token received comes from. */
+export interface BlockQuoteCall {
+  arg: string;
+  call: { to: `0x${string}`; data: `0x${string}` };
+  /** The token received, or the call that returns it. */
+  outToken: `0x${string}` | { to: `0x${string}`; data: `0x${string}` };
+  spec: QuoteSpec;
+}
+
+/** The view calls that quote a block's minimums for one execution (same params as the tx). */
+export function blockQuoteCalls(block: BlockDef, ctx: BuildBlockContext): BlockQuoteCall[] {
+  const quoted = quotedArgs(block);
+  if (!quoted.length) return [];
+  const r = resolveAll(block, ctx);
+  const to = blockTarget(block, ctx.creatorParams);
+  return quoted.map(({ arg, spec }) => {
+    const fn = abiFunction(spec.abi);
+    const data = encodeFunctionData({ abi: [fn], functionName: fn.name, args: buildArgs(spec.args, fn.inputs, r, ctx) });
+    const outToken = 'param' in spec.outToken
+      ? r.values.get(spec.outToken.param) as `0x${string}`
+      : { to, data: encodeFunctionData({ abi: parseAbi([`function ${spec.outToken.fn}() view returns (address)`]), functionName: spec.outToken.fn }) };
+    return { arg, call: { to, data }, outToken, spec };
+  });
+}
+
+/** Reads the amount a quote call returned (QuoteSpec.output). */
+export function readQuoteOutput(spec: QuoteSpec, data: `0x${string}`): bigint {
+  const fn = abiFunction(spec.abi);
+  const out = outputAt(fn.outputs, spec.output);
+  let v: unknown;
+  try {
+    const decoded = decodeFunctionResult({ abi: [fn], functionName: fn.name, data });
+    // One output decodes to the value itself; several to an array; named tuples to objects.
+    v = (fn.outputs.length === 1 ? [decoded] : decoded as unknown[])[out!.index[0]];
+    for (const part of spec.output.split('.').slice(1)) v = (v as Record<string, unknown> | undefined)?.[part];
+  } catch {
+    throw new QuoteError(NO_QUOTE);
+  }
+  if (typeof v !== 'bigint') throw new QuoteError(NO_QUOTE);
+  return v;
+}
+
+/** The minimum to require: the quoted amount less `slippageBps`, rounded down. */
+export function quotedMinimum(expected: bigint, slippageBps = QUOTE_SLIPPAGE_BPS): bigint {
+  if (!Number.isInteger(slippageBps) || slippageBps < 0 || slippageBps >= 10_000) throw new QuoteError('invalid slippage');
+  return (expected * BigInt(10_000 - slippageBps)) / 10_000n;
+}
+
+/** What `eth_call` needs: viem's PublicClient fits. */
+export interface QuoteClient {
+  call(args: { to: `0x${string}`; data: `0x${string}` }): Promise<{ data?: `0x${string}` }>;
+}
+
+/** One quoted minimum, with what the card shows. */
+export interface QuotedMinimum {
+  arg: string;
+  /** The amount the target quoted for this call right now (raw units). */
+  expected: bigint;
+  /** What the transaction requires: expected less the slippage. */
+  minimum: bigint;
+  slippageBps: number;
+  token: `0x${string}`;
+  symbol: string;
+  decimals: number;
+}
+
+const ERC20_META = parseAbi(['function symbol() view returns (string)', 'function decimals() view returns (uint8)']);
+
+/**
+ * Quotes every quoted arg of a block for one execution: calls the target's quote view with the
+ * very amounts the tx will carry and applies the slippage. Throws a QuoteError (never returns a
+ * floor of 1) when the target cannot quote, the RPC fails, or the quote is zero.
+ */
+export async function quoteBlock(client: QuoteClient, block: BlockDef, ctx: BuildBlockContext, slippageBps = QUOTE_SLIPPAGE_BPS): Promise<QuotedMinimum[]> {
+  const calls = blockQuoteCalls(block, ctx);
+  const read = async (c: { to: `0x${string}`; data: `0x${string}` }) => {
+    let res: { data?: `0x${string}` };
+    try { res = await client.call(c); } catch { throw new QuoteError(NO_QUOTE); }
+    if (!res.data || res.data === '0x') throw new QuoteError(NO_QUOTE);
+    return res.data;
+  };
+  return Promise.all(calls.map(async (q) => {
+    const expected = readQuoteOutput(q.spec, await read(q.call));
+    const minimum = quotedMinimum(expected, slippageBps);
+    if (minimum <= 0n) throw new QuoteError(NO_QUOTE);
+    let token: `0x${string}`;
+    if (typeof q.outToken === 'string') token = q.outToken;
+    else {
+      const [t] = decodeAbiParameters([{ type: 'address' }], await read(q.outToken));
+      token = t;
+    }
+    let symbol = 'tokens';
+    let decimals = 18;
+    try {
+      symbol = decodeFunctionResult({ abi: ERC20_META, functionName: 'symbol', data: await read({ to: token, data: encodeFunctionData({ abi: ERC20_META, functionName: 'symbol' }) }) });
+      decimals = Number(decodeFunctionResult({ abi: ERC20_META, functionName: 'decimals', data: await read({ to: token, data: encodeFunctionData({ abi: ERC20_META, functionName: 'decimals' }) }) }));
+    } catch { /* the minimum still holds; the card names the token generically */ }
+    return { arg: q.arg, expected, minimum, slippageBps, token, symbol, decimals };
+  }));
 }
