@@ -184,6 +184,7 @@ operator view (defaults, secrets, live values) is [operations.md](./operations.m
 | `JEBI_ROUTER`, `JEBI_FEE_BPS` | Commission router and its fee (must equal the router's on-chain `feeBps`). Off → every call direct. `JEBI_ROUTER_V2` is ignored and reported as a problem. |
 | `JEBI_STATS_FROM_BLOCK` | Optional. First block the dashboard scans for router events when `JEBI_ROUTER` is not the manifest's router (a redeployed router). Unset for the manifest router. |
 | `JEBI_REGISTRY` | On-chain registry marks. Off → seed flags only. |
+| `AMMORA_REFRESH_MINUTES`, `AMMORA_TOP_N`, `AMMORA_MIN_NET_BUY_WETH`, `AMMORA_MAX_PROGRESS_PERCENT` | The live Ammora curve list (15 min, top 20, 0.01 WETH, 90%; `0` minutes = off, static list only). See [registry.md](registry.md#live-options-ammora-curves). |
 | `JEBI_RELAYER_KEY`, `JEBI_SPONSOR_*`, `JEBI_RELAYER_*` | Relayer sponsorship and its policy. |
 | `JEBI_PAYMASTER`, `JEBI_PAYMASTER_SIGNER_KEY`, `JEBI_PAYMASTER_*`, `JEBI_BUNDLER`, `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` | ERC-7677 paymaster, private bundler, and the client hand-off. |
 | `JEBI_IMAGE_*`, `JEBI_ADMIN_TOKEN` | Picture uploads and takedown. |
