@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BakCard } from "@jebi/ui";
 import { CHAIN_ID, type CallGetResponse } from "@jebi/core";
 import { FAUCETS, SEPOLIA_FAUCET, SEPOLIA_ID, chainName, explorerTxUrlFor } from "../_lib/site";
@@ -10,6 +9,10 @@ import { useWalletUI } from "./wallet";
 import { useBalanceReader } from "./useBalanceReader";
 import { Icon } from "./ui/Icon";
 import { useToast } from "./ui/Toast";
+import { GATE_SETTLE_MS, SiteLink, useEmbed } from "./embed-context";
+
+/** The run button's label when the card hands over to its own page (embeds only). */
+export const OPEN_ON_SITE = "Open on jebi.app";
 
 /** Where the card photographs live (pre-sized copies of design/img, one per call type). */
 export const CARD_PICTURES = "/img/cards";
@@ -42,8 +45,14 @@ export function RunnableCard({
   lazy,
   openLink = true,
   doneNudge,
+  variant = "full",
+  trust = false,
 }: {
   meta: CallGetResponse;
+  /** 'compact': the lower card (embeds). 'full': the photograph fills the card (the site). */
+  variant?: "full" | "compact";
+  /** Spell out the block trust in the meta line without the detail view's stage list. */
+  trust?: boolean;
   showComposeNudge?: boolean;
   /** Shown under the card once the whole card has run (replaces the compose nudge). */
   doneNudge?: React.ReactNode;
@@ -60,11 +69,38 @@ export function RunnableCard({
 }) {
   const r = useCardRunner(initialMeta);
   const { meta, state, help } = r;
-  const { availability } = useWalletUI();
+  const { availability, connectWallet } = useWalletUI();
   const toast = useToast();
   const getBalance = useBalanceReader();
   const shortId = shortIdOf(initialMeta);
   const verified = meta.creator.dojang.verified && (meta.trust ? meta.trust.blocksVerified : true);
+
+  // ---- inside a partner's frame (/embed) ----
+  // The run button reads "Open on jebi.app" (a new tab) while the visibility gate is closed, when
+  // this browser has no wallet in the frame, or when connecting gave up (no wallet, no answer).
+  const embed = useEmbed();
+  const [connectGaveUp, setConnectGaveUp] = useState(false);
+  const noWalletHere = availability === "install" || availability === "open-in-app" || connectGaveUp;
+  const openOnSite = embed.embedded && (!embed.gateOpen || (!r.isConnected && noWalletHere));
+  const openSite = () => {
+    if (embed.openUrl) window.open(embed.openUrl, "_blank", "noopener");
+  };
+  const settling = () => embed.embedded && performance.now() - embed.gateOpenedAt < GATE_SETTLE_MS;
+  const onExecute: typeof r.onExecute = !embed.embedded ? r.onExecute : async (call, values) => {
+    if (openOnSite) return openSite();
+    if (settling()) return;
+    if (!r.isConnected) {
+      const result = await connectWallet();
+      if (result === "no-wallet" || result === "timeout") setConnectGaveUp(true);
+      return;
+    }
+    return r.onExecute(call, values);
+  };
+  const onExecuteBatch: typeof r.onExecuteBatch = !embed.embedded ? r.onExecuteBatch : async (values) => {
+    if (openOnSite) return openSite();
+    if (settling()) return;
+    return r.onExecuteBatch(values);
+  };
 
   // Points earned: a toast, once per credited claim.
   const announced = useRef<string | null>(null);
@@ -76,9 +112,9 @@ export function RunnableCard({
     toast({
       tone: "points",
       title: `+${r.claim.points ?? 10} MOI`,
-      body: <>Points credited for this run. <Link className="link" href="/points">See your points</Link></>,
+      body: <>Points credited for this run. <SiteLink embedded={embed.embedded} className="link" href="/points">See your points</SiteLink></>,
     });
-  }, [r.claim, r.lastTx, toast]);
+  }, [embed.embedded, r.claim, r.lastTx, toast]);
 
   const stageChain = meta.chainId ?? CHAIN_ID;
   const notes = (
@@ -131,7 +167,9 @@ export function RunnableCard({
             {r.claim.status === "pending" && "Crediting your MOI points…"}
             {r.claim.status === "already" && "Points for this transaction were already credited."}
             {r.claim.status === "failed" && "Your transaction confirmed, but points could not be credited right now."}
-            {r.claim.status === "link-required" && <>Transaction confirmed. <Link className="link" href="/points">Link X on the Points page</Link> to earn MOI on future runs.</>}
+            {r.claim.status === "link-required" && (embed.embedded
+              ? <>Transaction confirmed. <SiteLink embedded className="link" href="/points">Link X on jebi.app to earn MOI</SiteLink> on future runs.</>
+              : <>Transaction confirmed. <SiteLink embedded={false} className="link" href="/points">Link X on the Points page</SiteLink> to earn MOI on future runs.</>)}
             {r.claim.status === "before-link" && "This transaction confirmed before you linked X. Your next eligible run can earn MOI."}
           </span>
         </p>
@@ -146,19 +184,19 @@ export function RunnableCard({
     <div className={`card-slot flex flex-col gap-3${fill ? " h-full" : ""}`}>
       <BakCard
         key={`${meta.label}:${meta.stage ?? 0}`}
-        variant="full"
+        variant={variant}
         pictureBase={CARD_PICTURES}
         imageOrigins={IMAGE_ORIGINS}
         meta={meta}
         state={state}
-        onExecute={r.onExecute}
+        onExecute={onExecute}
         {...(r.sponsored && !r.batch ? { amount: "Gas free · sponsored" } : {})}
         onRetry={r.onRetry}
         onNext={r.onNext}
         batch={r.batch}
-        onExecuteBatch={r.onExecuteBatch}
+        onExecuteBatch={onExecuteBatch}
         showStages={detail}
-        showTrust={detail}
+        showTrust={detail || trust}
         showCommission={detail}
         fill={fill}
         inert={inert}
@@ -166,7 +204,7 @@ export function RunnableCard({
         lit={delivered === undefined ? undefined : delivered && verified}
         openHref={openLink && shortId ? `/b/${shortId}` : undefined}
         points={r.claim?.status === "credited" ? (r.claim.points ?? 10) : undefined}
-        buttonLabel={r.isConnected ? undefined : availability === "open-in-app" ? "Open in a wallet app" : "Connect wallet"}
+        buttonLabel={openOnSite ? OPEN_ON_SITE : r.isConnected ? undefined : availability === "open-in-app" ? "Open in a wallet app" : "Connect wallet"}
         getBalance={r.isConnected ? getBalance : undefined}
         notice={hasNotice ? notes : undefined}
         txUrl={(hash) => explorerTxUrlFor(hash, r.lastTx?.chainId ?? meta.chainId ?? CHAIN_ID)}
@@ -175,11 +213,11 @@ export function RunnableCard({
         <p className="sr-only" aria-live="polite" data-testid="points-claim">+{r.claim.points ?? 10} MOI points credited.</p>
       )}
       {doneNudge && r.finished && doneNudge}
-      {showComposeNudge && !doneNudge && r.finished && (
+      {showComposeNudge && !embed.embedded && !doneNudge && r.finished && (
         <div className="callout callout-success items-center" data-testid="compose-nudge">
           <Icon name="check" />
           <span className="flex-1"><strong>Done.</strong> Make one of your own and earn when people run it.</span>
-          <Link href="/compose" className="btn btn-quiet btn-sm">Compose</Link>
+          <SiteLink embedded={false} href="/compose" className="btn btn-quiet btn-sm">Compose</SiteLink>
         </div>
       )}
     </div>

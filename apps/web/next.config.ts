@@ -19,12 +19,20 @@ const PAGE_HEADERS = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
 ];
 
+/**
+ * Card embeds (/embed/<shortId>, docs/operations.md "Card embeds"): the same headers minus the two
+ * that forbid framing; proxy.ts adds `frame-ancestors` from JEBI_EMBED_PARTNERS at runtime. The
+ * page rule must not match /embed/: its CSP would be sent too, and with two policies 'none' wins.
+ */
+const EMBED_HEADERS = PAGE_HEADERS.filter((h) => h.key !== "X-Frame-Options" && h.key !== "Content-Security-Policy");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
-      // Everything except /api/*.
-      { source: "/((?!api/).*)", headers: PAGE_HEADERS },
+      // Everything except /api/* and /embed/*.
+      { source: "/((?!api/|embed/).*)", headers: PAGE_HEADERS },
+      { source: "/embed/:path+", headers: EMBED_HEADERS },
       { source: "/api/:path*", headers: [HSTS] },
     ];
   },

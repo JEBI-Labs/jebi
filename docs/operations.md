@@ -115,6 +115,9 @@ sweep (its key is not in this hand-off).
 | `JEBI_FEATURED_CREATORS` | no | — | Official wallets whose cards the home page hero deals first, e.g. `0x18c9bC617aE03be5D877e49598c1485AE28EaC18` (comma-separated) | hero ranks all cards by runs |
 | `JEBI_FEATURED_CARDS` | no | — | Card short ids dealt first in the hero, in this order, before the official wallets' other cards (comma-separated) | official wallets' cards newest first |
 | `JEBI_FEATURED_EXCLUDE` | no | — | Card short ids never dealt in the hero (official or not) and never listed in the `/explore` spotlight; they stay in the `/explore` deck and at their link | nothing excluded |
+| `JEBI_EMBED_PARTNERS` | no | — | Partner sites allowed to frame `/embed/<shortId>`: `<slug>=<origin>[ <origin>...]`, comma-separated. To enable the first partner: `ammora=https://ammora.org` ([Card embeds](#card-embeds)) | no site may frame a card |
+| `JEBI_EMBED_SPONSOR` | no | — | Partner slugs whose frames may use sponsored gas (comma-separated) | frames always run paid |
+| `JEBI_EMBED_EXCLUDE` | no | — | Card short ids and creator addresses that never render in a frame (comma-separated) | nothing excluded |
 
 Every value is validated once at boot (`apps/web/src/lib/config.ts`). A malformed value turns **its
 feature off** and is logged as an `{"event":"config_problem"}` line (and listed by name in
@@ -136,6 +139,62 @@ save ("Save and deploy"; no rebuild needed). Each instance also caches the hero 
 browsers for 30 s. A malformed entry is skipped and reported as a `featured` config problem.
 Publishing the featured cards: `pnpm --filter @jebi/contracts publish-featured` (see
 `contracts/scripts/publish-featured.ts`).
+
+### Card embeds
+
+A partner site shows one card with an iframe of `/embed/<shortId>`; its visitors run the card
+there with their own wallet. That route is the only one a page may frame (`apps/web/src/proxy.ts`,
+`apps/web/src/lib/embed-partners.ts`); every other page keeps `X-Frame-Options: DENY` and
+`frame-ancestors 'none'`.
+
+- **Who may frame it:** `JEBI_EMBED_PARTNERS`, read at runtime by the proxy, which sends
+  `Content-Security-Policy: frame-ancestors <origins>` and `Cache-Control: private, no-store` on
+  `/embed/*`. The code default is empty: nothing can frame a card until it is set. Each origin is
+  exactly `https://host[:port]` (no path, no `*`); list every origin a partner serves from (apex,
+  `www.`, app subdomain, staging). One malformed entry turns framing off entirely and logs a
+  `config_problem` line with `feature: "embed"`. The header shows the whole list to anyone.
+- **Value to set when enabling the first partner** (Render dashboard, service `jebi-app` →
+  Environment; not in `render.yaml`):
+
+  ```
+  JEBI_EMBED_PARTNERS=ammora=https://ammora.org
+  ```
+
+  Add `https://www.ammora.org` or other origins after the slug, space-separated, if Ammora serves
+  the page from them too.
+- **Which cards render:** signed, by a Dojang-verified creator, every block in the registry, steps
+  that still resolve, and neither the short id nor the creator address in `JEBI_EMBED_EXCLUDE`.
+  Anything else renders "This card can't be embedded." with a link to jebi.app (HTTP 404).
+  Partners should hard-code short ids and never build the iframe `src` from user input.
+- **Sponsored gas:** off in every frame unless the partner's slug is in `JEBI_EMBED_SPONSOR`
+  (decided in the server render). Leave it empty until the wallet test matrix
+  ([wallets.md](wallets.md)) shows the typed-data prompt naming jebi.app.
+- **Attribution (logs only):** each frame load logs `{"event":"embed_view","shortId",
+  "partner","embeddable","reason"}`. `partner` is the `?partner=` slug only when it is configured,
+  the request has `Sec-Fetch-Dest: iframe` and the Referer's origin is one of that partner's
+  origins; otherwise `null`. A run's claim carries a self-reported `via` (`embed` or
+  `embed:<slug>`), logged as `via_self_reported` in the `points_claim` line. No points effect.
+- **Kill switches** apply on the next frame load (frames already open keep running until
+  reloaded): empty `JEBI_EMBED_PARTNERS` (framing off), remove a slug from `JEBI_EMBED_SPONSOR`,
+  or add short ids or creator addresses to `JEBI_EMBED_EXCLUDE`. A Render env change restarts the
+  service without a rebuild (see the hero section above); the time it takes has not been measured.
+
+The snippet sent to a partner (`SHORTID` matches `^[0-9a-z]{4,16}$`, `SLUG` is the partner's slug,
+`TITLE` is the card title with `& " < >` HTML-escaped, `H` the measured height of the card and its
+footer at the partner's width):
+
+```html
+<iframe src="https://jebi.app/embed/SHORTID?partner=SLUG" title="JEBI card: TITLE" width="100%" height="H" style="max-width:500px;border:0;border-radius:24px" loading="lazy"></iframe>
+```
+
+No `sandbox` and no `allow` attribute. If a partner insists on `sandbox`, it needs
+`allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms`.
+
+Smoke check after a deploy (the CSP on `/embed/` lists the partners, the others say `'none'`):
+
+```bash
+for p in / /b/zgtf819e /embed/zgtf819e; do echo "== $p"; curl -sI "https://jebi.app$p" | grep -iE '^(x-frame-options|content-security-policy|cache-control):'; done
+```
 
 Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;
 paymaster endpoint = `JEBI_PAYMASTER` + `JEBI_PAYMASTER_SIGNER_KEY`; built-in private bundler = all
@@ -179,7 +238,9 @@ max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referr
 strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`
 and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()`.
 `/api/*` gets only the HSTS header there; its own headers (open CORS, `nosniff`, no framing,
-`default-src 'none'`) come from `apps/web/src/lib/cors.ts`. There is no full script CSP on pages on
+`default-src 'none'`) come from `apps/web/src/lib/cors.ts`. `/embed/*` is the exception: it gets
+the same headers without `X-Frame-Options` and CSP, and `apps/web/src/proxy.ts` adds its
+`frame-ancestors` ([Card embeds](#card-embeds)). There is no full script CSP on pages on
 purpose (Next's inline bootstrap would need per-request nonces; wallets inject scripts). Because HSTS
 includes subdomains, every host under `jebi.app` must serve HTTPS. Checked on `https://jebi.app` on
 2026-11-29.

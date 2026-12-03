@@ -9,6 +9,7 @@ import { CHAIN_ID, runStepSends, sendFailureMessage, type CallGetResponse, type 
 import { isChainMismatch, isInsufficientFunds, isUserRejection, shortMessage } from "../_lib/errors";
 import { batchGroup, callsId, claimBody, flattenCalls, isBatchUnavailable, paymasterServiceFor, readCallsStatus, sendCallsRequest, supportsAtomicBatch } from "../_lib/batch";
 import { useWalletProvider, useWalletUI } from "./wallet";
+import { useEmbed } from "./embed-context";
 import { flashblocksRpc, pollReceipt, raceReceipts } from "../_lib/flashblocks";
 import { eligibilityUrl, sponsoredRequest, type EligibilityAnswer } from "../_lib/sponsor-client";
 
@@ -99,7 +100,11 @@ export function useCardRunner(initialMeta: CallGetResponse) {
   const [sponsor, setSponsor] = useState<EligibilityAnswer | null>(null);
   /** Set when sponsorship was refused or failed mid-run: the step then runs paid. */
   const [sponsorOff, setSponsorOff] = useState(false);
-  const stageSponsorable = !!meta.stages?.[meta.stage ?? 0]?.sponsorable;
+  // Inside a partner's frame, sponsorship is off unless the server allowed it for that partner.
+  const embed = useEmbed();
+  const sponsorAllowed = !embed.embedded || embed.sponsor;
+  const claimVia = embed.embedded ? (embed.partner ? `embed:${embed.partner}` : "embed") : undefined;
+  const stageSponsorable = !!meta.stages?.[meta.stage ?? 0]?.sponsorable && sponsorAllowed;
   const sponsorShortId = shortIdOf(meta.links.calls[0]?.href ?? "");
   useEffect(() => {
     setSponsor(null);
@@ -113,7 +118,7 @@ export function useCardRunner(initialMeta: CallGetResponse) {
       live = false;
     };
   }, [address, meta.stage, sponsorOff, sponsorShortId, stageSponsorable]);
-  const sponsored = !!sponsor?.eligible && !sponsorOff;
+  const sponsored = !!sponsor?.eligible && !sponsorOff && sponsorAllowed;
 
   // ---- one confirmation for a chain call (EIP-5792) ------------------------------------
   // Asked once per wallet, account and chain; any error means "not available".
@@ -198,7 +203,7 @@ export function useCardRunner(initialMeta: CallGetResponse) {
           const res = await fetch("/api/points/claim", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(claimBody(shortId, txHash, stages)),
+            body: JSON.stringify(claimVia ? { ...claimBody(shortId, txHash, stages), via: claimVia } : claimBody(shortId, txHash, stages)),
           });
           // 409: the server's RPC has not seen the transaction (or its block) yet. 502/503: a
           // passing RPC failure. Both are worth another try; anything else is final.
@@ -229,7 +234,7 @@ export function useCardRunner(initialMeta: CallGetResponse) {
       }
       setClaim({ status: "failed" });
     },
-    [address, queryClient],
+    [address, claimVia, queryClient],
   );
 
   /**

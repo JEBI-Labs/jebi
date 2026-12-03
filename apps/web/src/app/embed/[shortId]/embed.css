@@ -1,0 +1,107 @@
+/* ==========================================================================
+   Card embed (/embed/<shortId>): one card in a partner's iframe.
+   The frame's page is transparent and sized by its content; the surface carries the card and the
+   footer. Radii are concentric: surface 24px (the snippet's iframe radius, --jebi-radius-card),
+   8px padding, so everything inside is 16px.
+   ========================================================================== */
+html:has(.em), html:has(.em) body {
+  height: auto;
+  min-height: 0;
+  background: transparent;
+}
+/* A frame whose colour scheme differs from the partner page's gets an opaque canvas (dark here,
+   under the transparent page). Most partner pages are light, so the frame's page says light; the
+   surface and the wallet dialog keep the dark scheme they are drawn in. */
+html:has(.em) { color-scheme: light; }
+html:has(.em) .dialog, html:has(.em) .toasts { color-scheme: dark; }
+html:has(.em) main { flex: none; }
+
+.em {
+  --em-radius: var(--jebi-radius-card, 24px);
+  --em-pad: 8px;
+  --em-inner: calc(var(--em-radius) - var(--em-pad));
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.em-surface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--em-pad);
+  width: 100%;
+  max-width: 500px;
+  padding: var(--em-pad);
+  border-radius: var(--em-radius);
+  background: var(--jebi-surface);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+  color-scheme: dark;
+}
+
+/* The card itself: its own compact look, at the inner radius. Doubled up because the card's inline
+   stylesheet comes later in the document. */
+.em .em-card .jebi-bak { --jebi-card-radius: var(--em-inner); max-width: none; }
+.em .em-card .jebi-bak.jebi-bak--compact { border-radius: var(--em-inner); }
+/* The card's hairline ring is an overlay (::after) above its content; IntersectionObserver v2
+   counts that as covering the run button, which would keep the visibility gate shut. Draw the
+   ring as an outline instead. */
+.em .em-card .jebi-bak::after { display: none; }
+.em .em-card .jebi-bak { outline: 1px solid oklch(1 0 0 / 0.1); outline-offset: -1px; }
+
+.em-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 40px;
+  padding-left: 8px;
+  font: 400 13px/18px var(--jebi-font-sans);
+  color: oklch(0.72 0.02 85);
+}
+.em-brand, .em-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.em-brand { color: oklch(0.93 0.012 90); font-weight: 500; }
+.em-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: var(--em-inner);
+  background: oklch(1 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+  color: oklch(0.96 0.01 90);
+  font-weight: 500;
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--jebi-dur-fast, 120ms) var(--jebi-ease, ease);
+}
+.em-open:hover { background: oklch(1 0 0 / 0.14); }
+.em-open:focus-visible { outline: 2px solid oklch(0.96 0.01 90); outline-offset: 2px; }
+
+/* Narrow frames: the way out gets its own full-width row under the trust facts. */
+@media (max-width: 359px) {
+  .em-open { flex: 1 0 100%; justify-content: center; margin-left: 0; }
+  .em-foot { padding-left: 0; }
+  .em-brand { padding-left: 8px; }
+}
+
+/* Missing or non-embeddable card */
+.em-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 24px 16px 16px;
+  border-radius: var(--em-inner);
+  background: oklch(1 0 0 / 0.04);
+}
+.em-empty img { opacity: 0.9; }
+.em-empty-title { font: 600 20px/1.2 var(--jebi-font-display, var(--jebi-font-sans)); letter-spacing: -0.01em; color: oklch(0.96 0.01 90); }
+
+/* The wallet picker inside a fixed-height frame: it fits the frame and scrolls inside. */
+html:has(.em) .dialog { max-height: calc(100dvh - 16px); overscroll-behavior: contain; }
+@media (max-width: 640px) {
+  html:has(.em) .dialog { max-height: 100dvh; }
+}

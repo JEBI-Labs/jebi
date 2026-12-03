@@ -7,6 +7,7 @@ import { relayerAddress } from '@/lib/relayer';
 import { sponsoredRecord } from '@/lib/sponsor-deps';
 import { errorReply, fail, json, options, rateLimit, readJson } from '@/lib/http';
 import { logEvent } from '@/lib/log';
+import { isClaimVia } from '@/lib/embed-partners';
 
 export const OPTIONS = options;
 
@@ -26,8 +27,11 @@ const intOf = (v: unknown) => (typeof v === 'string' && /^\d{1,2}$/.test(v) ? Nu
 export async function POST(req: NextRequest) {
   try {
     rateLimit(req, 'claim', 'write');
-    const body = await readJson<{ shortId?: unknown; txHash?: unknown; stage?: unknown; stages?: unknown }>(req, 4096);
-    if (!body || typeof body !== 'object' || Object.keys(body).some((k) => !['shortId', 'txHash', 'stage', 'stages'].includes(k))) return fail('invalid body');
+    const body = await readJson<{ shortId?: unknown; txHash?: unknown; stage?: unknown; stages?: unknown; via?: unknown }>(req, 4096);
+    if (!body || typeof body !== 'object' || Object.keys(body).some((k) => !['shortId', 'txHash', 'stage', 'stages', 'via'].includes(k))) return fail('invalid body');
+    // Where the run came from ("embed" or "embed:<partner>"): self-reported by the client, logged only.
+    if (body.via !== undefined && !isClaimVia(body.via)) return fail('invalid via');
+    const via = typeof body.via === 'string' ? body.via : null;
     if (typeof body.shortId !== 'string' || !/^[0-9a-z]{4,16}$/.test(body.shortId)) return fail('invalid shortId');
     if (typeof body.txHash !== 'string' || !TX_RE.test(body.txHash)) return fail('invalid txHash');
     let stage: number | undefined;
@@ -61,7 +65,7 @@ export async function POST(req: NextRequest) {
         stage: v.stage, units: v.units, free: v.free, minedAt: v.minedAt, legacyCard: blink.legacy,
       }, CONFIG.points);
       if (r.status === 'already' && r.shortId !== blink.shortId) return { conflict: true as const };
-      logEvent('points_claim', { shortId: blink.shortId, txHash, executor: v.executor, units: v.units, free: v.free, status: r.status, capped: r.status === 'credited' ? r.capped.join('; ') : '' });
+      logEvent('points_claim', { shortId: blink.shortId, txHash, executor: v.executor, units: v.units, free: v.free, status: r.status, capped: r.status === 'credited' ? r.capped.join('; ') : '', via_self_reported: via });
       return { conflict: false as const, alreadyClaimed: r.status === 'already', credited: r.credits, capped: r.status === 'credited' ? r.capped : [] };
     };
 

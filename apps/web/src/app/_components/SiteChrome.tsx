@@ -2,9 +2,9 @@
 
 import { usePathname } from "next/navigation";
 
-/** The card page (/b/{shortId}) is a standalone view with its own minimal chrome. */
+/** The card page (/b/{shortId}) and its embed (/embed/{shortId}) are standalone views with their own chrome. */
 export function isStandaloneCardPath(pathname: string | null): boolean {
-  return !!pathname && /^\/b\/[^/]+\/?$/.test(pathname);
+  return !!pathname && /^\/(b|embed)\/[^/]+\/?$/.test(pathname);
 }
 
 /** The site's header and footer, everywhere except the standalone card page. */

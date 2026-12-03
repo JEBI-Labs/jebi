@@ -15,8 +15,10 @@ import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
 import { AddNetworkButton } from "./AddNetworkButton";
 import { CopyButton } from "./CopyButton";
+import { EMBED_CONNECT_TIMEOUT_MS, SiteLink, useEmbed } from "./embed-context";
 
-type ConnectResult = "connected" | "no-wallet" | "rejected" | "failed" | "dismissed";
+/** "timeout": inside an embed, the wallet never answered (it may ignore requests from frames). */
+export type ConnectResult = "connected" | "no-wallet" | "rejected" | "failed" | "dismissed" | "timeout";
 
 export type Eip1193 = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
 
@@ -106,6 +108,7 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
   const [appSheetUrl, setAppSheetUrl] = useState<string | null>(null);
   const waiting = useRef<((r: ConnectResult) => void) | null>(null);
   const mounted = useMounted();
+  const { embedded } = useEmbed();
   // EIP-6963 wallets announce themselves right after load; "none" is only concluded after a window.
   const [discoveryDone, setDiscoveryDone] = useState(false);
   const mobile = useSyncExternalStore(noopSubscribe, () => isMobileBrowser(navigator.userAgent, navigator.maxTouchPoints ?? 0), () => false);
@@ -124,7 +127,20 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
     setConnectError(null);
     setBusyId(connector.uid);
     try {
-      await connectAsync({ connector });
+      if (embedded) {
+        // A wallet that injects into frames but ignores their requests must not leave a dead button.
+        let timer: number | undefined;
+        const timedOut = await Promise.race([
+          connectAsync({ connector }).then(() => false),
+          new Promise<true>((resolve) => { timer = window.setTimeout(() => resolve(true), EMBED_CONNECT_TIMEOUT_MS); }),
+        ]).finally(() => window.clearTimeout(timer));
+        if (timedOut) {
+          setPickerOpen(false);
+          return "timeout";
+        }
+      } else {
+        await connectAsync({ connector });
+      }
       try {
         window.localStorage.setItem(LAST_WALLET_KEY, connector.id);
       } catch { /* private mode: the choice is just not remembered */ }
@@ -139,10 +155,12 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setBusyId(null);
     }
-  }, [connectAsync]);
+  }, [connectAsync, embedded]);
 
   const connectWallet = useCallback(async (): Promise<ConnectResult> => {
     setConnectError(null);
+    // Inside a partner's frame there is no hand-over to a wallet app: the card offers jebi.app.
+    if (!wallets.length && mobile && embedded) return "no-wallet";
     // A phone browser without a wallet cannot connect one: offer the wallet apps' own browsers.
     if (!wallets.length && mobile) {
       settle("dismissed");
@@ -163,13 +181,13 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
     return new Promise<ConnectResult>((resolve) => {
       waiting.current = resolve;
     });
-  }, [connectWith, mobile, settle, wallets]);
+  }, [connectWith, embedded, mobile, settle, wallets]);
 
   const openPicker = useCallback(() => {
     setConnectError(null);
-    if (!wallets.length && mobile) setAppSheetUrl(window.location.href);
+    if (!wallets.length && mobile && !embedded) setAppSheetUrl(window.location.href);
     else setPickerOpen(true);
-  }, [mobile, wallets.length]);
+  }, [embedded, mobile, wallets.length]);
 
   return (
     <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), connectError, availability }}>
@@ -179,9 +197,10 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
         wallets={wallets}
         busyId={busyId}
         error={connectError}
+        embedded={embedded}
         onPick={async (c) => {
           const r = await connectWith(c);
-          if (r === "connected") settle(r);
+          if (r === "connected" || r === "timeout") settle(r);
         }}
         onClose={() => {
           setPickerOpen(false);
@@ -189,13 +208,15 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
         }}
       />
       <NetworkHelpDialog open={networkOpen} onClose={() => setNetworkOpen(false)} />
-      <OpenInWalletSheet
-        url={appSheetUrl}
-        onClose={() => {
-          setAppSheetUrl(null);
-          settle("no-wallet");
-        }}
-      />
+      {!embedded && (
+        <OpenInWalletSheet
+          url={appSheetUrl}
+          onClose={() => {
+            setAppSheetUrl(null);
+            settle("no-wallet");
+          }}
+        />
+      )}
     </Ctx.Provider>
   );
 }
@@ -228,9 +249,10 @@ export function usePoints(account: string | undefined) {
 
 /** Shows supported brands and browser wallets discovered through EIP-6963. */
 function WalletPicker({
-  open, wallets, busyId, error, onPick, onClose,
+  open, wallets, busyId, error, embedded, onPick, onClose,
 }: {
   open: boolean;
+  embedded: boolean;
   wallets: Connector[];
   busyId: string | null;
   error: string | null;
@@ -288,7 +310,7 @@ function WalletPicker({
       <p className="meta mt-4">
         <span>
           One-confirmation chain calls need a wallet with smart-account batching.{" "}
-          <Link className="link" href="/guide#wallets" onClick={onClose}>Wallets in Docs</Link>
+          <SiteLink embedded={embedded} className="link" href="/guide#wallets" onClick={onClose}>Wallets in Docs</SiteLink>
         </span>
       </p>
     </Dialog>
