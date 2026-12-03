@@ -1303,3 +1303,29 @@ html.scroll-locked { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .live-pulse { animation: none; }
 }
+
+/* Home, below the hero: two doors (run a card / make a card). The demo and the mini composer
+   are the same components as before, laid out in one column inside a door. */
+.doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 1000px) { .doors { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.door { --door-r: 28px; --door-pad: clamp(20px, 2.6vw, 32px); display: flex; flex-direction: column; min-width: 0; padding: var(--door-pad); border-radius: var(--door-r); }
+/* Depth on dark comes from a lighter surface, not a shadow. */
+.door-make { background: linear-gradient(in oklch 165deg, oklch(0.25 0.035 78), var(--surface-raised) 52%); }
+.door-title { font: 700 clamp(22px, 2.2vw, 28px)/1.12 var(--jebi-font-display); font-stretch: 94%; letter-spacing: -0.02em; }
+.door-lede { margin-top: 10px; max-width: 40ch; color: var(--text-muted); }
+.door-stage { flex: 1; margin-block: 28px; }
+.door-cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.door .l2c, .door .mc { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.door .l2c-steps, .door .mc-preview { display: none; }
+.door .l2c > div:first-child { order: 2; }
+.door .l2c > div:first-child > .mt-6 { margin-top: 0; justify-content: center; }
+.door .l2c-stage { max-width: 420px; }
+/* Nested radius: the post sits one padding inside the door. */
+.door .l2c-post, .door .mc-strip { border-radius: calc(var(--door-r) - var(--door-pad) + 12px); }
+.door-surfaces { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.door-surfaces li { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; font-size: 13px; line-height: 18px; color: var(--text-subtle); outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+.door-surfaces li[data-now] { color: var(--text); outline: 0; box-shadow: inset 0 0 0 1px var(--line); }
+.door-earn { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: calc(var(--door-r) - var(--door-pad) + 12px); background: oklch(0.145 0.006 80 / 0.5); box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; line-height: 21px; color: var(--text-muted); }
+.door-tag { flex: none; padding: 3px 7px; border-radius: 6px; font-size: 12px; line-height: 16px; color: var(--text-subtle); box-shadow: inset 0 0 0 1px var(--line); }
+.door .l2c-card .jebi-bak { min-height: 0; }
+.door .l2c-preview { justify-content: center; }
