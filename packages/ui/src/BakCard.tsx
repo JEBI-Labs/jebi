@@ -598,14 +598,15 @@ export function BakCard({
       data-phase={state.phase}
       data-kind={kind.picture}
       data-picture={pictureKind}
-      style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
     >
       <style>{CSS}</style>
-      {/* If the photograph cannot load, the embedded thumbnail behind it stays. */}
-      {photoFailed < 2 && (
+      {/* The embedded thumbnail is painted in the photograph's own box (same size and framing), so
+          it shows while the photograph loads and stays if it cannot load, never as a second copy. */}
+      {photoFailed < 2 ? (
         <img
           key={src}
           className="jebi-bak__ph"
+          style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
           data-testid="bak-photo"
           src={src}
           alt=""
@@ -619,7 +620,9 @@ export function BakCard({
             if (el && el.complete && el.naturalWidth === 0) setPhotoFailed((n) => (own && n === 0 ? 1 : 2));
           }}
         />
-      )}
+      ) : thumb ? (
+        <span className="jebi-bak__ph" data-testid="bak-thumb" style={{ backgroundImage: `url(${thumb})` }} />
+      ) : null}
 
       <div className="jebi-bak__top">
         <span className="jebi-bak__pill jebi-bak__kind">

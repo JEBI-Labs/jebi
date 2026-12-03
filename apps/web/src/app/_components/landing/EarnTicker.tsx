@@ -6,8 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 const FINAL_RUNS = 12;
 /** One example run every 2.8 s: slow enough to read each figure. */
 const EVERY_MS = 2800;
-/** The first run waits for the cells before it (the four stills start 0.6 s apart). */
-const FIRST_MS = 2200;
+/** The first run comes this long after the still's own start (its --fx-delay: the four stills start
+ * 0.6 s apart side by side, together when they are stacked on a phone). */
+const FIRST_MS = 400;
 
 const eth = (micro: number) => (micro / 1e6).toFixed(6);
 
@@ -46,7 +47,8 @@ export function EarnTicker({ cutMicro, points }: { cutMicro: number | null; poin
           setRuns((r) => (r ?? 0) + 1);
           timer = window.setTimeout(tick, EVERY_MS);
         };
-        timer = window.setTimeout(tick, started ? EVERY_MS / 2 : FIRST_MS);
+        const delay = parseFloat(getComputedStyle(host).getPropertyValue("--fx-delay")) || 0;
+        timer = window.setTimeout(tick, started ? EVERY_MS / 2 : FIRST_MS + delay * 1000);
         started = true;
       } else if (!on && timer) {
         window.clearTimeout(timer);

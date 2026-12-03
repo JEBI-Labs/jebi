@@ -622,7 +622,13 @@ html.scroll-locked { overflow: hidden; }
 .deck[data-embedded="true"] { flex: none; height: 640px; overflow: visible; }
 .deck-tabs { width: 100%; padding: 4px 8px 8px; display: flex; align-items: center; gap: 4px; }
 .deck-tabs .tabs { flex: 1; min-width: 0; }
-.deck-stack { position: relative; flex: 1; margin: 8px 25px 0; touch-action: pan-y; min-height: 0; }
+/* The card fills the stack, but only up to the height at which its photograph still reaches the
+   text (the photograph is at most 460px tall): on a very tall screen the stack stops growing and
+   the stack and the counter sit in the middle of the space instead. The 8px above the cards is a
+   transparent border, not a margin, so it stays when the auto margin takes the slack. */
+.deck-stack { position: relative; flex: 1; margin: auto 25px 0; border-top: 8px solid transparent; touch-action: pan-y; min-height: 0; max-height: calc(8px + var(--deck-card-max, 720px) + 48px); }
+.deck-stack + .deck-count { margin-bottom: auto; }
+.deck[data-embedded="true"] .deck-stack + .deck-count { margin-bottom: 0; }
 .deck-card {
   position: absolute; left: 0; right: 0; top: 0; bottom: 48px;
   border-radius: 28px;
@@ -1287,7 +1293,10 @@ html.scroll-locked { overflow: hidden; }
 
 .fx-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 960px) { .fx-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
-.fx-cell { --cell-r: 16px; --cell-pad: 6px; display: flex; flex-direction: column; min-width: 0; padding: var(--cell-pad) var(--cell-pad) 16px; border-radius: var(--cell-r); }
+/* Side by side, the stills start 0.6 s apart (--fx-i is the cell's index). Registered as a time so
+   EarnTicker reads the resolved delay. */
+@property --fx-delay { syntax: "<time>"; inherits: true; initial-value: 0s; }
+.fx-cell { --cell-r: 16px; --cell-pad: 6px; --fx-delay: calc(var(--fx-i, 0) * 0.6s); display: flex; flex-direction: column; min-width: 0; padding: var(--cell-pad) var(--cell-pad) 16px; border-radius: var(--cell-r); }
 @media (min-width: 640px) { .fx-cell { --cell-r: 24px; --cell-pad: 8px; padding-bottom: 22px; } }
 /* Concentric: the still's radius is the cell's minus the padding between them. */
 .fx-still {
@@ -1295,6 +1304,16 @@ html.scroll-locked { overflow: hidden; }
   --in: 0.9em; /* inset of the still's contents */
   position: relative; aspect-ratio: 6 / 5; container-type: inline-size; overflow: hidden;
   border-radius: var(--still-r); background: var(--jebi-surface-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+/* Phones: one cell per row, full width. The still is wider than 6:5 (27em by 20em at about 12.5px
+   on a 390px phone, never under 11px) so it stays short and its text reads; the drawings are laid
+   out on insets, so the extra width is just room. Each cell arrives on its own, so none waits for
+   the ones before it. */
+@media (max-width: 639px) {
+  .fx-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fx-cell { --fx-delay: 0s; --fx-fs: max(calc(100cqw / 27), min(calc(100cqw / 24), 11px)); container-type: inline-size; }
+  .fx-still { aspect-ratio: auto; height: calc(20 * var(--fx-fs)); }
+  .fx-still .fx-canvas { font-size: var(--fx-fs); }
 }
 .fx-title { margin: 14px 6px 0; font: 600 15px/1.25 var(--jebi-font-sans); letter-spacing: -0.005em; text-wrap: balance; }
 .fx-body { margin: 6px 6px 0; font-size: 13px; line-height: 18px; color: var(--text-muted); }

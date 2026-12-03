@@ -158,7 +158,7 @@ export function Features({ steps, chips, cutMicro, points }: { steps: FeatureBlo
       <h2 id="fx-title" className="h-section reveal">What a JEBI card does</h2>
       <ul className="fx-grid reveal mt-8 md:mt-10" data-stagger="">
         {cells.map((c, i) => (
-          <li key={c.key} className="fx-cell panel" style={{ "--fx-delay": `${i * 0.6}s` } as React.CSSProperties}>
+          <li key={c.key} className="fx-cell panel" style={{ "--fx-i": i } as React.CSSProperties}>
             <div className="fx-still" data-fx="" aria-hidden="true">{c.still}</div>
             <h3 className="fx-title">{c.title}</h3>
             <p className="fx-body">{c.body}</p>
