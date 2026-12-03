@@ -82,6 +82,8 @@ safe on the router because `route` moves only ETH (the Universal Router is never
 token through it; `routeToken` approvals are reset to 0 after each call and the Universal Router
 pulls payments only through Permit2), Permit2 is refused as a target so the router never approves
 it, and the router holds no liquidity positions the position-manager commands could act on.
+The contract does not enforce that last point: if a position NFT ever lands on the router, the owner
+should rescue it at once with `rescueERC721` (a routed `execute` could otherwise act on it as its holder).
 `execute` is generic, so the app checks the whole program when crediting points
 ([registry.md](registry.md#moi-points)).
 

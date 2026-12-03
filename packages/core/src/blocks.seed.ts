@@ -617,7 +617,7 @@ export const SEED_BLOCKS: BlockDef[] = [
       {
         source: 'array', name: 'inputs', items: [{
           source: 'encoded', types: 'bytes actions, bytes[] params', args: [
-            { source: 'fixed', name: 'actions', value: GIWATER_ETH_BUY_PROGRAM.actions },
+            { source: 'fixed', name: 'steps', value: GIWATER_ETH_BUY_PROGRAM.actions }, // the Infinity actions; named for the card's messages
             {
               source: 'array', name: 'params', items: [
                 {

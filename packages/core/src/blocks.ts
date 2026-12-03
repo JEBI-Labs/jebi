@@ -1279,6 +1279,12 @@ function validateQuoteSpec(q: QuoteSpec, at: string): void {
   if (!readOnly && !simulatedQuoter) {
     throw new BlockError(`${at}: quote function ${fn.name} must be view (or nonpayable with simulated: true on a fixed quote.to)`);
   }
+  // A quote prices the call; it never carries a quoted arg of its own, at any depth (an `encoded`
+  // arg in the quote would otherwise allow one, and quotedArgs never visits quote args).
+  const hasQuoted = (specs: unknown): boolean => Array.isArray(specs) && specs.some((a: ArgSpec) => !!a && typeof a === 'object' && (a.source === 'quoted'
+    || (a.source === 'tuple' && hasQuoted(a.components)) || (a.source === 'array' && hasQuoted(a.items))
+    || (a.source === 'encoded' && hasQuoted(a.args))));
+  if (hasQuoted(q.args)) throw new BlockError(`${at}: a quote's args cannot hold a quoted arg`);
   validateArgs(q.args, fn.inputs, `${at}.quote`, true);
   if (typeof q.output !== 'string' || !OUTPUT_PATH_RE.test(q.output)) throw new BlockError(`${at}: quote.output must name an output`);
   const out = outputAt(fn.outputs, q.output);

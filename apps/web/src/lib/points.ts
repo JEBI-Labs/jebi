@@ -22,12 +22,14 @@
  *    recipient = executor; only the deadline is free and the quoted minimum must be > 0) for a
  *    direct run AND for a routed one (the `data` inside JebiRouter.route). In a batch, where the
  *    calldata is the wallet's own, the receipt must show the program's effect for the executor:
- *    the card's pool swapped (the CLPoolManager's Swap for that poolId, sent by the Universal
- *    Router) and the card's token transferred from the Infinity Vault to the executor.
+ *    the card's pool swapped ETH for the token (the CLPoolManager's Swap for that poolId, sent by
+ *    the Universal Router, ETH paid in) and at most that swap's output transferred from the
+ *    Infinity Vault to the executor.
  *  - a relayed (sponsored) transaction is credited to the account that signed it, recorded server-side.
  */
 import {
-  decodeAbiParameters, decodeEventLog, decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, slice, stringToBytes, zeroAddress,
+  decodeAbiParameters, decodeEventLog, decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, slice, stringToBytes,
+  zeroAddress,
   type AbiFunction, type AbiParameter, type Hex,
 } from 'viem';
 import {
@@ -222,33 +224,62 @@ function findLog(logs: Log[], used: Set<number>, want: NonNullable<ReturnType<ty
 
 const T_SWAP_CL = keccak256(stringToBytes('Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24,uint16)'));
 
+type LogWant = NonNullable<ReturnType<typeof expectedLog>>;
+
 /**
  * The logs a program block's run must leave for `account` (batch evidence, see the module
- * comment), or null when the block is not one. Each is matched once.
+ * comment), or null when the block is not one: the card's pool swapped for the Universal Router,
+ * and the card's token sent from the Infinity Vault to the executor (TAKE).
  */
-function programLogs(m: StageModel, account: string): NonNullable<ReturnType<typeof expectedLog>>[] | null {
+function programLogs(m: StageModel, account: string): { swap: LogWant; take: LogWant } | null {
   if (m.block?.id !== 'giwater.swap.eth-buy') return null;
   const token = String(m.creatorParams.token ?? '').toLowerCase();
   const pool = GIWATER_ETH_POOLS.find((p) => p.token.toLowerCase() === token);
   if (!pool) return null;
-  return [
-    // The card's pool swapped, for the Universal Router.
-    { address: PARTNER_ADDRESSES.giwaterClPoolManager.toLowerCase(), topics: [T_SWAP_CL, pool.poolId, pad(PARTNER_ADDRESSES.giwaterUniversalRouter)] },
-    // The card's token reached the executor from the Infinity Vault (TAKE).
-    { address: token, topics: [T_TRANSFER, pad(PARTNER_ADDRESSES.giwaterVault), pad(account)], positive: true },
-  ];
+  return {
+    swap: { address: PARTNER_ADDRESSES.giwaterClPoolManager.toLowerCase(), topics: [T_SWAP_CL, pool.poolId, pad(PARTNER_ADDRESSES.giwaterUniversalRouter)] },
+    take: { address: token, topics: [T_TRANSFER, pad(PARTNER_ADDRESSES.giwaterVault), pad(account)], positive: true },
+  };
 }
 
-/** Finds every program log (marking them used), or returns a reason. */
-function matchProgramLogs(wants: NonNullable<ReturnType<typeof programLogs>>, logs: Log[], used: Set<number>): string | null {
-  const hits: number[] = [];
-  for (const w of wants) {
-    const i = findLog(logs, new Set([...used, ...hits]), w);
-    if (i < 0) return 'the swap this step must make for your account (its pool and its tokens to you) is not in the transaction';
-    hits.push(i);
+/** amount0 / amount1 of a CLPoolManager Swap log (the swapper's deltas: negative = paid in). */
+function swapAmounts(l: Log): { amount0: bigint; amount1: bigint } | null {
+  try {
+    const [amount0, amount1] = decodeAbiParameters(
+      parseAbiParameters('int128, int128, uint160, uint128, int24, uint24, uint16'), (l.data ?? '0x') as Hex,
+    );
+    return { amount0, amount1 };
+  } catch {
+    return null;
   }
-  for (const i of hits) used.add(i);
-  return null;
+}
+
+/**
+ * Finds a Swap on the card's pool that BOUGHT the token with ETH (amount0 < 0: ETH paid in,
+ * amount1 > 0: token out) and a Vault → executor Transfer of the token no larger than what that
+ * swap paid out, so the tokens the executor got come from this buy (not a sell on the card's pool
+ * plus a buy elsewhere). Marks both logs used, or returns a reason.
+ */
+function matchProgramLogs(want: { swap: LogWant; take: LogWant }, logs: Log[], used: Set<number>): string | null {
+  const reason = 'the swap this step must make for your account (an ETH buy on its pool, the tokens paid to you) is not in the transaction';
+  const swaps: Array<{ i: number; out: bigint }> = [];
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, want.swap);
+    if (i < 0) break;
+    skip.add(i);
+    const a = swapAmounts(logs[i]);
+    if (a && a.amount0 < 0n && a.amount1 > 0n) swaps.push({ i, out: a.amount1 });
+  }
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, want.take);
+    if (i < 0) break;
+    skip.add(i);
+    let value: bigint;
+    try { value = BigInt(slice((logs[i].data ?? '0x') as Hex, 0, 32)); } catch { continue; }
+    const s = swaps.find((x) => x.out >= value);
+    if (s) { used.add(s.i); used.add(i); return null; }
+  }
+  return reason;
 }
 
 /** viem decodes named tuples as objects; make everything positional and lowercase for comparison. */

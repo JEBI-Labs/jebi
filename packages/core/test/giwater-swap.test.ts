@@ -174,6 +174,15 @@ describe('encoded / choice args and quoter validation (no global loosening)', ()
     };
     expect(() => validateBlockDef(bad)).toThrow('top-level arg of the call or inside an encoded arg');
   });
+  it('a quote\'s own args never hold a quoted arg, not even inside an encoded arg', () => {
+    const b = clone();
+    const q = quoted(b).quote;
+    const inner = structuredClone(q);
+    q.abi = 'function quoteBytes(bytes data) view returns (uint256 amountOut)';
+    q.to = undefined; q.simulated = undefined;
+    q.args = [{ source: 'encoded', types: 'uint256 x', args: [{ source: 'quoted', name: 'inner', quote: inner }] }];
+    expect(() => validateBlockDef(b)).toThrow("a quote's args cannot hold a quoted arg");
+  });
   it('a quoted arg inside an encoded arg needs a name', () => {
     const b = clone();
     delete (quoted(b) as { name?: string }).name;

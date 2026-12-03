@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, parseAbiParameters, parseEther, type Hex,
+  concat, decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, parseAbiParameters, parseEther, type Hex,
 } from 'viem';
 import { GIWATER_ETH_POOLS, PARTNER_ADDRESSES, cardIdOf, type QuotedMinimum } from '@jebi/core';
 import { verifyExecution, verifyBatchExecution, type ReceiptClient } from '../../src/lib/points';
@@ -49,15 +49,18 @@ const client = (r: { from: string; to: string | null; input?: Hex; value?: bigin
 const ZERO = '0x0000000000000000000000000000000000000000';
 const UR_ABI = parseAbi(['function execute(bytes commands, bytes[] inputs, uint256 deadline) payable']);
 const ROUTE_ABI = parseAbi(['function route(address target, bytes data, address creator, bytes32 cardId, uint16 maxFeeBps) payable returns (bytes)']);
-function program(o: { pool?: Pool; recipient?: Hex; command?: Hex; actions?: Hex; takeToken?: Hex; deadline?: bigint } = {}): Hex {
+function program(o: {
+  pool?: Pool; recipient?: Hex; command?: Hex; actions?: Hex; takeToken?: Hex; deadline?: bigint;
+  minOut?: bigint; amountIn?: bigint; takeTrail?: Hex; inputTrail?: Hex; twoInputs?: boolean;
+} = {}): Hex {
   const pool = o.pool ?? USDC_POOL;
   const key = { currency0: ZERO, currency1: pool.token, hooks: pool.hooks, poolManager: PARTNER_ADDRESSES.giwaterClPoolManager, fee: 2011, parameters: pool.parameters } as const;
   const settle = encodeAbiParameters(parseAbiParameters('address, uint256, bool'), [ZERO, 1n << 255n, false]);
   const swap = encodeAbiParameters(parseAbiParameters('((address currency0, address currency1, address hooks, address poolManager, uint24 fee, bytes32 parameters) poolKey, bool zeroForOne, uint128 amountIn, uint128 amountOutMinimum, bytes hookData)'),
-    [{ poolKey: key as never, zeroForOne: true, amountIn: 0n, amountOutMinimum: 990n, hookData: '0x' }]);
-  const take = encodeAbiParameters(parseAbiParameters('address, address, uint256'), [o.takeToken ?? pool.token, o.recipient ?? USER, 0n]);
-  const input = encodeAbiParameters(parseAbiParameters('bytes, bytes[]'), [o.actions ?? '0x0b060e', [settle, swap, take]]);
-  return encodeFunctionData({ abi: UR_ABI, functionName: 'execute', args: [o.command ?? '0x10', [input], o.deadline ?? 2200n] });
+    [{ poolKey: key as never, zeroForOne: true, amountIn: o.amountIn ?? 0n, amountOutMinimum: o.minOut ?? 990n, hookData: '0x' }]);
+  const take = concat([encodeAbiParameters(parseAbiParameters('address, address, uint256'), [o.takeToken ?? pool.token, o.recipient ?? USER, 0n]), o.takeTrail ?? '0x']);
+  const input = concat([encodeAbiParameters(parseAbiParameters('bytes, bytes[]'), [o.actions ?? '0x0b060e', [settle, swap, take]]), o.inputTrail ?? '0x']);
+  return encodeFunctionData({ abi: UR_ABI, functionName: 'execute', args: [o.command ?? '0x10', o.twoInputs ? [input, input] : [input], o.deadline ?? 2200n] });
 }
 const routed = (data: Hex) => encodeFunctionData({ abi: ROUTE_ABI, functionName: 'route', args: [UR, data, CREATOR, cardIdOf(SHORT), 100] });
 const callRouted = (over: Record<string, unknown> = {}) => routerLog(ROUTER.address, 'CallRouted', {
@@ -68,10 +71,10 @@ const callRouted = (over: Record<string, unknown> = {}) => routerLog(ROUTER.addr
 // The receipt logs the swap leaves (shape as observed with eth_simulateV1, see giwater-eth-buy.e2e.ts).
 const SWAP_EVENT = parseAbi(['event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee, uint16 protocolFee)']);
 const TRANSFER_EVENT = parseAbi(['event Transfer(address indexed from, address indexed to, uint256 value)']);
-const swapLog = (pool: Pool = USDC_POOL, sender: Hex = UR): Log => ({
+const swapLog = (pool: Pool = USDC_POOL, sender: Hex = UR, amount0 = -990n, amount1 = 1000n): Log => ({
   address: PARTNER_ADDRESSES.giwaterClPoolManager,
   topics: encodeEventTopics({ abi: SWAP_EVENT, eventName: 'Swap', args: { id: pool.poolId, sender } }) as string[],
-  data: encodeAbiParameters(parseAbiParameters('int128, int128, uint160, uint128, int24, uint24, uint16'), [-990n, 1000n, 1n, 1n, 0, 2011, 0]),
+  data: encodeAbiParameters(parseAbiParameters('int128, int128, uint160, uint128, int24, uint24, uint16'), [amount0, amount1, 1n, 1n, 0, 2011, 0]),
 });
 const takeLog = (token: string = USDC_POOL.token, to: Hex = USER, value = 1000n, from: Hex = PARTNER_ADDRESSES.giwaterVault): Log => ({
   address: token,
@@ -126,7 +129,21 @@ describe('REGRESSION giwater.swap.eth-buy: points (single transaction)', () => {
   it('a different command or action list is refused', async () => {
     await expect(direct(program({ command: '0x00' }))).rejects.toThrow(/commands does not match the card/);
     await expect(direct(program({ command: '0x1010' }))).rejects.toThrow(/commands does not match the card/);
-    await expect(direct(program({ actions: '0x060c0e' }))).rejects.toThrow(/actions does not match the card/);
+    await expect(direct(program({ actions: '0x060c0e' }))).rejects.toThrow(/steps does not match the card/);
+  });
+  it('the program must be canonically encoded and exact at every level', async () => {
+    const trail = `0x${'00'.repeat(32)}` as Hex;
+    // Extra bytes inside the program are refused: the inner input, or a nested action's params.
+    await expect(direct(program({ inputTrail: trail }))).rejects.toThrow(/is not this step’s program/);
+    await expect(direct(program({ takeTrail: trail }))).rejects.toThrow(/is not this step’s program/);
+    await expect(viaRouter(program({ takeTrail: trail }))).rejects.toThrow(/is not this step’s program/);
+    // A zero minimum, a fixed amountIn, or a second input are refused.
+    await expect(direct(program({ minOut: 0n }))).rejects.toThrow(/amountOutMinimum must be positive/);
+    await expect(direct(program({ amountIn: 1n }))).rejects.toThrow(/amountIn does not match the card/);
+    await expect(direct(program({ twoInputs: true }))).rejects.toThrow(/inputs does not match/);
+    // Bytes after the whole execute calldata stay accepted: Solidity's ABI decoder ignores calldata
+    // past the encoded arguments, so the Universal Router runs exactly the same program with them.
+    await expect(direct(concat([program(), trail]))).resolves.toMatchObject({ routed: false });
   });
   it('a run with no ETH, or someone else\'s run, is refused', async () => {
     await expect(direct(program(), 0n)).rejects.toThrow(/must send ETH/);
@@ -153,6 +170,15 @@ describe('REGRESSION giwater.swap.eth-buy: points (one-confirmation batch)', () 
     await expect(batch([callRouted(), swapLog(USDC_POOL, OTHER), takeLog()])).rejects.toThrow(/no claimed stage/);
     await expect(batch([callRouted(), swapLog(), takeLog(USDC_POOL.token, USER, 0n)])).rejects.toThrow(/no claimed stage/);
     await expect(batch([callRouted(), swapLog(), takeLog(USDC_POOL.token, USER, 1000n, OTHER)])).rejects.toThrow(/no claimed stage/);
+    // The Swap must be the ETH buy (ETH paid in, token out), and pay out at least what reached the
+    // executor: a sell on the card's pool plus the same token bought elsewhere is refused.
+    await expect(batch([callRouted(), swapLog(USDC_POOL, UR, 990n, -1000n), takeLog()])).rejects.toThrow(/no claimed stage/);
+    await expect(batch([callRouted(), swapLog(USDC_POOL, UR, -990n, 999n), takeLog()])).rejects.toThrow(/no claimed stage/);
+    const otherUsdcPool = '0xf94f8367c54764c4c8425fdaa821e96f580bff682d62580444024d3cb98f2dbc' as Hex; // Giwater's hooked ETH/USDC pool
+    await expect(batch([callRouted(), swapLog(USDC_POOL, UR, 990n, -1000n), swapLog({ ...USDC_POOL, poolId: otherUsdcPool } as Pool), takeLog()]))
+      .rejects.toThrow(/no claimed stage/);
+    // A buy that paid out more than reached the executor still counts (the transfer is its part).
+    await expect(batch([callRouted(), swapLog(USDC_POOL, UR, -990n, 1000n), takeLog(USDC_POOL.token, USER, 1000n)])).resolves.toMatchObject({ stages: [{ credited: true }] });
     // A BTC card is not evidenced by a USDC swap.
     await expect(batch([callRouted(), swapLog(), takeLog()], card(BTC_POOL.token))).rejects.toThrow(/no claimed stage/);
   });
