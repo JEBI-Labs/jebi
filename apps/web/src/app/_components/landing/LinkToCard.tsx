@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BakCard, type BakState } from "@jebi/ui";
+import { BakCard, cardKind, type BakState } from "@jebi/ui";
 import { MOI_POINTS } from "@jebi/core";
 import { CARD_PICTURES } from "../RunnableCard";
 import { Icon } from "../ui/Icon";
@@ -141,10 +141,15 @@ export function LinkToCard({ blocks, host }: { blocks: LandingBlock[]; host: str
               <span className="l2c-link" data-unfurled={unfurled}>{host}/b/…</span>
             </p>
             <div className="l2c-slot">
-              <div className="l2c-ghost" aria-hidden="true" data-on={!unfurled}>
-                <div className="skeleton l2c-ghost-pic" />
-                <div className="skeleton h-4 w-3/5" />
-                <div className="skeleton h-3 w-4/5" />
+              {/* Before it opens, the link shows as an ordinary link preview, not a loading placeholder. */}
+              <div className="l2c-unfurl" aria-hidden="true" data-on={!unfurled}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small static photograph */}
+                <img className="l2c-unfurl-pic" src={`${CARD_PICTURES}/${cardKind(meta).picture}.jpg`} alt="" loading="lazy" />
+                <span className="l2c-unfurl-text">
+                  <span className="meta num">{host}</span>
+                  <span className="l2c-unfurl-title">{meta.title}</span>
+                  <span className="meta">{meta.description}</span>
+                </span>
               </div>
               <div
                 className="l2c-card"
