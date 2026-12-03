@@ -142,6 +142,14 @@ services:
       # Takedown of an uploaded picture (DELETE /api/images/{id}); takedown is OFF until it is set.
       - key: JEBI_ADMIN_TOKEN
         sync: false
+      # Home page hero (docs/operations.md, "The home page hero"): the official wallet's cards first,
+      # JEBI_FEATURED_CARDS (ordered short ids) before them, JEBI_FEATURED_EXCLUDE never shown.
+      - key: JEBI_FEATURED_CREATORS
+        value: "0x18c9bC617aE03be5D877e49598c1485AE28EaC18"
+      - key: JEBI_FEATURED_CARDS
+        sync: false
+      - key: JEBI_FEATURED_EXCLUDE
+        sync: false
       # Set only after JEBI_PAYMASTER_SIGNER_KEY (the URL must answer), then rebuild:
       # - key: NEXT_PUBLIC_PAYMASTER_SERVICE_URL
       #   value: "https://jebi.app/api/paymaster"

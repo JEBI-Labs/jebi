@@ -415,6 +415,19 @@ export function aggregate(input: AggregateInput): Aggregate {
   };
 }
 
+/**
+ * Runs per card, as the dashboard counts them: the sum of a card's runs over the blocks it uses
+ * (router events, plus verified ledger runs whose transaction emitted no router event). Cards
+ * without a run are absent. Used to rank the home page hero (lib/featured.ts).
+ */
+export function cardRuns(agg: Pick<Aggregate, 'allCards'>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const cards of agg.allCards.values()) {
+    for (const c of cards) if (c.runs > 0) out.set(c.shortId, (out.get(c.shortId) ?? 0) + c.runs);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Creator earnings
 // ---------------------------------------------------------------------------
