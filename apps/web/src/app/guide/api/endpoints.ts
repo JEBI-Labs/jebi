@@ -150,6 +150,7 @@ export const GROUPS: Group[] = [
           { name: "creator", type: "query, address", note: "Only this creator's cards." },
           { name: "limit", type: "query, 1–50", note: "Page size. Default 20; larger values are capped at 50." },
           { name: "cursor", type: "query", note: "nextCursor from the previous page." },
+          { name: "featured", type: "query, 1", note: "The home page selection instead: JEBI's own cards first, then the most-run cards. One page; q, creator and cursor are ignored." },
         ],
         response: `{
   "items": [{

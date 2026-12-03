@@ -112,10 +112,30 @@ sweep (its key is not in this hand-off).
 | `JEBI_IMAGE_DAILY_GLOBAL` | no | `500` | Uploads overall per UTC day | 500 |
 | `JEBI_IMAGE_COOLDOWN_SECONDS` | no | `3` | Seconds between two uploads from one wallet | 3 |
 | `JEBI_ADMIN_TOKEN` | **yes** | — | Bearer token for the picture takedown `DELETE /api/images/{id}` (≥ 16 characters) | takedown off |
+| `JEBI_FEATURED_CREATORS` | no | — | Official wallets whose cards the home page hero deals first, e.g. `0x18c9bC617aE03be5D877e49598c1485AE28EaC18` (comma-separated) | hero ranks all cards by runs |
+| `JEBI_FEATURED_CARDS` | no | — | Card short ids dealt first in the hero, in this order, before the official wallets' other cards (comma-separated) | official wallets' cards newest first |
+| `JEBI_FEATURED_EXCLUDE` | no | — | Card short ids never dealt in the hero (official or not); they stay on `/explore` and at their link | nothing excluded |
 
 Every value is validated once at boot (`apps/web/src/lib/config.ts`). A malformed value turns **its
 feature off** and is logged as an `{"event":"config_problem"}` line (and listed by name in
 `GET /api/health` → `problems`); it never crashes card pages or unrelated routes.
+
+### The home page hero
+
+The hero fan (12 cards) comes from `GET /api/cards?featured=1` (`apps/web/src/lib/featured.ts`):
+first `JEBI_FEATURED_CARDS` in the listed order, then the rest of the `JEBI_FEATURED_CREATORS`
+wallets' cards newest first; the remaining slots go to other creators' cards by runs (the count
+`/api/stats` uses: router events plus verified runs), most first, ties newest first, then to cards
+without a run, newest first. `JEBI_FEATURED_EXCLUDE` keeps a card out of both groups without
+deleting it. A card whose blocks no longer resolve is never dealt. With nothing set, every slot is
+ranked by runs. `/explore` and the default `GET /api/cards` order are unchanged.
+
+To change it: edit the variables in the Render dashboard (service `jebi-app` → Environment) and
+save; the values are read once at start, so the change applies after the restart Render does on
+save ("Save and deploy"; no rebuild needed). Each instance also caches the hero for a minute and
+browsers for 30 s. A malformed entry is skipped and reported as a `featured` config problem.
+Publishing the featured cards: `pnpm --filter @jebi/contracts publish-featured` (see
+`contracts/scripts/publish-featured.ts`).
 
 Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;
 paymaster endpoint = `JEBI_PAYMASTER` + `JEBI_PAYMASTER_SIGNER_KEY`; built-in private bundler = all
