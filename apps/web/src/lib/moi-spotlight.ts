@@ -2,7 +2,13 @@ import { prisma } from "./db";
 
 export type SpotlightCard = { shortId: string; title: string; newUsers: number; cardUsers: number };
 
-export function readCardSpotlight() {
+/**
+ * This week's three cards with the most new runners (the /explore spotlight). `exclude`: short ids
+ * kept out of the list (JEBI_FEATURED_EXCLUDE, the same list that keeps a card off the home hero).
+ * Display only: a card's Community Pick status (readCardUserCount) does not depend on it.
+ */
+export function readCardSpotlight(exclude: readonly string[] = []) {
+  const skip = [...exclude];
   return prisma.$queryRaw<SpotlightCard[]>`
     WITH first_runs AS (
       SELECT c."shortId", c.executor, MIN(c."createdAt") AS "firstRun"
@@ -19,7 +25,7 @@ export function readCardSpotlight() {
     )
     SELECT c."shortId", card.title, c."cardUsers", c."newUsers"
     FROM counts c JOIN "Blink" card ON card."shortId" = c."shortId"
-    WHERE c."newUsers" > 0
+    WHERE c."newUsers" > 0 AND NOT (c."shortId" = ANY(${skip}::text[]))
     ORDER BY c."newUsers" DESC, c."cardUsers" DESC, c."shortId" ASC
     LIMIT 3
   `;
