@@ -47,6 +47,14 @@ describe('the embed', () => {
     expect(html(null)).toContain('href="https://jebi.app/b/zgtf819e"');
   });
 
+  it('the run button is the only text call to action; the footer has an icon link to the card page', () => {
+    const out = html();
+    expect(text(out).match(/Open on jebi\.app/g)).toHaveLength(1);
+    expect(out).toMatch(/<a class="em-icon-link" href="https:\/\/jebi\.app\/b\/zgtf819e\?partner=ammora" target="_blank" rel="noopener" aria-label="Open on jebi.app"/);
+    const footer = /<footer[^>]*data-testid="embed-footer"[\s\S]*?<\/footer>/.exec(out)![0];
+    expect(text(footer).trim()).toBe('jebi.app · Dojang verified');
+  });
+
   it('says neither "action" nor "blink"', () => {
     const t = text(html()).toLowerCase();
     expect(t).not.toMatch(/\baction|blink/);

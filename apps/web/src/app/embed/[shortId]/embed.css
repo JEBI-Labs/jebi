@@ -48,18 +48,42 @@ html:has(.em) main { flex: none; }
 .em .em-card .jebi-bak::after { display: none; }
 .em .em-card .jebi-bak { outline: 1px solid oklch(1 0 0 / 0.1); outline-offset: -1px; }
 
+/* The footer: one row at every width (320 px and up), the icon link in the corner. */
 .em-foot {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 8px;
   min-height: 40px;
   padding-left: 8px;
   font: 400 13px/18px var(--jebi-font-sans);
   color: oklch(0.72 0.02 85);
 }
-.em-brand, .em-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.em-mark { flex: none; }
+.em-facts { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.em-status { display: inline-flex; align-items: center; gap: 6px; }
+.em-dot { color: oklch(0.55 0.015 85); }
 .em-brand { color: oklch(0.93 0.012 90); font-weight: 500; }
+.em-icon-link {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  border-radius: var(--em-inner);
+  background: oklch(1 0 0 / 0.08);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+  color: oklch(0.96 0.01 90);
+  transition: background-color var(--jebi-dur-fast, 120ms) var(--jebi-ease, ease);
+}
+.em-icon-link:hover { background: oklch(1 0 0 / 0.14); }
+.em-icon-link:focus-visible { outline: 2px solid oklch(0.96 0.01 90); outline-offset: 2px; }
+
+/* The creator's Dojang status is in the footer: the card's meta line keeps only the block trust. */
+.em .em-card .jebi-bak__metaline > .jebi-bak__badge,
+.em .em-card .jebi-bak__metaline > .jebi-bak__badge + .jebi-bak__dot { display: none; }
+
 .em-open {
   display: inline-flex;
   align-items: center;
@@ -79,13 +103,6 @@ html:has(.em) main { flex: none; }
 }
 .em-open:hover { background: oklch(1 0 0 / 0.14); }
 .em-open:focus-visible { outline: 2px solid oklch(0.96 0.01 90); outline-offset: 2px; }
-
-/* Narrow frames: the way out gets its own full-width row under the trust facts. */
-@media (max-width: 359px) {
-  .em-open { flex: 1 0 100%; justify-content: center; margin-left: 0; }
-  .em-foot { padding-left: 0; }
-  .em-brand { padding-left: 8px; }
-}
 
 /* Missing or non-embeddable card */
 .em-empty {

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { isEmbeddable, loadMeta } from "@/lib/card-page";
-import { attributedPartner, embedEnv } from "@/lib/embed-partners";
+import { CardUnresolvedError, isEmbeddable, loadMeta } from "@/lib/card-page";
+import { attributedPartner, EMBED_PATH_RE, embedEnv } from "@/lib/embed-partners";
 import { logEvent } from "@/lib/log";
 import { EmbedClient } from "./EmbedClient";
-
-const SHORT_ID_RE = /^[0-9a-z]{4,16}$/;
 
 type PageParams = {
   params: Promise<{ shortId: string }>;
@@ -30,7 +28,8 @@ export default async function EmbedPage({ params, searchParams }: PageParams) {
     { partner: typeof query.partner === "string" ? query.partner : null, fetchDest: h.get("sec-fetch-dest"), referer: h.get("referer") },
     env.partners,
   );
-  if (!SHORT_ID_RE.test(shortId)) {
+  // The proxy allows framing for exactly this shape; anything else is not an embed.
+  if (!EMBED_PATH_RE.test(`/embed/${shortId}`)) {
     logEvent("embed_view", { shortId: null, partner, embeddable: false, reason: "bad-id" });
     notFound();
   }
@@ -39,8 +38,10 @@ export default async function EmbedPage({ params, searchParams }: PageParams) {
   try {
     loaded = await loadMeta(shortId);
     if (!loaded) reason = "not-found";
-  } catch {
-    // The card's blocks no longer resolve (or the database failed): nothing to run here.
+  } catch (e) {
+    // Only a card whose steps no longer resolve is "can't be embedded"; a database or network
+    // failure goes to error.tsx ("This card did not load.").
+    if (!(e instanceof CardUnresolvedError)) throw e;
     reason = "unresolved";
   }
   if (loaded) {

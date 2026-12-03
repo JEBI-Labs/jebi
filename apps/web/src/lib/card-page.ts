@@ -17,13 +17,28 @@ export interface LoadedCard {
   legacy: boolean;
 }
 
+/** The card exists but its steps no longer resolve. Database and network failures are not this. */
+export class CardUnresolvedError extends Error {
+  constructor(shortId: string, cause: unknown) {
+    super(`card ${shortId} no longer resolves: ${(cause as Error)?.message ?? String(cause)}`, { cause });
+    this.name = "CardUnresolvedError";
+  }
+}
+
 /** One card for its page (/b) or its embed (/embed), deduped across generateMetadata + Page. */
 export const loadMeta = cache(async (shortId: string): Promise<LoadedCard | null> => {
   const blink = await prisma.blink.findUnique({ where: { shortId } });
   if (!blink) return null;
   // Web audit C-2: only a card its creator signed carries the creator's trust mark.
   const dojang = blink.legacy ? { verified: false, source: null } : await checkDojang(giwaClient, blink.creator as `0x${string}`, demoAttestations);
-  const meta = toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress });
+  const onchain = await registryRecords();
+  let meta: CallGetResponse;
+  try {
+    meta = toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, router, routerV2, onchain, sponsor: !!relayerAddress });
+  } catch (e) {
+    // The stored card no longer builds (a retired block, a bad definition): not a passing failure.
+    throw new CardUnresolvedError(shortId, e);
+  }
   // The card's chosen picture (docs/images.md) is its share image and the page's backdrop: a preset
   // by name, an upload while it is live (a taken-down one falls back to the call type's photograph).
   const chosen = jebiPicture(meta.icon, [baseUrl]);

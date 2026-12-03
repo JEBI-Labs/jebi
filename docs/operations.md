@@ -143,16 +143,21 @@ Publishing the featured cards: `pnpm --filter @jebi/contracts publish-featured` 
 ### Card embeds
 
 A partner site shows one card with an iframe of `/embed/<shortId>`; its visitors run the card
-there with their own wallet. That route is the only one a page may frame (`apps/web/src/proxy.ts`,
-`apps/web/src/lib/embed-partners.ts`); every other page keeps `X-Frame-Options: DENY` and
-`frame-ancestors 'none'`.
+there with their own wallet. The proxy (`apps/web/src/proxy.ts`, `apps/web/src/lib/embed-partners.ts`)
+runs on every path except build assets: only a path that is exactly `/embed/<shortId>`
+(case-sensitive `^/embed/[0-9a-z]{4,16}$`; no trailing slash, nested segment or encoded slash) may
+be framed. Every other path, `/EMBED/…` and `/API/…` included, gets `X-Frame-Options: DENY` and
+`frame-ancestors 'none'` (`/api/*` routes keep their own CSP from `lib/cors.ts`).
 
 - **Who may frame it:** `JEBI_EMBED_PARTNERS`, read at runtime by the proxy, which sends
   `Content-Security-Policy: frame-ancestors <origins>` and `Cache-Control: private, no-store` on
-  `/embed/*`. The code default is empty: nothing can frame a card until it is set. Each origin is
-  exactly `https://host[:port]` (no path, no `*`); list every origin a partner serves from (apex,
-  `www.`, app subdomain, staging). One malformed entry turns framing off entirely and logs a
-  `config_problem` line with `feature: "embed"`. The header shows the whole list to anyone.
+  that path. The code default is empty: nothing can frame a card until it is set. Each origin is
+  exactly `https://host[:port]` (no path, no `*`); scheme and host are lowercased when parsed. List
+  every origin a partner serves from (apex, `www.`, app subdomain, staging). One malformed entry
+  turns framing off entirely and logs a `config_problem` line with `feature: "embed"`. The header
+  shows the whole list to anyone. Plain `http://localhost` / `http://127.0.0.1` origins are only
+  accepted when `NODE_ENV` is not `production`, or with `JEBI_EMBED_ALLOW_LOOPBACK=true`, which is
+  for a local `next start` only: never set it on a deployed service.
 - **Value to set when enabling the first partner** (Render dashboard, service `jebi-app` →
   Environment; not in `render.yaml`):
 
@@ -164,7 +169,8 @@ there with their own wallet. That route is the only one a page may frame (`apps/
   the page from them too.
 - **Which cards render:** signed, by a Dojang-verified creator, every block in the registry, steps
   that still resolve, and neither the short id nor the creator address in `JEBI_EMBED_EXCLUDE`.
-  Anything else renders "This card can't be embedded." with a link to jebi.app (HTTP 404).
+  Anything else renders "This card can't be embedded." with a link to jebi.app (HTTP 404); a database
+  or network failure renders "This card did not load." instead.
   Partners should hard-code short ids and never build the iframe `src` from user input.
 - **Sponsored gas:** off in every frame unless the partner's slug is in `JEBI_EMBED_SPONSOR`
   (decided in the server render). Leave it empty until the wallet test matrix
@@ -193,7 +199,7 @@ No `sandbox` and no `allow` attribute. If a partner insists on `sandbox`, it nee
 Smoke check after a deploy (the CSP on `/embed/` lists the partners, the others say `'none'`):
 
 ```bash
-for p in / /b/zgtf819e /embed/zgtf819e; do echo "== $p"; curl -sI "https://jebi.app$p" | grep -iE '^(x-frame-options|content-security-policy|cache-control):'; done
+for p in / /b/zgtf819e /EMBED/zgtf819e /embed/zgtf819e; do echo "== $p"; curl -sI "https://jebi.app$p" | grep -iE '^(x-frame-options|content-security-policy|cache-control):'; done
 ```
 
 Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;
@@ -238,7 +244,9 @@ max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Referr
 strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`
 and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()`.
 `/api/*` gets only the HSTS header there; its own headers (open CORS, `nosniff`, no framing,
-`default-src 'none'`) come from `apps/web/src/lib/cors.ts`. `/embed/*` is the exception: it gets
+`default-src 'none'`) come from `apps/web/src/lib/cors.ts`. `apps/web/src/proxy.ts` repeats `X-Frame-Options: DENY`
+(and `frame-ancestors 'none'` outside `/api/`) on every path whatever its letter case, since
+config header sources match case-insensitively. `/embed/<shortId>` is the exception: it gets
 the same headers without `X-Frame-Options` and CSP, and `apps/web/src/proxy.ts` adds its
 `frame-ancestors` ([Card embeds](#card-embeds)). There is no full script CSP on pages on
 purpose (Next's inline bootstrap would need per-request nonces; wallets inject scripts). Because HSTS

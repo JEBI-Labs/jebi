@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { CallGetResponse } from "@jebi/core";
 import { RunnableCard } from "../../_components/RunnableCard";
 import { EmbedContext, siteUrl, type Embed } from "../../_components/embed-context";
+import { EMBED_PATH_RE } from "@/lib/embed-partners";
 import { Icon, Seal } from "../../_components/ui/Icon";
 
 export function embedOpenUrl(shortId: string | null, partner: string | null): string {
@@ -45,17 +46,22 @@ export function EmbedClient({ meta, shortId, partner, sponsor }: {
 
 function EmbedFooter({ ref, openUrl, verified }: { ref?: RefObject<HTMLElement | null>; openUrl: string; verified: boolean }) {
   return (
+    // One row: the mark, where this card comes from and who made it, and an icon link to its page.
+    // The run button stays the only text call to action.
     <footer ref={ref} className="em-foot" data-testid="embed-footer">
-      <span className="em-brand">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo/jebi-tag-cream.svg" alt="" width={24} height={12} />
-        jebi.app
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="em-mark" src="/logo/jebi-tag-cream.svg" alt="" width={24} height={12} />
+      <span className="em-facts">
+        <span className="em-brand">jebi.app</span>
+        {verified && (
+          <>
+            <span className="em-dot" aria-hidden="true">·</span>
+            <span className="em-status"><Seal size={14} /> Dojang verified</span>
+          </>
+        )}
       </span>
-      {verified && (
-        <span className="em-status"><Seal size={14} /> Dojang verified</span>
-      )}
-      <a className="em-open" href={openUrl} target="_blank" rel="noopener" data-testid="embed-open">
-        Open on jebi.app <Icon name="open" size={14} />
+      <a className="em-icon-link" href={openUrl} target="_blank" rel="noopener" aria-label="Open on jebi.app" title="Open on jebi.app" data-testid="embed-open">
+        <Icon name="open" size={16} />
       </a>
     </footer>
   );
@@ -71,7 +77,7 @@ export function EmbedUnavailable({ shortId, title }: { shortId: string | null; t
         <p className="em-empty-title">{title}</p>
       </div>
       <footer className="em-foot">
-        <span className="em-brand">jebi.app</span>
+        <span className="em-facts"><span className="em-brand">jebi.app</span></span>
         <a className="em-open" href={embedOpenUrl(shortId, null)} target="_blank" rel="noopener" data-testid="embed-open">
           Open on jebi.app <Icon name="open" size={14} />
         </a>
@@ -82,7 +88,8 @@ export function EmbedUnavailable({ shortId, title }: { shortId: string | null; t
 
 /** EmbedUnavailable for the card in the current URL (the 404 and error states get no params). */
 export function EmbedUnavailableHere({ title }: { title: string }) {
-  const id = /^\/embed\/([0-9a-z]{4,16})\/?$/.exec(usePathname() ?? "")?.[1] ?? null;
+  const path = usePathname() ?? "";
+  const id = EMBED_PATH_RE.test(path) ? path.slice("/embed/".length) : null;
   return <EmbedUnavailable shortId={id} title={title} />;
 }
 

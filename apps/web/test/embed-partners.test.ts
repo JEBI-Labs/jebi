@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import type { CallGetResponse } from '@jebi/core';
 import {
-  attributedPartner, embedEnv, frameAncestors, isClaimVia, isPartnerOrigin, parseExclude, parsePartners, parseSlugList,
+  attributedPartner, EMBED_PATH_RE, embedEnv, frameAncestors, isClaimVia, isPartnerOrigin, parseExclude, parsePartners, parseSlugList,
 } from '../src/lib/embed-partners';
 import { isEmbeddable } from '../src/lib/card-page';
 import { EMBED_META } from './fixtures/embed-meta';
@@ -51,12 +51,25 @@ describe('JEBI_EMBED_PARTNERS', () => {
     expect(isPartnerOrigin('https://ammora.org', true)).toBe(true);
   });
 
-  it('a production build allows a loopback partner only when it runs on a loopback base URL itself', () => {
+  it('a production server allows a loopback partner only with the dev-only JEBI_EMBED_ALLOW_LOOPBACK=true', () => {
     const local = { NODE_ENV: 'production', JEBI_EMBED_PARTNERS: 'demo=http://localhost:4173' };
     expect(embedEnv(local).partners.size).toBe(0);
-    expect(embedEnv({ ...local, NEXT_PUBLIC_BASE_URL: 'https://jebi.app' }).partners.size).toBe(0);
-    expect(embedEnv({ ...local, NEXT_PUBLIC_BASE_URL: 'http://localhost:3124' }).partners.get('demo')).toEqual(['http://localhost:4173']);
-    expect(embedEnv({ ...local, NEXT_PUBLIC_BASE_URL: 'http://localhost.evil.example:3124' }).partners.size).toBe(0);
+    expect(embedEnv({ ...local, NEXT_PUBLIC_BASE_URL: 'http://localhost:3124' }).partners.size).toBe(0);
+    expect(embedEnv({ ...local, JEBI_EMBED_ALLOW_LOOPBACK: '1' }).partners.size).toBe(0);
+    expect(embedEnv({ ...local, JEBI_EMBED_ALLOW_LOOPBACK: 'true' }).partners.get('demo')).toEqual(['http://localhost:4173']);
+  });
+
+  it('origins are compared and sent lowercased', () => {
+    const { partners, problems } = parsePartners('ammora=HTTPS://Ammora.ORG https://WWW.ammora.org', true);
+    expect(problems).toEqual([]);
+    expect(partners.get('ammora')).toEqual(['https://ammora.org', 'https://www.ammora.org']);
+  });
+
+  it('the framable path is exactly /embed/<shortId>', () => {
+    expect(EMBED_PATH_RE.test('/embed/zgtf819e')).toBe(true);
+    for (const p of ['/EMBED/zgtf819e', '/Embed/zgtf819e', '/embed/ZGTF819E', '/embed/a/b', '/embed%2Fzgtf819e', '/embed/zgtf819e/', '/embed/abc', '/embed', '/b/zgtf819e']) {
+      expect(EMBED_PATH_RE.test(p)).toBe(false);
+    }
   });
 
   it('embedEnv reads all three variables and follows a change', () => {

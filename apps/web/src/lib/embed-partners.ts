@@ -14,6 +14,11 @@ export const EMBED_SLUG_RE = /^[a-z0-9-]{2,32}$/;
 const SHORT_ID_RE = /^[0-9a-z]{4,16}$/;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const VIA_RE = /^embed(:[a-z0-9-]{2,32})?$/;
+/**
+ * The only path a partner may frame: /embed/<shortId>, exactly (case-sensitive, no trailing or
+ * nested segment, nothing encoded). Every other path gets DENY and frame-ancestors 'none'.
+ */
+export const EMBED_PATH_RE = /^\/embed\/[0-9a-z]{4,16}$/;
 
 export interface EmbedPartners {
   /** slug → its exact origins. Empty when unset or malformed. */
@@ -64,7 +69,8 @@ export function parsePartners(raw: string | undefined, production: boolean): Emb
     if (!item) continue;
     const eq = item.indexOf('=');
     const slug = eq < 0 ? item : item.slice(0, eq).trim();
-    const origins = eq < 0 ? [] : item.slice(eq + 1).trim().split(/\s+/).filter(Boolean);
+    // Scheme and host are case-insensitive: compare and send them lowercased.
+    const origins = eq < 0 ? [] : item.slice(eq + 1).trim().split(/\s+/).filter(Boolean).map((o) => o.toLowerCase());
     if (!EMBED_SLUG_RE.test(slug)) { problems.push(`"${slug.slice(0, 40)}" is not a partner slug`); continue; }
     if (!origins.length) { problems.push(`${slug}: no origin`); continue; }
     const bad = origins.find((o) => !isPartnerOrigin(o, production));
@@ -114,13 +120,12 @@ export function frameAncestors(partners: Map<string, string[]>): string {
 let memo: { key: string; env: EmbedEnv } | null = null;
 
 /**
- * Plain-http loopback partner origins are for local testing only: allowed outside production, or
- * when this server itself runs on a loopback http base URL (a local `next start`). jebi.app and
- * staging run on https, so there they are always refused.
+ * Plain-http loopback partner origins (http://localhost, http://127.0.0.1) are for local testing
+ * only: allowed outside production, or with JEBI_EMBED_ALLOW_LOOPBACK=true (dev only, for a local
+ * `next start`; never set it on a deployed service).
  */
 export function allowsLoopbackPartners(env: Record<string, string | undefined>): boolean {
-  if (env.NODE_ENV !== 'production') return true;
-  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(env.NEXT_PUBLIC_BASE_URL ?? '');
+  return env.NODE_ENV !== 'production' || env.JEBI_EMBED_ALLOW_LOOPBACK === 'true';
 }
 
 /** The three variables, parsed once per distinct value (so a test can change them). */

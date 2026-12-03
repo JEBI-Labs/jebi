@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { EMBED_PATH_RE } from "@/lib/embed-partners";
 
 /**
  * Card embeds (/embed/<shortId>): the card runs inside a partner's iframe. Inside a frame nothing
@@ -35,7 +36,7 @@ export const EMBED_CONNECT_TIMEOUT_MS = 45_000;
 export const EmbedContext = createContext<Embed | null>(null);
 
 export function isEmbedPath(pathname: string | null | undefined): boolean {
-  return !!pathname && /^\/embed\/[^/]+\/?$/.test(pathname);
+  return !!pathname && EMBED_PATH_RE.test(pathname);
 }
 
 export function useEmbed(): Embed {
