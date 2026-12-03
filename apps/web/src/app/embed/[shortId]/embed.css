@@ -80,6 +80,23 @@ html:has(.em) main { flex: none; }
 .em-icon-link:hover { background: oklch(1 0 0 / 0.14); }
 .em-icon-link:focus-visible { outline: 2px solid oklch(0.96 0.01 90); outline-offset: 2px; }
 
+/* Restricted mode: the risk line and the embedding site, between the card and the footer. */
+.em-risk {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--em-inner);
+  background: oklch(0.28 0.05 75 / 0.55);
+  box-shadow: inset 0 0 0 1px oklch(0.78 0.14 75 / 0.25);
+  font: 400 13px/18px var(--jebi-font-sans);
+  color: oklch(0.93 0.012 90);
+}
+.em-risk > svg { flex: none; margin-top: 1px; color: oklch(0.78 0.14 75); }
+.em-risk p { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.em-risk-site { color: oklch(0.72 0.02 85); overflow-wrap: anywhere; }
+.em-risk-site .num { font-family: var(--jebi-font-mono); font-size: 12.5px; color: oklch(0.85 0.015 90); }
+
 /* The creator's Dojang status is in the footer: the card's meta line keeps only the block trust. */
 .em .em-card .jebi-bak__metaline > .jebi-bak__badge,
 .em .em-card .jebi-bak__metaline > .jebi-bak__badge + .jebi-bak__dot { display: none; }

@@ -61,6 +61,27 @@ describe('the embed', () => {
   });
 });
 
+describe('restricted mode (an open embed on a site that is not a partner)', () => {
+  const restricted = (site: string | null) =>
+    renderToStaticMarkup(
+      <PathnameContext.Provider value="/embed/zgtf819e">
+        <Providers><EmbedClient meta={EMBED_META} shortId="zgtf819e" partner={null} sponsor={true} restricted site={site} /></Providers>
+      </PathnameContext.Provider>,
+    );
+
+  it('shows the risk line and names the embedding site', () => {
+    const t = text(restricted('https://evil.example'));
+    expect(t).toContain('Shown on another site. Check the amount and the wallet prompt.');
+    expect(t).toContain('Site: https://evil.example');
+    expect(text(restricted(null))).toContain('Site: unknown site');
+    expect(restricted(null)).toContain('data-mode="restricted"');
+  });
+
+  it('a partner or allowlist frame has no risk line', () => {
+    expect(text(html())).not.toContain('Shown on another site');
+  });
+});
+
 describe('a card that cannot be embedded', () => {
   it('says so and offers the card on jebi.app in a new tab', () => {
     const out = renderToStaticMarkup(<EmbedUnavailable shortId="zgtf819e" title="This card can't be embedded." />);

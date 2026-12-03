@@ -6,8 +6,10 @@
  *   JEBI_EMBED_PARTNERS  "<slug>=<origin>[ <origin>...],<slug>=..."  framing allowlist; empty = no framing
  *   JEBI_EMBED_SPONSOR   partner slugs whose frames may use sponsored gas; empty = none
  *   JEBI_EMBED_EXCLUDE   card short ids and creator addresses that never render in a frame
+ *   JEBI_EMBED_OPEN      "true": any https site may frame a card, in restricted mode (see
+ *                        classifyFrame); default off = the partner allowlist only
  *
- * A malformed JEBI_EMBED_PARTNERS turns framing off entirely (fail closed) and logs a warning.
+ * A malformed JEBI_EMBED_PARTNERS turns partner framing off entirely (fail closed) and logs a warning.
  */
 
 export const EMBED_SLUG_RE = /^[a-z0-9-]{2,32}$/;
@@ -36,7 +38,53 @@ export interface EmbedEnv {
   partners: Map<string, string[]>;
   sponsor: string[];
   exclude: EmbedExclude;
+  /** JEBI_EMBED_OPEN=true: unknown sites may frame cards in restricted mode. */
+  open: boolean;
+  /** Plain-http loopback origins accepted (local testing only, see allowsLoopbackPartners). */
+  loopback: boolean;
   problems: string[];
+}
+
+/**
+ * How one /embed request is served, from the browser-set Referer (a page cannot forge another
+ * site's Referer, only strip it):
+ *  - partner:    the Referer's origin is a partner's; only that partner's origins may frame it,
+ *                and the frame gets every embeddable card and the partner's sponsorship;
+ *  - restricted: JEBI_EMBED_OPEN is on and the Referer is unknown or missing; any https site may
+ *                frame it, recipient-safe cards only, no sponsorship, a visible risk line;
+ *  - closed:     JEBI_EMBED_OPEN is off: the allowlist as configured (every partner origin, or
+ *                'none'), exactly as before open mode; the partner comes from ?partner.
+ */
+export type FrameClass =
+  | { mode: 'partner'; slug: string; origins: string[] }
+  | { mode: 'restricted'; site: string | null }
+  | { mode: 'closed' };
+
+/** The Referer's origin, or null when it is missing or not an http(s) URL. */
+export function refererOrigin(referer: string | null | undefined): string | null {
+  if (!referer) return null;
+  try {
+    const u = new URL(referer);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function classifyFrame(referer: string | null | undefined, env: EmbedEnv): FrameClass {
+  if (!env.open) return { mode: 'closed' };
+  const origin = refererOrigin(referer);
+  if (origin) {
+    for (const [slug, origins] of env.partners) if (origins.includes(origin)) return { mode: 'partner', slug, origins };
+  }
+  return env.open ? { mode: 'restricted', site: origin } : { mode: 'closed' };
+}
+
+/** The frame-ancestors directive for a classified request. Never `*`, `http:` or `data:`. */
+export function frameAncestorsFor(c: FrameClass, env: EmbedEnv): string {
+  if (c.mode === 'partner') return `frame-ancestors ${c.origins.join(' ')}`;
+  if (c.mode === 'restricted') return `frame-ancestors https:${env.loopback ? ' http://localhost:* http://127.0.0.1:*' : ''}`;
+  return frameAncestors(env.partners);
 }
 
 /**
@@ -128,10 +176,11 @@ export function allowsLoopbackPartners(env: Record<string, string | undefined>):
   return env.NODE_ENV !== 'production' || env.JEBI_EMBED_ALLOW_LOOPBACK === 'true';
 }
 
-/** The three variables, parsed once per distinct value (so a test can change them). */
+/** The embed variables, parsed once per distinct value (so a test can change them). */
 export function embedEnv(env: Record<string, string | undefined> = process.env): EmbedEnv {
   const strict = !allowsLoopbackPartners(env);
-  const key = JSON.stringify([env.JEBI_EMBED_PARTNERS ?? '', env.JEBI_EMBED_SPONSOR ?? '', env.JEBI_EMBED_EXCLUDE ?? '', strict]);
+  const open = env.JEBI_EMBED_OPEN === 'true';
+  const key = JSON.stringify([env.JEBI_EMBED_PARTNERS ?? '', env.JEBI_EMBED_SPONSOR ?? '', env.JEBI_EMBED_EXCLUDE ?? '', strict, open]);
   if (memo?.key === key) return memo.env;
   const p = parsePartners(env.JEBI_EMBED_PARTNERS, strict);
   const s = parseSlugList(env.JEBI_EMBED_SPONSOR);
@@ -141,10 +190,11 @@ export function embedEnv(env: Record<string, string | undefined> = process.env):
     ...s.problems.map((m) => `JEBI_EMBED_SPONSOR: ${m}`),
     ...x.problems.map((m) => `JEBI_EMBED_EXCLUDE: ${m}`),
   ];
+  if (env.JEBI_EMBED_OPEN && !['true', 'false'].includes(env.JEBI_EMBED_OPEN)) problems.push('JEBI_EMBED_OPEN: not "true" or "false", open embeds stay off');
   if (problems.length && !env.VITEST) {
     console.warn(JSON.stringify({ ts: new Date().toISOString(), level: 'warn', event: 'config_problem', feature: 'embed', problems, framing: p.partners.size ? 'on' : 'off' }));
   }
-  const out: EmbedEnv = { partners: p.partners, sponsor: s.slugs, exclude: x.exclude, problems };
+  const out: EmbedEnv = { partners: p.partners, sponsor: s.slugs, exclude: x.exclude, open, loopback: !strict, problems };
   memo = { key, env: out };
   return out;
 }

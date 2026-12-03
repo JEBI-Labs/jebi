@@ -47,6 +47,7 @@ export default function GuidePage() {
             <Link href="/registry" className="mt-4 rounded-sm py-1 text-text-muted hover:text-text">Block registry</Link>
             <Link href="/registry/performance" className="rounded-sm py-1 text-text-muted hover:text-text">Block performance</Link>
             <Link href="/guide/api" className="rounded-sm py-1 text-text-muted hover:text-text">API reference</Link>
+            <Link href="/guide/embed" className="rounded-sm py-1 text-text-muted hover:text-text">Embed a card</Link>
           </nav>
         </aside>
 
@@ -62,6 +63,7 @@ export default function GuidePage() {
               <span><Link className="hover:text-text" href="/registry">Block registry</Link></span>
               <span><Link className="hover:text-text" href="/registry/performance">Block performance</Link></span>
               <span><Link className="hover:text-text" href="/guide/api">API reference</Link></span>
+              <span><Link className="hover:text-text" href="/guide/embed">Embed a card</Link></span>
             </p>
           </header>
 

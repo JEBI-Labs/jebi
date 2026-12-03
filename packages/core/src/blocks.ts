@@ -501,6 +501,21 @@ function occurrences(block: BlockDef): ParamOccurrence[] {
   return out;
 }
 
+/** Every creator/user input of a block with its resolved unit (recipient-safety.ts reads these). */
+export function blockPersonInputs(block: BlockDef): Array<{
+  param: string; source: 'creator' | 'user'; role: 'arg' | 'value' | 'target'; unit: ParamUnit;
+  staticOptions: boolean; liveOptions: boolean;
+}> {
+  return occurrences(block).map((o) => ({
+    param: o.spec.param,
+    source: o.spec.source,
+    role: o.role,
+    unit: resolvedUnit(o),
+    staticOptions: !!o.spec.options?.length,
+    liveOptions: !!o.spec.optionsFrom,
+  }));
+}
+
 function toField(o: ParamOccurrence): ParamField {
   const unit = resolvedUnit(o);
   const kind: ParamField['kind'] =

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { CallGetResponse } from "@jebi/core";
 import { RunnableCard } from "../../_components/RunnableCard";
 import { EmbedContext, siteUrl, type Embed } from "../../_components/embed-context";
+import { RISK_LINE } from "../../_lib/embed-snippet";
 import { EMBED_PATH_RE } from "@/lib/embed-partners";
 import { Icon, Seal } from "../../_components/ui/Icon";
 
@@ -14,30 +15,44 @@ export function embedOpenUrl(shortId: string | null, partner: string | null): st
 }
 
 /**
- * The card inside a partner's iframe: the compact card with its block trust, and a footer that
- * always names jebi.app, the creator's Dojang status and the way out to the card's own page.
+ * The card inside another site's iframe: the compact card with its block trust, and a footer that
+ * always names jebi.app, the creator's Dojang status and the way out to the card's own page. In
+ * restricted mode (an open embed on a site that is not a partner) a risk line names the site.
  */
-export function EmbedClient({ meta, shortId, partner, sponsor }: {
+export function EmbedClient({ meta, shortId, partner, sponsor, restricted = false, site = null }: {
   meta: CallGetResponse;
   shortId: string;
   partner: string | null;
   sponsor: boolean;
+  restricted?: boolean;
+  /** The embedding site's origin from the Referer (restricted mode), or null when unknown. */
+  site?: string | null;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLElement>(null);
-  const gate = useVisibilityGate(cardRef, footRef);
+  const riskRef = useRef<HTMLDivElement>(null);
+  const gate = useVisibilityGate(cardRef, footRef, restricted ? riskRef : null);
   const openUrl = embedOpenUrl(shortId, partner);
   const value = useMemo<Embed>(
-    () => ({ embedded: true, partner, sponsor, gateOpen: gate.open, gateOpenedAt: gate.at, openUrl }),
-    [gate.at, gate.open, openUrl, partner, sponsor],
+    () => ({ embedded: true, partner, sponsor: sponsor && !restricted, gateOpen: gate.open, gateOpenedAt: gate.at, openUrl }),
+    [gate.at, gate.open, openUrl, partner, restricted, sponsor],
   );
   return (
     <EmbedContext.Provider value={value}>
-      <section className="em-surface" aria-label={`JEBI card: ${meta.title}`} data-gate={gate.open ? "open" : "closed"}>
+      <section className="em-surface" aria-label={`JEBI card: ${meta.title}`} data-gate={gate.open ? "open" : "closed"} data-mode={restricted ? "restricted" : "full"}>
         <h1 className="sr-only">{meta.title}</h1>
         <div ref={cardRef} className="em-card">
           <RunnableCard meta={meta} variant="compact" trust openLink={false} />
         </div>
+        {restricted && (
+          <div ref={riskRef} className="em-risk" role="note" data-testid="embed-risk">
+            <Icon name="warn" size={16} />
+            <p>
+              <span className="em-risk-line">{RISK_LINE}</span>
+              <span className="em-risk-site" data-testid="embed-site">Site: <span className="num">{site ?? "unknown site"}</span></span>
+            </p>
+          </div>
+        )}
         <EmbedFooter ref={footRef} openUrl={openUrl} verified={meta.creator.dojang.verified} />
       </section>
     </EmbedContext.Provider>
@@ -94,27 +109,44 @@ export function EmbedUnavailableHere({ title }: { title: string }) {
 }
 
 const FULLY_IN_VIEW = 0.99;
+/**
+ * Below this devicePixelRatio the card is drawn smaller than three quarters of its size (the page
+ * zoomed the iframe down, or the browser is zoomed far out on a low-density screen): the run
+ * button hands over to jebi.app instead.
+ */
+const MIN_PIXEL_RATIO = 0.75;
 
 /**
  * Clickjacking defence in depth: the card's run area and the footer must both be entirely in view
  * (IntersectionObserver v1, which accounts for the parent cropping or clipping the frame) and,
  * where the browser supports IntersectionObserver v2, reported as visible (not covered, faded or
- * transformed). Until then the run button reads "Open on jebi.app". The wallet prompt remains the
- * real control.
+ * transformed), and the frame not zoomed down (MIN_PIXEL_RATIO). Until then the run button reads
+ * "Open on jebi.app". The wallet prompt remains the real control.
  */
-function useVisibilityGate(cardRef: RefObject<HTMLElement | null>, footRef: RefObject<HTMLElement | null>): { open: boolean; at: number } {
+function useVisibilityGate(
+  cardRef: RefObject<HTMLElement | null>,
+  footRef: RefObject<HTMLElement | null>,
+  /** The restricted-mode risk line: it must be in view too. */
+  riskRef: RefObject<HTMLElement | null> | null,
+): { open: boolean; at: number } {
   const [gate, setGate] = useState({ open: false, at: 0 });
   useEffect(() => {
     const card = cardRef.current;
     const foot = footRef.current;
-    if (!card || !foot || typeof IntersectionObserver === "undefined") return;
+    const risk = riskRef ? riskRef.current : null;
+    if (!card || !foot || (riskRef && !risk) || typeof IntersectionObserver === "undefined") return;
+    const fixed = risk ? [foot, risk] : [foot];
     const v2 = typeof IntersectionObserverEntry !== "undefined" && "isVisible" in IntersectionObserverEntry.prototype;
     const seen = new Map<Element, boolean>();
     let action: Element | null = null;
     const recompute = () => {
-      const open = !!action && seen.get(action) === true && seen.get(foot) === true;
+      const open = !!action && seen.get(action) === true && fixed.every((el) => seen.get(el) === true)
+        && window.devicePixelRatio >= MIN_PIXEL_RATIO;
       setGate((g) => (g.open === open ? g : { open, at: open ? performance.now() : g.at }));
     };
+    // CSS zoom on the iframe shrinks the card without any transform IntersectionObserver v2 sees;
+    // it shows as a lower devicePixelRatio inside the frame. Re-check it, since it can change any time.
+    const zoomCheck = window.setInterval(recompute, 500);
     const options: IntersectionObserverInit & { trackVisibility?: boolean; delay?: number } = { threshold: [0, 0.5, FULLY_IN_VIEW, 1] };
     if (v2) {
       options.trackVisibility = true;
@@ -139,14 +171,15 @@ function useVisibilityGate(cardRef: RefObject<HTMLElement | null>, footRef: RefO
       if (action) io.observe(action);
       recompute();
     };
-    io.observe(foot);
+    fixed.forEach((el) => io.observe(el));
     attach();
     const mo = new MutationObserver(attach);
     mo.observe(card, { childList: true, subtree: true });
     return () => {
       io.disconnect();
       mo.disconnect();
+      window.clearInterval(zoomCheck);
     };
-  }, [cardRef, footRef]);
+  }, [cardRef, footRef, riskRef]);
   return gate;
 }

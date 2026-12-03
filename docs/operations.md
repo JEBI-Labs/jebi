@@ -118,6 +118,8 @@ sweep (its key is not in this hand-off).
 | `JEBI_EMBED_PARTNERS` | no | — | Partner sites allowed to frame `/embed/<shortId>`: `<slug>=<origin>[ <origin>...]`, comma-separated. To enable the first partner: `ammora=https://ammora.org` ([Card embeds](#card-embeds)) | no site may frame a card |
 | `JEBI_EMBED_SPONSOR` | no | — | Partner slugs whose frames may use sponsored gas (comma-separated) | frames always run paid |
 | `JEBI_EMBED_EXCLUDE` | no | — | Card short ids and creator addresses that never render in a frame (comma-separated) | nothing excluded |
+| `JEBI_EMBED_OPEN` | no | `false` | `true`: any https site may frame a card, in restricted mode; partner Referers keep partner mode ([Card embeds](#card-embeds)) | partner allowlist only |
+| `JEBI_EMBED_ALLOW_LOOPBACK` | no | — | Local testing only: accept `http://localhost` / `http://127.0.0.1` frame origins under `next start`. Never on a deployed service | refused in production |
 
 Every value is validated once at boot (`apps/web/src/lib/config.ts`). A malformed value turns **its
 feature off** and is logged as an `{"event":"config_problem"}` line (and listed by name in
@@ -142,22 +144,38 @@ Publishing the featured cards: `pnpm --filter @jebi/contracts publish-featured` 
 
 ### Card embeds
 
-A partner site shows one card with an iframe of `/embed/<shortId>`; its visitors run the card
-there with their own wallet. The proxy (`apps/web/src/proxy.ts`, `apps/web/src/lib/embed-partners.ts`)
-runs on every path except build assets: only a path that is exactly `/embed/<shortId>`
-(case-sensitive `^/embed/[0-9a-z]{4,16}$`; no trailing slash, nested segment or encoded slash) may
-be framed. Every other path, `/EMBED/…` and `/API/…` included, gets `X-Frame-Options: DENY` and
-`frame-ancestors 'none'` (`/api/*` routes keep their own CSP from `lib/cors.ts`).
+Another site shows one card with an iframe of `/embed/<shortId>`; its visitors run the card there
+with their own wallet. Site docs: `/guide/embed` ("Embed a card"). The proxy
+(`apps/web/src/proxy.ts`, `apps/web/src/lib/embed-partners.ts`) runs on every path except build
+assets: only a path that is exactly `/embed/<shortId>` (case-sensitive `^/embed/[0-9a-z]{4,16}$`;
+no trailing slash, nested segment or encoded slash) may be framed. Every other path, `/EMBED/…` and
+`/API/…` included, gets `X-Frame-Options: DENY` and `frame-ancestors 'none'` (`/api/*` routes keep
+their own CSP from `lib/cors.ts`).
 
-- **Who may frame it:** `JEBI_EMBED_PARTNERS`, read at runtime by the proxy, which sends
-  `Content-Security-Policy: frame-ancestors <origins>` and `Cache-Control: private, no-store` on
-  that path. The code default is empty: nothing can frame a card until it is set. Each origin is
-  exactly `https://host[:port]` (no path, no `*`); scheme and host are lowercased when parsed. List
-  every origin a partner serves from (apex, `www.`, app subdomain, staging). One malformed entry
-  turns framing off entirely and logs a `config_problem` line with `feature: "embed"`. The header
-  shows the whole list to anyone. Plain `http://localhost` / `http://127.0.0.1` origins are only
-  accepted when `NODE_ENV` is not `production`, or with `JEBI_EMBED_ALLOW_LOOPBACK=true`, which is
-  for a local `next start` only: never set it on a deployed service.
+**Two modes.** `JEBI_EMBED_OPEN` decides which applies; it is off unless set to `true`.
+
+| | Open off (default) | Open on (`JEBI_EMBED_OPEN=true`) |
+| --- | --- | --- |
+| Who may frame | the `JEBI_EMBED_PARTNERS` origins (all of them), or nobody when empty | a request whose `Referer` origin is a partner's: that partner's origins only (**partner mode**); any other request, the Referer missing or unknown: `frame-ancestors https:` (**restricted mode**; never `*`, `http:` or `data:`) |
+| Cards | signed, Dojang-verified creator, registry blocks, steps resolve, not excluded | partner mode: the same; restricted mode: also **recipient-safe** (below) |
+| Sponsored gas | partner slug in `JEBI_EMBED_SPONSOR` | partner mode: the same; restricted mode: never |
+| On the card | footer: `jebi.app · Dojang verified` and an icon link to the card page | restricted mode adds "Shown on another site. Check the amount and the wallet prompt." and `Site: <Referer origin>` or `Site: unknown site` |
+
+The Referer is set by the browser: a page cannot forge another site's, only strip it (then the
+request is restricted). `?partner=` is never trusted in open mode. Every `/embed/<id>` response has
+`Cache-Control: private, no-store`, so no cache can serve one class's policy to another; the proxy
+also sends `Vary: Referer`, but Next 16 replaces `Vary` on app pages with its own list
+(`build/templates/app-page.js`), so `no-store` is what is relied on.
+
+- **Partner origins:** `JEBI_EMBED_PARTNERS`, read at runtime by the proxy. The code default is
+  empty. Each origin is exactly `https://host[:port]` (no path, no `*`); scheme and host are
+  lowercased when parsed. List every origin a partner serves from (apex, `www.`, app subdomain,
+  staging). One malformed entry turns partner framing off entirely and logs a `config_problem`
+  line with `feature: "embed"`. The header shows the partner's origins to anyone. Plain
+  `http://localhost` / `http://127.0.0.1` origins (and, in restricted mode, the same loopback hosts
+  next to `https:`) are only accepted when `NODE_ENV` is not `production`, or with
+  `JEBI_EMBED_ALLOW_LOOPBACK=true`, which is for a local `next start` only: never set it on a
+  deployed service.
 - **Value to set when enabling the first partner** (Render dashboard, service `jebi-app` →
   Environment; not in `render.yaml`):
 
@@ -166,40 +184,101 @@ be framed. Every other path, `/EMBED/…` and `/API/…` included, gets `X-Frame
   ```
 
   Add `https://www.ammora.org` or other origins after the slug, space-separated, if Ammora serves
-  the page from them too.
+  the page from them too. Opening embeds to every site is a separate decision:
+  `JEBI_EMBED_OPEN=true`.
 - **Which cards render:** signed, by a Dojang-verified creator, every block in the registry, steps
-  that still resolve, and neither the short id nor the creator address in `JEBI_EMBED_EXCLUDE`.
-  Anything else renders "This card can't be embedded." with a link to jebi.app (HTTP 404); a database
-  or network failure renders "This card did not load." instead.
-  Partners should hard-code short ids and never build the iframe `src` from user input.
+  that still resolve, and neither the short id nor the creator address in `JEBI_EMBED_EXCLUDE`. In
+  restricted mode, also recipient-safe. Anything else renders "This card can't be embedded." with
+  a link to jebi.app (HTTP 404); a database or network failure renders "This card did not load."
+  instead. Sites should hard-code short ids and never build the iframe `src` from user input.
+- **Recipient-safe** (`packages/core/src/recipient-safety.ts`, read from each block's definition,
+  never its id): everything a step sends (ETH, tokens, approvals, NFTs) goes to the runner's own
+  account or to a contract fixed in the seed. Refused: a creator-picked target, a target from a
+  live catalog, a plain ETH send, a `creatorAddress` argument (a referrer or tip path), and any
+  creator- or runner-chosen address or bytes input without a static closed list. Every approval in
+  the seed is an exact amount (a numeric input or a fixed amount), never unlimited; the core tests
+  assert it. JEBI router commission (a fixed router, a capped fee shown on the card) is allowed.
+  The seed today:
+
+  | Block | Restricted mode | Why refused |
+  | --- | --- | --- |
+  | `jebi.eth.transfer` | refused | creator-picked recipient; plain ETH send |
+  | `ammora.curve.buy` | refused | creator-picked curve; pays the creator's address (referrer) |
+  | `ammora.swap.buy` | refused | target from a live catalog; pays the creator's address (referrer) |
+  | `ammora.tamm.buy` | refused | pays the creator's address (referrer) |
+  | `sae.launchpad.buy` | refused | creator-chosen token address |
+  | `jebi.nft.mint`, `jebi.eas.stamp`, `jebi.names.claim`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `ammora.tamm.stake`, `sae.teth.claim`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `giwater.swap.eth-buy`, `quadrix.qduo.faucet`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | allowed | |
+
+- **No input from the parent page:** the embed reads only the `partner` slug from its URL (and only
+  with open embeds off). Amounts, picks and steps are typed by the runner inside the frame; nothing
+  in the query or hash reaches the card. The embed registers no `message` listener.
+- **Visibility gate:** the run button reads "Open on jebi.app" (a new tab) until the card's run
+  area, the footer and, in restricted mode, the risk line are entirely in view
+  (IntersectionObserver v1), reported visible where IntersectionObserver v2 exists (Chromium: not
+  covered, faded, scaled down or rotated), and the frame is not zoomed below 0.75 of its size
+  (`devicePixelRatio`). Presses in the 600 ms after it opens are ignored, and one wallet request
+  runs at a time.
 - **Sponsored gas:** off in every frame unless the partner's slug is in `JEBI_EMBED_SPONSOR`
-  (decided in the server render). Leave it empty until the wallet test matrix
-  ([wallets.md](wallets.md)) shows the typed-data prompt naming jebi.app.
-- **Attribution (logs only):** each frame load logs `{"event":"embed_view","shortId",
-  "partner","embeddable","reason"}`. `partner` is the `?partner=` slug only when it is configured,
-  the request has `Sec-Fetch-Dest: iframe` and the Referer's origin is one of that partner's
-  origins; otherwise `null`. A run's claim carries a self-reported `via` (`embed` or
+  (decided in the server render), and never in restricted mode. Leave it empty until the wallet test
+  matrix ([wallets.md](wallets.md)) shows the typed-data prompt naming jebi.app.
+- **Logs:** each frame load logs `{"event":"embed_view","shortId","partner","mode","site",
+  "embeddable","reason"}` (`mode` is `partner`, `restricted` or `closed`; `site` the Referer origin in
+  restricted mode). With open embeds off, `partner` is the `?partner=` slug only when it is
+  configured, the request has `Sec-Fetch-Dest: iframe` and the Referer's origin is one of that
+  partner's origins; otherwise `null`. A run's claim carries a self-reported `via` (`embed` or
   `embed:<slug>`), logged as `via_self_reported` in the `points_claim` line. No points effect.
 - **Kill switches** apply on the next frame load (frames already open keep running until
-  reloaded): empty `JEBI_EMBED_PARTNERS` (framing off), remove a slug from `JEBI_EMBED_SPONSOR`,
-  or add short ids or creator addresses to `JEBI_EMBED_EXCLUDE`. A Render env change restarts the
+  reloaded): unset `JEBI_EMBED_OPEN` (unknown sites can no longer frame cards); empty
+  `JEBI_EMBED_PARTNERS` (partner framing off; with open embeds on, partner sites fall back to
+  restricted mode); remove a slug from `JEBI_EMBED_SPONSOR`; add short ids or creator addresses to
+  `JEBI_EMBED_EXCLUDE` (those cards stop rendering in every mode). A Render env change restarts the
   service without a rebuild (see the hero section above); the time it takes has not been measured.
 
-The snippet sent to a partner (`SHORTID` matches `^[0-9a-z]{4,16}$`, `SLUG` is the partner's slug,
-`TITLE` is the card title with `& " < >` HTML-escaped, `H` the measured height of the card and its
-footer at the partner's width):
+The snippet (the card page's **Copy embed code**, shown when the card can be embedded: with open
+embeds on, only for a recipient-safe card; otherwise only while partners are configured). `SHORTID`
+matches `^[0-9a-z]{4,16}$`, `TITLE` is the card title with `& " ' < >` HTML-escaped, and `?partner=SLUG`
+is added only for a partner when open embeds are off:
 
 ```html
-<iframe src="https://jebi.app/embed/SHORTID?partner=SLUG" title="JEBI card: TITLE" width="100%" height="H" style="max-width:500px;border:0;border-radius:24px" loading="lazy"></iframe>
+<iframe src="https://jebi.app/embed/SHORTID" title="JEBI card: TITLE" width="100%" height="528" style="max-width:500px;border:0;border-radius:24px;color-scheme:light" loading="lazy"></iframe>
 ```
 
-No `sandbox` and no `allow` attribute. If a partner insists on `sandbox`, it needs
-`allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms`.
+528 px is the tallest content measured at 320 and 360 px wide: 525 px for a two-step card with an
+amount field in restricted mode, no notes shown (a partner-mode two-step card: 464 px at 320 wide).
+Notes that appear while a card runs may scroll inside the frame. `color-scheme:light` keeps the
+iframe's colour scheme equal to the embed page's, so its canvas stays transparent around the card.
+No `allow` attribute and no `sandbox`: a sandbox without `allow-popups` blocks "Open on jebi.app".
 
-Smoke check after a deploy (the CSP on `/embed/` lists the partners, the others say `'none'`):
+**Adversarial checks** (Playwright against a local `next start` with `JEBI_EMBED_OPEN=true`;
+partner `http://localhost:4173`, unknown site `http://127.0.0.1:4174`, a stand-in wallet that
+records requests). All passed on 2026-12-03 (44 of 44, plus 28 of 28 with open embeds off):
+
+| # | Scenario | Result |
+| --- | --- | --- |
+| 1 | Frame at `opacity:0` and `0.05` over a decoy button | Gate shut ("Open on jebi.app"); the decoy click opened a jebi.app tab, no wallet request |
+| 2 | `transform: scale(0.3)`, `rotate(1deg)`, `zoom: 0.3` and `0.6`, offscreen | Gate shut. `scale(1.5)` (upscaled, nothing hidden) leaves it open, as intended |
+| 3 | Cropped by the parent; covered by a near-transparent overlay; `pointer-events:none` on the iframe | Gate shut; with `pointer-events:none` clicks never reach the card |
+| 4 | `sandbox` `""`, `allow-scripts`, `+allow-same-origin`, `+allow-popups` | Renders in every case, no wallet request without a click; the jebi.app tab opens only with `allow-popups` |
+| 5 | Unknown site frames a partner page that frames the embed; unknown site frames the embed directly | Refused by `frame-ancestors <partner>`; directly: restricted mode |
+| 6 | Partner page with `referrerpolicy="no-referrer"`; `?partner=demo` / `?partner=ammora` from an unknown site | Restricted ("Site: unknown site"); the spoofed slug is ignored |
+| 7 | Partner Referer, non-partner ancestor | Refused (same as 5) |
+| 8 | `?amount=5&stage=1&recipient=…&curve=…` and `#amount=9&stage=1` | Ignored: empty amount, step 1 of 2, nothing shown or placed in an input or link |
+| 9 | 500 `postMessage`s (strings, JSON-RPC, router-shaped, wallet-provider-shaped) | Nothing changes, no wallet request, no error |
+| 10 | Restricted: send-ETH tip, Ammora swap, legacy, unverified creator, excluded creator, unknown id | "This card can't be embedded."; the tip card still renders on a partner site |
+| 11 | 20 clicks every ~30 ms while the gate opens | First wallet request 604 ms after the uncrop, one request in total |
+| 12 | Links; Next router `push('/points')` inside the frame; `window.open` | All links `target=_blank` (jebi.app, wallet install pages, faucets); the push ends on a refused page; `window.open` opens a new tab |
+| 13 | `/EMBED/…`, `/Embed/…`, `/embed/…/x`, `/embed%2F…`, `/API/x` from both sites | Refused |
+| 14 | Dark page at 320 px, with and without `color-scheme:light` on the iframe | Canvas below the card transparent in both; footer one row |
+
+Manual checks that remain: real wallet extensions inside frames (injection, which origin their
+prompt names, network switching), Safari and Firefox (no IntersectionObserver v2: the gate relies
+on full intersection and `devicePixelRatio` there), and a CSS filter or `mix-blend-mode` on the
+iframe (IntersectionObserver v2 should report it; not run).
+
+Smoke check after a deploy (`/embed/` lists the partners or says `https:`, the others say `'none'`):
 
 ```bash
-for p in / /b/zgtf819e /EMBED/zgtf819e /embed/zgtf819e; do echo "== $p"; curl -sI "https://jebi.app$p" | grep -iE '^(x-frame-options|content-security-policy|cache-control):'; done
+for p in / /b/zgtf819e /EMBED/zgtf819e /embed/zgtf819e; do echo "== $p"; curl -sI -H "Referer: https://example.com/" "https://jebi.app$p" | grep -iE '^(x-frame-options|content-security-policy|cache-control):'; done
 ```
 
 Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;

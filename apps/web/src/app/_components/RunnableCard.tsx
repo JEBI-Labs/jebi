@@ -80,6 +80,7 @@ export function RunnableCard({
   // this browser has no wallet in the frame, or when connecting gave up (no wallet, no answer).
   const embed = useEmbed();
   const [connectGaveUp, setConnectGaveUp] = useState(false);
+  const connecting = useRef(false);
   const noWalletHere = availability === "install" || availability === "open-in-app" || connectGaveUp;
   const openOnSite = embed.embedded && (!embed.gateOpen || (!r.isConnected && noWalletHere));
   const openSite = () => {
@@ -90,8 +91,15 @@ export function RunnableCard({
     if (openOnSite) return openSite();
     if (settling()) return;
     if (!r.isConnected) {
-      const result = await connectWallet();
-      if (result === "no-wallet" || result === "timeout") setConnectGaveUp(true);
+      // One wallet request at a time: presses while it is open are ignored.
+      if (connecting.current) return;
+      connecting.current = true;
+      try {
+        const result = await connectWallet();
+        if (result === "no-wallet" || result === "timeout") setConnectGaveUp(true);
+      } finally {
+        connecting.current = false;
+      }
       return;
     }
     return r.onExecute(call, values);

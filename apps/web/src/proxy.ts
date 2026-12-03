@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { EMBED_PATH_RE, embedEnv, frameAncestors } from './lib/embed-partners';
+import { classifyFrame, EMBED_PATH_RE, embedEnv, frameAncestorsFor } from './lib/embed-partners';
 
 /**
  * Framing policy for every page (docs/operations.md "Card embeds"). Exactly /embed/<shortId>
@@ -15,9 +15,15 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const res = NextResponse.next();
   if (EMBED_PATH_RE.test(pathname)) {
-    res.headers.set('Content-Security-Policy', frameAncestors(embedEnv().partners));
-    // No cache in front of the service may serve a stale policy.
+    const env = embedEnv();
+    // Open embeds (JEBI_EMBED_OPEN): a partner's Referer gets that partner's origins only, anything
+    // else `https:` and restricted mode (the page classifies the same way). Off: the allowlist.
+    res.headers.set('Content-Security-Policy', frameAncestorsFor(classifyFrame(request.headers.get('referer'), env), env));
+    // The policy depends on the Referer: no cache may keep it. `no-store` is what guarantees that;
+    // `Vary: Referer` is sent too, but Next 16 replaces Vary on app pages with its own list
+    // (build/templates/app-page.js), so it is not relied on.
     res.headers.set('Cache-Control', 'private, no-store');
+    res.headers.set('Vary', 'Referer');
     return res;
   }
   res.headers.set('X-Frame-Options', 'DENY');

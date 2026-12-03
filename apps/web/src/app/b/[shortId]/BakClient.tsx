@@ -16,7 +16,7 @@ import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
  * of trust facts, the details behind a disclosure, and quiet ways to share it or find more.
  */
 export function BakClient({
-  meta, shortId, executions, createdAt, picture, cardUsers,
+  meta, shortId, executions, createdAt, picture, cardUsers, embeddable = false,
 }: {
   meta: CallGetResponse;
   shortId: string;
@@ -25,6 +25,8 @@ export function BakClient({
   /** The card's photograph, resolved on the server (a taken-down upload already replaced). */
   picture: string;
   cardUsers: number;
+  /** The card may render in a frame (lib/card-page isEmbeddable): offer its embed code. */
+  embeddable?: boolean;
 }) {
   return (
     <>
@@ -45,7 +47,7 @@ export function BakClient({
             <CardPageDetails meta={meta} executions={executions} createdAt={createdAt} shortId={shortId} cardUsers={cardUsers} />
           </details>
           <div className="cp-share">
-            <ShareActions shortId={shortId} title={meta.title} />
+            <ShareActions shortId={shortId} title={meta.title} embeddable={embeddable} />
           </div>
         </div>
       </div>

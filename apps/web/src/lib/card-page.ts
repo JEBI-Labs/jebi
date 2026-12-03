@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { checkDojang, type CallGetResponse } from "@jebi/core";
+import { blockRegistry, cardRecipientSafety, checkDojang, type BlockDef, type CallGetResponse, type RecipientVerdict } from "@jebi/core";
 import { prisma } from "@/lib/db";
 import { toGetResponse } from "@/lib/call-logic";
 import { baseUrl, demoAttestations, giwaClient, router, routerV2 } from "@/lib/server-config";
@@ -49,7 +49,19 @@ export const loadMeta = cache(async (shortId: string): Promise<LoadedCard | null
   return { meta, picture, createdAt: blink.createdAt.toISOString(), legacy: blink.legacy };
 });
 
-export type EmbedRefusal = "unsigned" | "creator-unverified" | "block-unregistered" | "no-steps" | "excluded-card" | "excluded-creator";
+export type EmbedRefusal =
+  | "unsigned" | "creator-unverified" | "block-unregistered" | "no-steps" | "excluded-card" | "excluded-creator"
+  | "recipient-unsafe";
+
+/**
+ * Restricted mode (an open embed on a site that is not a partner): every step's block must be
+ * recipient-safe (@jebi/core recipientSafety): what the runner sends goes to their own account or
+ * to a contract fixed in the seed, never to an address the creator (or anyone) chooses.
+ */
+export function restrictedSafety(meta: CallGetResponse, registry: { get(id: string): BlockDef | undefined } = blockRegistry): RecipientVerdict {
+  const stages = meta.stages ?? [];
+  return cardRecipientSafety(stages.map((s) => (s.blockId ? registry.get(s.blockId) : undefined)));
+}
 
 /**
  * Whether a card may render inside a partner's frame: signed, by a Dojang-verified creator, every
@@ -59,6 +71,7 @@ export type EmbedRefusal = "unsigned" | "creator-unverified" | "block-unregister
 export function isEmbeddable(
   card: { shortId: string; legacy: boolean; meta: CallGetResponse },
   exclude: EmbedExclude,
+  restricted = false,
 ): { ok: true } | { ok: false; reason: EmbedRefusal } {
   const { meta } = card;
   if (exclude.ids.has(card.shortId.toLowerCase())) return { ok: false, reason: "excluded-card" };
@@ -67,5 +80,6 @@ export function isEmbeddable(
   if (!meta.creator.dojang.verified) return { ok: false, reason: "creator-unverified" };
   if (!meta.stages?.length || !meta.links.calls.length) return { ok: false, reason: "no-steps" };
   if (!meta.trust?.blocksVerified || !meta.stages.every((s) => s.projectVerified)) return { ok: false, reason: "block-unregistered" };
+  if (restricted && !restrictedSafety(meta).safe) return { ok: false, reason: "recipient-unsafe" };
   return { ok: true };
 }

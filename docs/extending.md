@@ -127,7 +127,7 @@ their own RPC after an approval, pass their own gas estimate +25%); reuse it in 
 | A Discord or Telegram bot | Unfurl the link, render the card as an embed, hand off to a wallet deeplink for signing. |
 | A Farcaster frame | The `GET`/`POST` shape maps onto frames; the work is the frame signature envelope. |
 | A Firefox build of HEUNGBU | `dev:firefox` / `build:firefox` exist; expect MV3 and page-script differences. |
-| Another site's embed | An `<iframe>` of `/embed/{shortId}?partner={slug}` for a partner origin listed in `JEBI_EMBED_PARTNERS` (every other page, `/b/{shortId}` included, refuses framing; see [operations.md](operations.md#card-embeds)), or a package wrapping `BakCard` + viem. |
+| Another site's embed | An `<iframe>` of `/embed/{shortId}` (the card page's "Copy embed code", site docs `/guide/embed`): partner origins in `JEBI_EMBED_PARTNERS` get every embeddable card, any other https site gets restricted mode when `JEBI_EMBED_OPEN=true`; every other page, `/b/{shortId}` included, refuses framing ([operations.md](operations.md#card-embeds)). Or a package wrapping `BakCard` + viem. |
 
 ## Styling
 
