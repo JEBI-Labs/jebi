@@ -15,8 +15,8 @@ const eth = (micro: number) => (micro / 1e6).toFixed(6);
  * The creator's side of the "creators earn" still: each example run adds the creator's share of a
  * 0.01 ETH run under the live commission terms (`cutMicro`, millionths of an ETH, computed on the
  * server) and MOI_POINTS.creatorExecute. It counts only while its cell is on screen and the tab is
- * visible (FxStage sets `data-fx-state` on the still), and it keeps piling up for as long as it is
- * watched. Everything is labelled as an example in the still.
+ * visible (FxStage sets `data-fx-state` on the still), keeps piling up for as long as it is
+ * watched, and starts again from 0 after the still has fully left the viewport. Everything is labelled as an example in the still.
  */
 export function EarnTicker({ cutMicro, points }: { cutMicro: number | null; points: number }) {
   const root = useRef<HTMLDivElement>(null);
@@ -32,7 +32,14 @@ export function EarnTicker({ cutMicro, points }: { cutMicro: number | null; poin
     const sync = () => {
       const state = host.dataset.fxState;
       if (!state) return; // reduced motion or no observer: the final frame stays
-      if (!started) setRuns(0);
+      // "ready": first visit, or rewound after the still fully left the viewport: start from 0 again.
+      if (state === "ready") {
+        window.clearTimeout(timer);
+        timer = 0;
+        started = false;
+        setRuns(0);
+        return;
+      }
       const on = state === "run";
       if (on && !timer) {
         const tick = () => {

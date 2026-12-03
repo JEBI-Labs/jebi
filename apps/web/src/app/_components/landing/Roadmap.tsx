@@ -21,7 +21,8 @@ function Node({ done }: { done: boolean }) {
 
 /**
  * "Where cards run", read as a roadmap: a rail runs under the five places, filled up to now; the
- * seed travels along it once when the row is scrolled to and rests at "Now". Places that are live
+ * seed travels along it when the row is well inside the viewport and rests at "Now"; it plays again
+ * each time the row is reached after having fully left the viewport. Places that are live
  * carry the JEBI tag with a check; the rest are dashed (in the design system, dashed means "not yet").
  * Phones scroll the row sideways with masked edges. The motion is CSS, started by FxStage.
  */
@@ -33,7 +34,7 @@ export function Roadmap({ surfaces }: { surfaces: Surface[] }) {
         <h2 id="surfaces-title" className="h-section">Where cards run</h2>
         <p className="lede mt-3">{live === 2 ? "Two places today, three on the way." : `${live} of ${surfaces.length} places today.`}</p>
       </div>
-      <div className="road reveal mt-8 md:mt-10" data-fx="once" style={{ "--road-now": live - 0.5 } as React.CSSProperties}>
+      <div className="road reveal mt-8 md:mt-10" data-fx="" style={{ "--road-now": live - 0.5 } as React.CSSProperties}>
         <div className="road-track">
         <div className="road-rail" aria-hidden="true">
           <span className="road-fill" />

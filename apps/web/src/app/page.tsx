@@ -108,21 +108,27 @@ export default async function Home() {
 
       <Roadmap surfaces={SURFACES} />
 
-      <section aria-labelledby="cta" className="container-page reveal pb-24 pt-12 md:pb-32 md:pt-16" style={{ maxWidth: 1280 }}>
-        <div id="cta-panel" className="panel spot cta-panel flex flex-col items-start gap-8 p-8 md:flex-row md:items-center md:justify-between md:p-12">
-          <div>
+      <section aria-labelledby="cta" className="cta container-page reveal pb-24 pt-12 md:pb-32 md:pt-16" style={{ maxWidth: 1280 }}>
+        <div id="cta-panel" className="panel spot cta-panel">
+          {/* Brand art: the swallow carrying the seed, from the hero photograph, fading into the panel. */}
+          <div className="cta-art" aria-hidden="true">
+            <div className="cta-art-zoom">
+              <Image src="/img/hero.jpg" alt="" fill sizes="(max-width: 1023px) 100vw, 640px" quality={70} />
+            </div>
+          </div>
+          <div className="cta-copy">
             <h2 id="cta" className="h-section">Make a card your followers can run</h2>
             <p className="mt-3 max-w-xl text-text-muted">
               Compose it from verified blocks, share the link, and earn when it runs. On X, the JEBI extension opens
               card links into the card.
             </p>
-          </div>
-          <div className="flex w-full flex-wrap gap-3 md:w-auto md:justify-end">
-            <Link href="/compose" className="btn btn-light">Compose a card</Link>
-            <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
-            <a href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
-              Add to Chrome <Icon name="open" size={16} /><span className="sr-only"> (Chrome Web Store, opens in a new tab)</span>
-            </a>
+            <div className="cta-actions">
+              <Link href="/compose" className="btn btn-light">Compose a card</Link>
+              <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
+              <a href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost cta-chrome">
+                <Icon name="chrome" size={16} />Add to Chrome<Icon name="open" size={16} /><span className="sr-only"> (Chrome Web Store, opens in a new tab)</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>

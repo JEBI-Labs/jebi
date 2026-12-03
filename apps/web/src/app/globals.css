@@ -1024,10 +1024,81 @@ html.scroll-locked { overflow: hidden; }
 
 /* Live numbers */
 .nums { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
-@media (min-width: 821px) { .nums { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* Two columns on phones, three on tablets (five figures and the seal fill two rows), five from 1024px. */
+@media (min-width: 640px) { .nums { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .nums { grid-template-columns: repeat(5, minmax(0, 1fr)); } .nums .figure { font-size: clamp(44px, 4.2vw, 56px); } }
 .nums-item { padding-top: 20px; box-shadow: inset 0 1px 0 var(--line); animation: jebi-fade-in 0.4s var(--ease) both; }
 .nums-skel { width: 72px; height: 40px; }
 @media (min-width: 821px) { .nums-skel { height: 56px; } }
+/* Brand art in the strip: the Dojang seal as the product draws it, stamped at an angle. Phones: the
+   empty sixth cell of the two- or three-column grid (only when it completes a row; otherwise it
+   would sit alone on one). From 1024px: under the last figure, its right edge on the button's. It is stamped when the
+   figures land (LiveNumbers sets data-count); without motion it is simply there. */
+.nums-seal { display: flex; align-items: flex-start; padding-top: 20px; box-shadow: inset 0 1px 0 var(--line); }
+.nums-seal:nth-child(odd) { display: none; }
+.nums-seal-art { width: 60px; height: 60px; margin-top: 2px; transform: rotate(-8deg); }
+@media (min-width: 640px) and (max-width: 1023px) {
+  .nums-seal:nth-child(odd) { display: flex; }
+  .nums-seal:not(:nth-child(3n)) { display: none; }
+}
+@media (min-width: 1024px) {
+  .nums { position: relative; }
+  .nums-seal, .nums-seal:nth-child(n) { display: block; position: absolute; right: 6px; top: calc(100% + 30px); padding: 0; box-shadow: none; }
+  .nums-seal-art { width: 64px; height: 64px; margin: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nums[data-count="ready"] .nums-seal-art { opacity: 0; }
+  .nums[data-count="run"] .nums-seal-art { animation: nums-stamp 0.55s 1.75s both; }
+}
+@keyframes nums-stamp {
+  0% { opacity: 0; transform: scale(1.7) rotate(-16deg); animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45); }
+  60% { opacity: 1; transform: scale(0.93) rotate(-8deg); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+  100% { opacity: 1; transform: rotate(-8deg); }
+}
+
+/* Closing panel. The art is the hero photograph's swallow carrying the seed: on wide panels it
+   fills the free right side, on narrow ones it is a band above the copy; either way it fades into
+   the panel through a mask. The panel's hairline is drawn over the art. The actions are one aligned
+   set at every width: a row with equal-width buttons, two equal buttons with the Chrome link
+   centred under them, or a full-width column. */
+.cta { container: cta / inline-size; }
+.cta-panel { position: relative; display: grid; overflow: clip; }
+.cta-panel::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+.cta-art {
+  position: relative; height: clamp(150px, 34cqi, 240px); overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent), linear-gradient(90deg, transparent, #000 30%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(180deg, #000 45%, transparent), linear-gradient(90deg, transparent, #000 30%);
+  mask-composite: intersect;
+}
+/* Narrow bands zoom in (at least 480px of photograph) and centre on the swallow (0.72 of the
+   photograph's width) without leaving a gap at either side. */
+.cta-art-zoom { --z: max(100%, 480px); position: absolute; top: 0; bottom: 0; width: var(--z); left: clamp(calc(100% - var(--z)), calc(50% - 0.72 * var(--z)), 0px); }
+.cta-art img { object-fit: cover; object-position: 50% 16%; }
+.cta-copy { container: cta-copy / inline-size; padding: 4px 32px 32px; }
+.cta-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 32px; }
+.cta-actions > .btn { width: 100%; }
+@container cta-copy (min-width: 340px) {
+  .cta-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+  .cta-chrome { grid-column: 1 / -1; }
+}
+@container cta-copy (min-width: 540px) {
+  .cta-actions { display: flex; align-items: center; gap: 12px; max-width: none; }
+  .cta-actions > .btn { width: auto; }
+  .cta-actions > .btn-light, .cta-actions > .btn-quiet { min-width: 168px; }
+}
+@container cta (min-width: 600px) { .cta-copy { padding: 4px 40px 40px; } }
+@container cta (min-width: 960px) {
+  .cta-panel { grid-template-columns: 656px minmax(0, 1fr); align-items: center; }
+  .cta-copy { grid-column: 1; grid-row: 1; padding: 48px; }
+  .cta-art {
+    grid-column: 2; grid-row: 1; align-self: stretch; height: auto; min-height: 100%;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 48%), linear-gradient(180deg, #000 78%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 48%), linear-gradient(180deg, #000 78%, transparent);
+  }
+  .cta-art-zoom { --z: 150%; left: auto; right: 0; }
+  .cta-art img { object-position: 50% 20%; }
+}
 
 /* Blocks band: fixed directly under the (fixed) home header with the same surface, so header and
    band read as one bar; the header's hairline divides them and the band draws the bottom one. The
