@@ -1,19 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const REDUCE = "(prefers-reduced-motion: reduce)";
-
-function subscribeReduce(cb: () => void) {
-  const mq = window.matchMedia(REDUCE);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-}
-
-/** True when the visitor asked for less motion. False on the server (content is never hidden by it). */
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReduce, () => window.matchMedia(REDUCE).matches, () => false);
-}
 
 /**
  * Whether the element has scrolled into view. `once` (the default) stops watching after the first

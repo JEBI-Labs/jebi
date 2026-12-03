@@ -44,13 +44,17 @@ function Skeleton({ label }: { label: string }) {
 }
 
 /**
- * Figures read live from the public API when the strip scrolls into view. A figure whose request
- * fails is left out; nothing is estimated.
+ * Figures read live from the public API as the strip approaches; each counts up from 0 to its value
+ * when the strip is on screen (instantly with reduced motion). A figure whose request fails is left
+ * out; nothing is estimated.
  */
 export function LiveNumbers() {
-  const [ref, inView] = useInView<HTMLUListElement>({ rootMargin: "200px" });
-  const reg = useQuery({ queryKey: ["landing", "registry"], queryFn: registryTotals, enabled: inView, staleTime: 5 * 60_000, retry: 1 });
-  const cards = useQuery({ queryKey: ["landing", "cards"], queryFn: cardTotals, enabled: inView, staleTime: 60_000, retry: 1 });
+  // Fetch a little before the strip arrives; count up only once it is really on screen, so the
+  // figures are seen going from 0 to their value.
+  const [ref, near] = useInView<HTMLDivElement>({ rootMargin: "200px" });
+  const [stripRef, inView] = useInView<HTMLUListElement>({ threshold: 0.6 });
+  const reg = useQuery({ queryKey: ["landing", "registry"], queryFn: registryTotals, enabled: near, staleTime: 5 * 60_000, retry: 1 });
+  const cards = useQuery({ queryKey: ["landing", "cards"], queryFn: cardTotals, enabled: near, staleTime: 60_000, retry: 1 });
 
   const figures: Array<{ key: string; label: string; loading: boolean; value?: number; plus?: boolean }> = [
     { key: "blocks", label: "Blocks in the registry", loading: !reg.data && !reg.isError, value: reg.data?.blocks },
@@ -62,8 +66,8 @@ export function LiveNumbers() {
   const shown = figures.filter((f) => f.loading || f.value !== undefined);
 
   return (
-    <>
-      <ul ref={ref} className="nums" aria-busy={shown.some((f) => f.loading) || undefined}>
+    <div ref={ref}>
+      <ul ref={stripRef} className="nums" aria-busy={shown.some((f) => f.loading) || undefined}>
         {shown.map((f) =>
           f.loading ? <Skeleton key={f.key} label={f.label} /> : <Count key={f.key} value={f.value!} plus={f.plus} label={f.label} run={inView} />,
         )}
@@ -71,6 +75,6 @@ export function LiveNumbers() {
       <p className="mt-6 text-[14px] text-text-muted">
         <Link className="link" href="/registry/performance">See how each block performs</Link>: runs, wallets and commission per block, updated live.
       </p>
-    </>
+    </div>
   );
 }

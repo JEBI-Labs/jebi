@@ -1,14 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
-import { blockRegistry, toBlockInfo, CHAIN_MAX_STAGES, MOI_POINTS } from "@jebi/core";
-import { baseUrl, router, routerV2 } from "@/lib/server-config";
+import { blockRegistry, toBlockInfo, MOI_POINTS } from "@jebi/core";
+import { router, routerV2 } from "@/lib/server-config";
 import { HeroFan } from "./_components/HeroFan";
+import { Icon } from "./_components/ui/Icon";
 import { HeroStage } from "./_components/landing/HeroStage";
-import { LinkToCard } from "./_components/landing/LinkToCard";
-import { MiniComposer } from "./_components/landing/MiniComposer";
 import { LiveNumbers } from "./_components/landing/LiveNumbers";
 import { BlocksMarquee } from "./_components/landing/BlocksMarquee";
 import { PageFx } from "./_components/landing/PageFx";
+import { FxStage } from "./_components/landing/FxStage";
+import { Features, type FeatureBlock } from "./_components/landing/Features";
+import { Roadmap } from "./_components/landing/Roadmap";
 import type { LandingBlock } from "./_components/landing/preview";
 import { toComposerBlock } from "./_lib/blocks";
 import { commissionInfo } from "./_lib/commission";
@@ -24,28 +26,18 @@ const SURFACES = [
   { name: "GIWA Wallet", body: "Cards render natively, with nothing to install.", now: false },
   { name: "Messengers", body: "Telegram and other chats show the same card.", now: false },
   { name: "Embeds", body: "Drop a card into any website or app.", now: false },
-] as const;
+];
 
-/** The blocks the "A link becomes a card" preview chains: mint, wrap, tip. */
-const DEMO = ["jebi.nft.mint", "giwa.weth.wrap", "jebi.eth.transfer"];
+/** The chain call the "three steps" still runs through: bridge, wrap, buy. */
+const STEPS = ["giwa.bridge.deposit-eth", "giwa.weth.wrap", "ammora.curve.buy"];
+/** The registry blocks the "verified blocks" still brings in, from three different projects. */
+const CHIPS = ["jebi.nft.mint", "quadrix.qduo.create", "sae.launchpad.buy"];
 
-/** The run the "make one" door prices, in ETH. An example, labelled as one. */
-const EXAMPLE_RUN = "0.01";
-
-/** The creator's share of the commission on EXAMPLE_RUN (fee-inclusive, as the router charges it). */
-function creatorCut(feeBps: number, creatorShareBps: number): string {
+/** The creator's share of the commission on a 0.01 ETH run, in millionths of an ETH (fee-inclusive, as the router charges it). */
+function creatorCutMicro(feeBps: number, creatorShareBps: number): number {
   const wei = 10n ** 16n; // 0.01 ETH
   const fee = wei - (wei * 10_000n) / BigInt(10_000 + feeBps);
-  const cut = Number((fee * BigInt(creatorShareBps)) / 10_000n) / 1e18;
-  return cut.toFixed(6).replace(/0+$/, "");
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "jebi.app";
-  }
+  return Number((fee * BigInt(creatorShareBps)) / 10_000n / 10n ** 12n);
 }
 
 export default async function Home() {
@@ -56,12 +48,17 @@ export default async function Home() {
       routed: info.routed, project: { id: b.project.id, name: b.project.name, verified: b.project.verified },
     };
   });
-  const demo = DEMO.map((id) => blocks.find((b) => b.id === id)).filter((b): b is LandingBlock => !!b);
+  const pick = (ids: string[]): FeatureBlock[] =>
+    ids.flatMap((id) => {
+      const b = blocks.find((x) => x.id === id);
+      return b ? [{ id: b.id, name: b.name, label: b.label, project: b.project.name, chainId: b.chainId }] : [];
+    });
   const commission = await commissionInfo();
 
   return (
     <>
       <PageFx />
+      <FxStage />
       <BlocksMarquee blocks={blocks} />
       <HeroStage>
         <div className="hero-scene">
@@ -81,50 +78,12 @@ export default async function Home() {
         <HeroFan />
       </HeroStage>
 
-      <section id="how" aria-labelledby="doors-title" className="container-page land-section" style={{ maxWidth: 1280 }}>
-        <div className="reveal land-head" data-stagger="">
-          <h2 id="doors-title" className="h-section">Run one, or make one</h2>
-        </div>
-        <div className="doors reveal mt-10" data-stagger="">
-          <article className="door panel spot" aria-labelledby="door-run">
-            <h3 id="door-run" className="door-title">I saw a card on X</h3>
-            <p className="door-lede">Card links open into the card, right in the timeline. One pill runs it; your wallet confirms each step.</p>
-            <div className="door-stage">
-              {demo.length === DEMO.length && <LinkToCard blocks={demo} host={hostOf(baseUrl)} />}
-            </div>
-            <ul className="door-surfaces" aria-label="Where cards run">
-              {SURFACES.map((s) => (
-                <li key={s.name} data-now={s.now || undefined} title={s.body}>
-                  {s.now && <span className="seed-dot" aria-hidden="true" />}
-                  {s.name}{s.now ? "" : ", not yet"}
-                </li>
-              ))}
-            </ul>
-            <div className="door-cta">
-              <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="btn btn-light">Add to Chrome</a>
-              <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
-            </div>
-          </article>
-
-          <article id="compose" className="door door-make panel spot" aria-labelledby="door-make">
-            <h3 id="door-make" className="door-title">I want to make one</h3>
-            <p className="door-lede">Chain up to three verified blocks into a card. Publishing needs nobody&apos;s approval, and you earn each time it runs.</p>
-            <div className="door-stage">
-              <MiniComposer blocks={blocks} composeMax={CHAIN_MAX_STAGES} />
-            </div>
-            {commission && (
-              <p className="door-earn">
-                <span className="door-tag">Example</span>
-                <span>
-                  A follower runs {EXAMPLE_RUN} ETH through your card: you get{" "}
-                  <span className="num text-amber-text">{creatorCut(commission.feeBps, commission.creatorShareBps)} ETH</span>,
-                  plus <span className="num text-amber-text">+{MOI_POINTS.creatorExecute} MOI</span>. Testnet amounts, real terms.
-                </span>
-              </p>
-            )}
-          </article>
-        </div>
-      </section>
+      <Features
+        steps={pick(STEPS)}
+        chips={pick(CHIPS)}
+        cutMicro={commission ? creatorCutMicro(commission.feeBps, commission.creatorShareBps) : null}
+        points={MOI_POINTS.creatorExecute}
+      />
 
       <section id="registry" aria-labelledby="registry-title" className="land-section">
         <div className="container-page" style={{ maxWidth: 1280 }}>
@@ -144,6 +103,27 @@ export default async function Home() {
           <p className="mt-10 text-[13px] text-text-subtle">
             Public testnet contracts on GIWA Sepolia and Ethereum Sepolia. A block in the registry is not a partnership.
           </p>
+        </div>
+      </section>
+
+      <Roadmap surfaces={SURFACES} />
+
+      <section aria-labelledby="cta" className="container-page reveal pb-24 pt-12 md:pb-32 md:pt-16" style={{ maxWidth: 1280 }}>
+        <div id="cta-panel" className="panel spot cta-panel flex flex-col items-start gap-8 p-8 md:flex-row md:items-center md:justify-between md:p-12">
+          <div>
+            <h2 id="cta" className="h-section">Make a card your followers can run</h2>
+            <p className="mt-3 max-w-xl text-text-muted">
+              Compose it from verified blocks, share the link, and earn when it runs. On X, the JEBI extension opens
+              card links into the card.
+            </p>
+          </div>
+          <div className="flex w-full flex-wrap gap-3 md:w-auto md:justify-end">
+            <Link href="/compose" className="btn btn-light">Compose a card</Link>
+            <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
+            <a href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+              Add to Chrome <Icon name="open" size={16} /><span className="sr-only"> (Chrome Web Store, opens in a new tab)</span>
+            </a>
+          </div>
         </div>
       </section>
     </>
