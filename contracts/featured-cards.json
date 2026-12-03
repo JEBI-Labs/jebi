@@ -1,0 +1,47 @@
+{
+  "$comment": "The cards JEBI publishes for the home page hero, in fan order. Published by contracts/scripts/publish-featured.ts with JEBI_PUBLISHER_KEY. Each card: title (≤ 80), description (≤ 280), picture (a preset: chain, mint, name, stamp, tip, seed), stages (registry blockId + the block's creator params). \"$publisher\" in a param is replaced by the publishing wallet's address. A card whose title and blocks match one the wallet already published is skipped.",
+  "cards": [
+    {
+      "title": "Mint a free GOURD",
+      "description": "Mint one GOURD NFT to your wallet. The mint is free; you pay only a little gas on GIWA Sepolia.",
+      "picture": "mint",
+      "stages": [{ "blockId": "jebi.nft.mint" }]
+    },
+    {
+      "title": "Stamp your first visit",
+      "description": "Write an onchain stamp to your wallet that says you tried JEBI. Gas only.",
+      "picture": "stamp",
+      "stages": [{ "blockId": "jebi.eas.stamp", "params": { "eventId": "jebi-first-visit" } }]
+    },
+    {
+      "title": "Two test faucets, one card",
+      "description": "A chain call in two steps: claim SAE test ETH, then the Quadrix test basket. Gas only.",
+      "picture": "seed",
+      "stages": [{ "blockId": "sae.teth.claim" }, { "blockId": "quadrix.qduo.faucet" }]
+    },
+    {
+      "title": "Send JEBI a tip",
+      "description": "Send any amount of GIWA Sepolia ETH to the JEBI wallet. You choose the amount.",
+      "picture": "tip",
+      "stages": [{ "blockId": "jebi.eth.transfer", "params": { "recipient": "$publisher" } }]
+    },
+    {
+      "title": "Wrap ETH, then pick a token",
+      "description": "Wrap ETH into WETH, then buy an Ammora launch token you pick from the live list.",
+      "picture": "chain",
+      "stages": [{ "blockId": "giwa.weth.wrap" }, { "blockId": "ammora.swap.buy" }]
+    },
+    {
+      "title": "Get DOJANG verified",
+      "description": "Get a 30-day testnet DOJANG verification for 0.001 ETH. Many GIWA apps, .jebi names and the GIWA token faucet need it.",
+      "picture": "name",
+      "stages": [{ "blockId": "giwa.dojang.verify" }]
+    },
+    {
+      "title": "Bridge, wrap, buy tAMM",
+      "description": "A three-step chain call: bridge Sepolia ETH to GIWA, wrap it into WETH, then buy tAMM on Ammora.",
+      "picture": "chain",
+      "stages": [{ "blockId": "giwa.bridge.deposit-eth" }, { "blockId": "giwa.weth.wrap" }, { "blockId": "ammora.tamm.buy" }]
+    }
+  ]
+}

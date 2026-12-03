@@ -7,9 +7,9 @@ import { CardFan, Pager } from "./CardFan";
 import { SwipeDeck } from "./SwipeDeck";
 import { useIsNarrow } from "./ui/bits";
 
-/** The landing hero's button row and the live card fan, dealt from GET /api/cards. */
+/** The landing hero's button row and the card fan, dealt from GET /api/cards?featured=1 (JEBI's own cards first). */
 export function HeroFan() {
-  const list = useQuery({ queryKey: ["cards", "fan"], queryFn: () => fetchCards({ limit: 12 }) });
+  const list = useQuery({ queryKey: ["cards", "fan"], queryFn: () => fetchCards({ limit: 12, featured: true }) });
   const narrow = useIsNarrow();
   // Phones: the loose pile, one card in front. Wider screens: the fan.
   if (narrow) {

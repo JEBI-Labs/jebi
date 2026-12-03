@@ -22,8 +22,10 @@ export interface CardsPage {
   nextCursor: string | null;
 }
 
-export async function fetchCards(params: { q?: string; cursor?: string | null; limit?: number; creator?: string }): Promise<CardsPage> {
+/** `featured`: the home page hero's cards (JEBI_FEATURED_CARDS, see lib/featured.ts), one page. */
+export async function fetchCards(params: { q?: string; cursor?: string | null; limit?: number; creator?: string; featured?: boolean }): Promise<CardsPage> {
   const sp = new URLSearchParams();
+  if (params.featured) sp.set("featured", "1");
   if (params.q) sp.set("q", params.q);
   if (params.cursor) sp.set("cursor", params.cursor);
   if (params.creator) sp.set("creator", params.creator);

@@ -76,6 +76,16 @@ export interface RateLimits {
   accountPerMinute: number;
 }
 
+/** The home page hero's cards (lib/featured.ts). All empty = the hero ranks every card by runs. */
+export interface FeaturedConfig {
+  /** Card short ids dealt first, in this order. */
+  cards: string[];
+  /** Lowercase official creator addresses: their other cards follow the listed ones, newest first. */
+  creators: string[];
+  /** Card short ids never dealt in the hero (they stay on /explore and at their link). */
+  exclude: string[];
+}
+
 export interface ConfigProblem { feature: string; message: string }
 
 export interface ServerConfig {
@@ -94,6 +104,7 @@ export interface ServerConfig {
   points: PointsLimits;
   rateLimits: RateLimits;
   maxBodyBytes: number;
+  featured: FeaturedConfig;
   problems: ConfigProblem[];
 }
 
@@ -122,6 +133,11 @@ export const DEFAULT_POINTS_LIMITS: PointsLimits = {
 export const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, writePerMinute: 20, readPerMinute: 120, accountPerMinute: 10 };
 
 const off = /^(false|0|no|off)$/i;
+
+/** Card short ids as the site issues them (POST /api/blinks: 8 of 0-9a-z), with room for older ones. */
+export const SHORT_ID_RE = /^[0-9a-z]{4,16}$/;
+/** Entries kept per JEBI_FEATURED_* list (the hero deals 12 cards; GET /api/cards pages at most 50). */
+export const MAX_FEATURED = 100;
 
 export function loadConfig(env: Record<string, string | undefined>): ServerConfig {
   const problems: ConfigProblem[] = [];
@@ -300,9 +316,28 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   const mb = int('JEBI_MAX_BODY_BYTES', 32_768, 'site', 1_048_576);
   const maxBodyBytes = Number.isNaN(mb) || mb < 1024 ? 32_768 : mb;
 
+  // ---- featured cards (home page hero) ----------------------------------------------------------
+  /** Comma- or space-separated entries; a malformed one is skipped with a problem, the rest kept. */
+  const list = (k: string, ok: (v: string) => boolean, what: string): string[] => {
+    const out: string[] = [];
+    for (const raw of (str(k) ?? '').split(/[\s,]+/)) {
+      if (!raw) continue;
+      const v = raw.toLowerCase();
+      if (!ok(v)) { bad('featured', `${k}: "${raw.slice(0, 50)}" is not ${what}, ignored`); continue; }
+      if (!out.includes(v)) out.push(v);
+    }
+    if (out.length > MAX_FEATURED) { bad('featured', `${k}: only the first ${MAX_FEATURED} entries are used`); out.length = MAX_FEATURED; }
+    return out;
+  };
+  const featured: FeaturedConfig = {
+    cards: list('JEBI_FEATURED_CARDS', (v) => SHORT_ID_RE.test(v), 'a card short id'),
+    creators: list('JEBI_FEATURED_CREATORS', (v) => isAddress(v), 'an address'),
+    exclude: list('JEBI_FEATURED_EXCLUDE', (v) => SHORT_ID_RE.test(v), 'a card short id'),
+  };
+
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, points, rateLimits, maxBodyBytes, problems,
+    paymaster, bundler, points, rateLimits, maxBodyBytes, featured, problems,
   };
 }
 

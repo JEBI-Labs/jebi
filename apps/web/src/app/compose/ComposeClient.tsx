@@ -15,6 +15,7 @@ import { CopyButton } from "../_components/CopyButton";
 import { CARD_PICTURES, IMAGE_ORIGINS } from "../_components/RunnableCard";
 import { PicturePicker, type PictureChoice } from "./PicturePicker";
 import { BlockPicker } from "./BlockPicker";
+import { readComposePrefill } from "./prefill";
 import { Select } from "../_components/ui/Select";
 import { Segmented } from "../_components/ui/Segmented";
 import { Icon } from "../_components/ui/Icon";
@@ -96,25 +97,29 @@ export function ComposeClient({
 
   const [step, setStep] = useState<1 | 2>(1);
   // ?blocks=id1,id2 (the landing composer, the blocks row) starts the card with those blocks:
-  // known registry ids only, at most maxStages, nothing else is read from the URL.
+  // known registry ids only, at most maxStages. A link may also prefill the title, description,
+  // picture preset and the stages' creator values (./prefill.ts); all stay editable and validated.
   const searchParams = useSearchParams();
-  const [stages, setStages] = useState<StageDraft[]>(() => {
+  const [initial] = useState(() => {
     const ids = (searchParams.get("blocks") ?? "").split(",").map((id) => id.trim()).filter((id) => byId.has(id)).slice(0, maxStages);
-    return ids.map((blockId, i) => {
+    const prefill = readComposePrefill(searchParams, ids.map((id) => byId.get(id)!.creatorParams.map((f) => f.name)));
+    const stages = ids.map((blockId, i) => {
       const params: Record<string, string> = {};
-      for (const f of byId.get(blockId)!.creatorParams) params[f.name] = initialParamValue(f);
+      for (const f of byId.get(blockId)!.creatorParams) params[f.name] = prefill.stageParams[i]?.[f.name] ?? initialParamValue(f);
       return { uid: i + 1, blockId, label: "", params };
     });
+    return { stages, prefill };
   });
+  const [stages, setStages] = useState<StageDraft[]>(initial.stages);
   // Preselected stages took uids 1…n; new ones continue from there.
   const seq = useRef(stages.length);
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(initial.prefill.title);
+  const [description, setDescription] = useState(initial.prefill.description);
   const [icon, setIcon] = useState("");
   // The card's picture (docs/images.md): the call type's photograph by default, another preset, or
   // an upload. A preset or upload is published as the card's icon and shown full-bleed.
-  const [picture, setPicture] = useState<PictureChoice>({ kind: "default" });
+  const [picture, setPicture] = useState<PictureChoice>(initial.prefill.picture ? { kind: "preset", name: initial.prefill.picture } : { kind: "default" });
   const origin = useOrigin();
   const defaultIcon = `${origin}/card-icon.png`;
   const pictureIcon = picture.kind === "upload" ? picture.url : picture.kind === "preset" ? presetUrl(origin, picture.name) : null;
