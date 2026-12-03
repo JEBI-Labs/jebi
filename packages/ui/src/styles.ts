@@ -42,9 +42,6 @@ export const CSS = `
   padding: 16px;
   border-radius: var(--jebi-card-radius, 28px);
   background-color: var(--jc-ink);
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
   box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .1);
   color: var(--jc-text);
   font: 400 15px/1.45 var(--jc-sans);
@@ -69,6 +66,14 @@ export const CSS = `
   height: calc(100% - 120px);
   max-height: 460px;
   object-fit: cover;
+  /* the embedded thumbnail behind it, in the same box and framing (BakCard) */
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* its lower edge melts into the ink ground, so a card stretched taller than the photograph
+     shows one picture fading into the text block, never a hard edge */
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 96px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 96px), transparent);
   -webkit-user-drag: none;
   user-select: none;
 }

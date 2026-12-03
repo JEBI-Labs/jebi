@@ -152,7 +152,7 @@
    svh is the viewport with the browser's bars shown (X's in-app browser included), so the card
    never hides under them. The facts line keeps a row of its own below. */
 @media (max-width: 480px) {
-  .cp { --cp-top: 52px; --cp-reserve: 104px; }
+  .cp { --cp-top: 52px; --cp-reserve: 104px; --cp-card-max: 780px; }
   .cp-top { padding-inline: 12px 8px; }
   .cp-stage { gap: 10px; padding: 0 8px 16px; }
   .cp-card, .cp-under { max-width: none; }
@@ -164,9 +164,11 @@
   .cp-backdrop { display: none; }
   .cp::before { display: none; }
 
-  .cp .cp-card .jebi-bak { min-height: calc(100vh - var(--cp-reserve)); min-height: calc(100svh - var(--cp-reserve)); box-shadow: inset 0 0 0 1px rgba(245, 242, 234, 0.1); }
+  /* ...up to the height at which the photograph (at most 460px tall) still meets the text block;
+     on a taller screen the card keeps that height and the facts follow it. */
+  .cp .cp-card .jebi-bak { min-height: min(calc(100vh - var(--cp-reserve)), var(--cp-card-max)); min-height: min(calc(100svh - var(--cp-reserve)), var(--cp-card-max)); box-shadow: inset 0 0 0 1px rgba(245, 242, 234, 0.1); }
   .cp .cp-card .jebi-bak.jebi-bak--warn { box-shadow: inset 0 0 0 1px rgba(240, 174, 60, 0.55); }
-  .cp .cp-skel, .cp .cp-empty { min-height: calc(100vh - var(--cp-reserve)); min-height: calc(100svh - var(--cp-reserve)); }
+  .cp .cp-skel, .cp .cp-empty { min-height: min(calc(100vh - var(--cp-reserve)), var(--cp-card-max)); min-height: min(calc(100svh - var(--cp-reserve)), var(--cp-card-max)); }
 
   /* The detail view's dense stage list lives under Details here; the card shows the step bar,
      as the phone deck does, and the photograph band gives way before the text does. */

@@ -43,7 +43,8 @@ describe('picture rule', () => {
     const { container, queryByTestId } = card('https://www.jebi.app/img/cards/stamp.jpg');
     expect(root(container).getAttribute('data-picture')).toBe('preset');
     expect(photo(container)).toBe('/img/cards/stamp.jpg');
-    expect(root(container).style.backgroundImage).toContain(THUMBS.stamp.slice(0, 40));
+    expect(root(container).style.backgroundImage).toBe('');
+    expect((container.querySelector('.jebi-bak__ph') as HTMLElement).style.backgroundImage).toContain(THUMBS.stamp.slice(0, 40));
     expect(queryByTestId('bak-icon')).toBeNull();
   });
 
@@ -57,6 +58,7 @@ describe('picture rule', () => {
     const { container, queryByTestId } = card(icon);
     expect(root(container).getAttribute('data-picture')).toBe('upload');
     expect(root(container).style.backgroundImage).toBe('');
+    expect((container.querySelector('.jebi-bak__ph') as HTMLElement).style.backgroundImage).toBe('');
     expect(photo(container)).toBe(icon);
     expect(queryByTestId('bak-icon')).toBeNull();
   });
@@ -66,6 +68,14 @@ describe('picture rule', () => {
     fireEvent.error(container.querySelector('.jebi-bak__ph')!);
     expect(photo(container)).toBe('/img/cards/tip.jpg');
     expect(root(container).getAttribute('data-picture')).toBe('type');
+  });
+
+  it('a house photograph that cannot load leaves the embedded thumbnail in the photograph box', () => {
+    const { container, queryByTestId, getByTestId } = card('https://www.jebi.app/img/cards/stamp.jpg');
+    fireEvent.error(container.querySelector('.jebi-bak__ph')!);
+    expect(queryByTestId('bak-photo')).toBeNull();
+    expect(getByTestId('bak-thumb').style.backgroundImage).toContain(THUMBS.stamp.slice(0, 40));
+    expect(root(container).style.backgroundImage).toBe('');
   });
 
   it('a foreign icon keeps today: call-type photograph plus the small creator icon', () => {
