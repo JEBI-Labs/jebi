@@ -19,7 +19,7 @@ export function SiteFooter() {
         </div>
         <nav aria-label="Product">
           <h2 className="label">Product</h2>
-          <ul className="mt-3 space-y-2 text-[14px] text-text-muted max-md:mt-1 max-md:space-y-0 max-md:[&_a]:flex max-md:[&_a]:min-h-10 max-md:[&_a]:items-center">
+          <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
             <li><Link className="hover:text-text" href="/explore">Cards</Link></li>
             <li><Link className="hover:text-text" href="/compose">Compose</Link></li>
             <li><Link className="hover:text-text" href="/points">Points</Link></li>
@@ -29,7 +29,7 @@ export function SiteFooter() {
         </nav>
         <nav aria-label="Resources">
           <h2 className="label">Resources</h2>
-          <ul className="mt-3 space-y-2 text-[14px] text-text-muted max-md:mt-1 max-md:space-y-0 max-md:[&_a]:flex max-md:[&_a]:min-h-10 max-md:[&_a]:items-center">
+          <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
             <li><Link className="hover:text-text" href="/guide">Docs</Link></li>
             <li><Link className="hover:text-text" href="/guide/api">API reference</Link></li>
             <li><Link className="hover:text-text" href="/media-kit">Media kit</Link></li>
