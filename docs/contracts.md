@@ -75,7 +75,15 @@ token-moving family (`approve`, `transfer`, `transferFrom`, `increaseAllowance`,
 `withdraw`/`redeem` with an owner, `multicall`). Refused per call: `tokenIn` or a sweep token equal to
 the target. **On a token-like target only ever allow selectors that cannot spend third-party
 allowances.** Current allowlist (from the seed, `configure`): JebiNFT `mint`, SAE launchpad `buy`,
-Giwater earnUSD, sentUSD and yzSyrup `deposit`, Ammora DexGate curve `swapExactInputWithReferral`.
+Giwater earnUSD, sentUSD and yzSyrup `deposit`, Ammora curves `swapExactInputWithReferral`, the
+Ammora tAMM pool `swapExactIn`, and (pending `configure`) Giwater's PancakeSwap Infinity
+UniversalRouter `0xe958…9B19b5` `execute` (`0x3593564c`) for `giwater.swap.eth-buy`. That pair is
+safe on the router because `route` moves only ETH (the Universal Router is never approved for a
+token through it; `routeToken` approvals are reset to 0 after each call and the Universal Router
+pulls payments only through Permit2), Permit2 is refused as a target so the router never approves
+it, and the router holds no liquidity positions the position-manager commands could act on.
+`execute` is generic, so the app checks the whole program when crediting points
+([registry.md](registry.md#moi-points)).
 
 **Watched token.** `watchToken[target]`: a token whose router balance a call to that target may
 never reduce. Set for the SAE launchpad (tETH), which pulls tETH from msg.sender without an

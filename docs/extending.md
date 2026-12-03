@@ -19,7 +19,8 @@ The short version:
    (stored cards reference it, so never rename one), the project, `chainId`, `target` (fixed, or a
    `creator` param, ideally with `options` so the creator picks from a closed list), exactly one ABI
    signature, an `args` spec per input (`fixed`, `creator`, `user`, `account`, `creatorAddress`,
-   `deadline`, `tuple`, `array`), optional `value` and `approvals`, `label` and `message`.
+   `deadline`, `quoted`, `tuple`, `array`, and for router programs `encoded` and `choice`),
+   optional `value` and `approvals`, `label` and `message`.
 2. **Validate.** `pnpm --filter @jebi/core test`: `validateBlockDef` runs over the whole seed, so a
    mismatch between `args` and the ABI, a bad unit or a duplicate id fails here and in the build.
 3. **Prove it on chain.** Build its approvals and transaction with `buildBlockApprovals` /
@@ -48,7 +49,11 @@ proposal; cards still read the seed.
 Both halves are needed; with only one, the transaction reverts `CallNotAllowed` or runs direct with
 no commission.
 
-- **ETH call** (the function must not read `msg.sender`): `routable: true` in the seed.
+- **ETH call** (the function must not read `msg.sender`): `routable: true` in the seed. The call
+  must spend exactly what the router forwards (it gets the typed amount less the commission): a
+  swap program should pay with the contract's balance (e.g. Infinity `SETTLE(native,
+  CONTRACT_BALANCE)`), not a fixed amount, and its quote must use the forwarded amount (the `user`
+  amount param already is, after `applyFeeInclusive`). See `giwater.swap.eth-buy`.
 - **ERC-20 spend**: a `tokenRoute` (`tokenIn`, `symbol`, `amountParam` or `amount`, optional `sweep`
   for outputs paid to `msg.sender`, `onlyTargets` for a creator-picked target, and
   `pullsWithoutAllowance` when the target pulls its payment token with no allowance). The block's
@@ -75,6 +80,12 @@ Routed blocks are evidenced in a batch by the router's event. A direct block is 
 only if `apps/web/src/lib/points.ts` knows the exact event it must emit for the executor (today
 `jebi.nft.mint`, `giwa.weth.wrap`, `jebi.eas.stamp`, `jebi.names.claim`). Add an entry there, with
 tests, if a new direct block should earn points when batched.
+
+A block whose target is a generic entry point (a router `execute`, a `multicall`-like function) must
+be a **program block**: write its program with `encoded` args, so points compare the whole decoded
+calldata (direct and routed), and add its receipt evidence to `programLogs` in
+`apps/web/src/lib/points.ts` for batches (`giwater.swap.eth-buy` checks the pool's `Swap` and the
+token `Transfer` to the executor). Without an entry there a program block earns nothing in a batch.
 
 ## Adding a card picture preset
 
