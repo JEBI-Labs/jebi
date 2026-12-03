@@ -10,9 +10,7 @@ import { useBalanceReader } from "./useBalanceReader";
 import { Icon } from "./ui/Icon";
 import { useToast } from "./ui/Toast";
 import { GATE_SETTLE_MS, SiteLink, useEmbed } from "./embed-context";
-
-/** The run button's label when the card hands over to its own page (embeds only). */
-export const OPEN_ON_SITE = "Open on jebi.app";
+import { RUN_ON_SITE } from "../_lib/embed-snippet";
 
 /** Where the card photographs live (pre-sized copies of design/img, one per call type). */
 export const CARD_PICTURES = "/img/cards";
@@ -205,14 +203,14 @@ export function RunnableCard({
         onExecuteBatch={onExecuteBatch}
         showStages={detail}
         showTrust={detail || trust}
-        showCommission={detail}
+        showCommission={detail || embed.embedded}
         fill={fill}
         inert={inert}
         lazy={lazy}
         lit={delivered === undefined ? undefined : delivered && verified}
         openHref={openLink && shortId ? `/b/${shortId}` : undefined}
         points={r.claim?.status === "credited" ? (r.claim.points ?? 10) : undefined}
-        buttonLabel={openOnSite ? OPEN_ON_SITE : r.isConnected ? undefined : availability === "open-in-app" ? "Open in a wallet app" : "Connect wallet"}
+        buttonLabel={openOnSite ? RUN_ON_SITE : r.isConnected ? undefined : availability === "open-in-app" ? "Open in a wallet app" : "Connect wallet"}
         getBalance={r.isConnected ? getBalance : undefined}
         notice={hasNotice ? notes : undefined}
         txUrl={(hash) => explorerTxUrlFor(hash, r.lastTx?.chainId ?? meta.chainId ?? CHAIN_ID)}

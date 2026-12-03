@@ -52,6 +52,7 @@ describe('safeStorage', () => {
   it('importing the providers (the wagmi config) does not throw with storage blocked', async () => {
     g.window = blockedWindow();
     vi.resetModules();
-    await expect(import('../src/app/providers')).resolves.toHaveProperty('Providers');
+    const mod = await import('../src/app/providers');
+    expect(() => mod.wagmiConfig()).not.toThrow();
   });
 });

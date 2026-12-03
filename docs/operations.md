@@ -158,8 +158,9 @@ their own CSP from `lib/cors.ts`).
 | --- | --- | --- |
 | Who may frame | the `JEBI_EMBED_PARTNERS` origins (all of them), or nobody when empty | a request whose `Referer` origin is a partner's: that partner's origins only (**partner mode**); any other request, the Referer missing or unknown: `frame-ancestors https:` (**restricted mode**; never `*`, `http:` or `data:`) |
 | Cards | signed, Dojang-verified creator, registry blocks, steps resolve, not excluded | partner mode: the same; restricted mode: also **recipient-safe** (below) |
+| Running | in the frame with the visitor's wallet, behind the visibility gate | partner mode: the same; restricted mode: **never in the frame**. The button reads "Run on jebi.app" and opens `https://jebi.app/b/<id>` in a new tab. The restricted render has no wallet layer at all: no wagmi, no EIP-6963 discovery, no read of `window.ethereum`, no inputs |
 | Sponsored gas | partner slug in `JEBI_EMBED_SPONSOR` | partner mode: the same; restricted mode: never |
-| On the card | footer: `jebi.app · Dojang verified` and an icon link to the card page | restricted mode adds "Shown on another site. Check the amount and the wallet prompt." and `Site: <Referer origin>` or `Site: unknown site` |
+| On the card | block trust, the fee line when the card has a commission, and a footer `jebi.app · Dojang verified` with an icon link to the card page | restricted mode adds "Shown on another site. Check the amount and the wallet prompt." and `Site: <domain> <origin>` (the domain in bold, e.g. `verify-x.com`), or `Site: unknown site` |
 
 The Referer is set by the browser: a page cannot forge another site's, only strip it (then the
 request is restricted). `?partner=` is never trusted in open mode. Every `/embed/<id>` response has
@@ -194,11 +195,15 @@ also sends `Vary: Referer`, but Next 16 replaces `Vary` on app pages with its ow
 - **Recipient-safe** (`packages/core/src/recipient-safety.ts`, read from each block's definition,
   never its id): everything a step sends (ETH, tokens, approvals, NFTs) goes to the runner's own
   account or to a contract fixed in the seed. Refused: a creator-picked target, a target from a
-  live catalog, a plain ETH send, a `creatorAddress` argument (a referrer or tip path), and any
-  creator- or runner-chosen address or bytes input without a static closed list. Every approval in
-  the seed is an exact amount (a numeric input or a fixed amount), never unlimited; the core tests
-  assert it. JEBI router commission (a fixed router, a capped fee shown on the card) is allowed.
-  The seed today:
+  live catalog, a plain ETH send, a `creatorAddress` argument (a referrer or tip path), any
+  creator- or runner-chosen address or bytes input without a static closed list, and any other
+  free input (an amount, a number, a string) unless it is reviewed as payee-safe in
+  `PAYEE_SAFE_INPUTS`. That opt-in is bound to the block's spec hash (the hash the on-chain registry
+  pins), so any change to the block, or a deployment with other addresses, drops it and the block
+  is refused until it is reviewed again; it lives beside the definitions so the pinned hashes stay
+  as they are. Every approval in the seed is an exact amount (a numeric input or a fixed amount),
+  never unlimited; the core tests assert it. JEBI router commission (a fixed router, a capped fee)
+  is allowed and shown on the card as its fee line. The seed today:
 
   | Block | Restricted mode | Why refused |
   | --- | --- | --- |
@@ -210,14 +215,16 @@ also sends `Vary: Referer`, but Next 16 replaces `Vary` on app pages with its ow
   | `jebi.nft.mint`, `jebi.eas.stamp`, `jebi.names.claim`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `ammora.tamm.stake`, `sae.teth.claim`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `giwater.swap.eth-buy`, `quadrix.qduo.faucet`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | allowed | |
 
 - **No input from the parent page:** the embed reads only the `partner` slug from its URL (and only
-  with open embeds off). Amounts, picks and steps are typed by the runner inside the frame; nothing
-  in the query or hash reaches the card. The embed registers no `message` listener.
-- **Visibility gate:** the run button reads "Open on jebi.app" (a new tab) until the card's run
-  area, the footer and, in restricted mode, the risk line are entirely in view
-  (IntersectionObserver v1), reported visible where IntersectionObserver v2 exists (Chromium: not
-  covered, faded, scaled down or rotated), and the frame is not zoomed below 0.75 of its size
-  (`devicePixelRatio`). Presses in the 600 ms after it opens are ignored, and one wallet request
-  runs at a time.
+  with open embeds off). Amounts, picks and steps are typed by the runner (in a partner frame, or on
+  jebi.app); nothing in the query or hash reaches the card. The embed registers no `message`
+  listener, and text or files dragged into the frame are dropped (typed paste still works).
+- **Visibility gate (partner mode only):** the run button reads "Run on jebi.app" (a new tab)
+  until the whole card surface (title, description, inputs, button, footer) is entirely in view
+  (IntersectionObserver v1) **and** IntersectionObserver v2 reports it visible (not covered,
+  faded, filtered, scaled down or rotated), and the frame is not zoomed below 0.75 of its size
+  (`devicePixelRatio`). Without IntersectionObserver v2 (Firefox, Safari, iOS) it never opens:
+  those visitors run the card on jebi.app. Presses in the 600 ms after it opens are ignored, and
+  one wallet request runs at a time. Restricted mode needs no gate: it has nothing to run.
 - **Sponsored gas:** off in every frame unless the partner's slug is in `JEBI_EMBED_SPONSOR`
   (decided in the server render), and never in restricted mode. Leave it empty until the wallet test
   matrix ([wallets.md](wallets.md)) shows the typed-data prompt naming jebi.app.
@@ -240,40 +247,77 @@ matches `^[0-9a-z]{4,16}$`, `TITLE` is the card title with `& " ' < >` HTML-esca
 is added only for a partner when open embeds are off:
 
 ```html
-<iframe src="https://jebi.app/embed/SHORTID" title="JEBI card: TITLE" width="100%" height="528" style="max-width:500px;border:0;border-radius:24px;color-scheme:light" loading="lazy"></iframe>
+<iframe src="https://jebi.app/embed/SHORTID" title="JEBI card: TITLE" width="100%" height="472" style="max-width:500px;border:0;border-radius:24px;color-scheme:light" loading="lazy"></iframe>
 ```
 
-528 px is the tallest content measured at 320 and 360 px wide: 525 px for a two-step card with an
-amount field in restricted mode, no notes shown (a partner-mode two-step card: 464 px at 320 wide).
-Notes that appear while a card runs may scroll inside the frame. `color-scheme:light` keeps the
+472 px is the tallest content measured at 320 and 360 px wide, rounded up: 464 px for a two-step
+card with an amount field in partner mode at 320 wide (restricted mode, risk line included: 458 px).
+Notes that appear while a card runs in a partner frame may scroll inside it. `color-scheme:light` keeps the
 iframe's colour scheme equal to the embed page's, so its canvas stays transparent around the card.
-No `allow` attribute and no `sandbox`: a sandbox without `allow-popups` blocks "Open on jebi.app".
+No `allow` attribute and no `sandbox`: a sandbox without `allow-popups` blocks "Run on jebi.app".
 
-**Adversarial checks** (Playwright against a local `next start` with `JEBI_EMBED_OPEN=true`;
-partner `http://localhost:4173`, unknown site `http://127.0.0.1:4174`, a stand-in wallet that
-records requests). All passed on 2026-12-03 (44 of 44, plus 28 of 28 with open embeds off):
+**Adversarial checks** (Playwright against a local production build, `next start` with
+`JEBI_EMBED_OPEN=true`; partner `http://localhost:4173`, unknown site `http://127.0.0.1:4174`, a
+stand-in wallet that records requests). The gate scenarios (1 to 4, 11) run in partner mode,
+since a restricted frame has no wallet path. All passed on 2026-12-03 (44 of 44, plus 28 of 28 with
+open embeds off):
 
 | # | Scenario | Result |
 | --- | --- | --- |
-| 1 | Frame at `opacity:0` and `0.05` over a decoy button | Gate shut ("Open on jebi.app"); the decoy click opened a jebi.app tab, no wallet request |
+| 1 | Frame at `opacity:0` and `0.05` over a decoy button | Gate shut ("Run on jebi.app"); the decoy click opened a jebi.app tab, no wallet request |
 | 2 | `transform: scale(0.3)`, `rotate(1deg)`, `zoom: 0.3` and `0.6`, offscreen | Gate shut. `scale(1.5)` (upscaled, nothing hidden) leaves it open, as intended |
-| 3 | Cropped by the parent; covered by a near-transparent overlay; `pointer-events:none` on the iframe | Gate shut; with `pointer-events:none` clicks never reach the card |
+| 3 | Cropped by the parent; the title area covered by a near-transparent overlay; `pointer-events:none` on the iframe | Gate shut; with `pointer-events:none` clicks never reach the card |
 | 4 | `sandbox` `""`, `allow-scripts`, `+allow-same-origin`, `+allow-popups` | Renders in every case, no wallet request without a click; the jebi.app tab opens only with `allow-popups` |
-| 5 | Unknown site frames a partner page that frames the embed; unknown site frames the embed directly | Refused by `frame-ancestors <partner>`; directly: restricted mode |
+| 5 | Unknown site frames a partner page that frames the embed; unknown site frames the embed directly | Refused by `frame-ancestors <partner>`; directly: restricted mode, "Run on jebi.app", no wallet request |
 | 6 | Partner page with `referrerpolicy="no-referrer"`; `?partner=demo` / `?partner=ammora` from an unknown site | Restricted ("Site: unknown site"); the spoofed slug is ignored |
 | 7 | Partner Referer, non-partner ancestor | Refused (same as 5) |
 | 8 | `?amount=5&stage=1&recipient=…&curve=…` and `#amount=9&stage=1` | Ignored: empty amount, step 1 of 2, nothing shown or placed in an input or link |
 | 9 | 500 `postMessage`s (strings, JSON-RPC, router-shaped, wallet-provider-shaped) | Nothing changes, no wallet request, no error |
 | 10 | Restricted: send-ETH tip, Ammora swap, legacy, unverified creator, excluded creator, unknown id | "This card can't be embedded."; the tip card still renders on a partner site |
-| 11 | 20 clicks every ~30 ms while the gate opens | First wallet request 604 ms after the uncrop, one request in total |
+| 11 | 20 clicks every ~30 ms while the gate opens (partner) | No wallet request before the settle delay, exactly one in total |
 | 12 | Links; Next router `push('/points')` inside the frame; `window.open` | All links `target=_blank` (jebi.app, wallet install pages, faucets); the push ends on a refused page; `window.open` opens a new tab |
 | 13 | `/EMBED/…`, `/Embed/…`, `/embed/…/x`, `/embed%2F…`, `/API/x` from both sites | Refused |
 | 14 | Dark page at 320 px, with and without `color-scheme:light` on the iframe | Canvas below the card transparent in both; footer one row |
 
-Manual checks that remain: real wallet extensions inside frames (injection, which origin their
-prompt names, network switching), Safari and Firefox (no IntersectionObserver v2: the gate relies
-on full intersection and `devicePixelRatio` there), and a CSS filter or `mix-blend-mode` on the
-iframe (IntersectionObserver v2 should report it; not run).
+**Review PoCs** (`pw-mask-tx.js`, `pw-nov2.js`, `pw-adv.js`, `pw-ref.js` and a provider probe that
+counts every read of `window.ethereum`, every call on it and every EIP-6963 discovery request),
+rerun against the same build:
+
+| Attack | Restricted mode | Partner mode |
+| --- | --- | --- |
+| `mask-image` making the frame invisible, two blind clicks | Button opens jebi.app; 0 provider reads, 0 calls, 0 discovery | **Residual:** the gate stays open (IntersectionObserver v2 does not see masks), a click reaches the wallet's connect prompt |
+| `opacity:0` without IntersectionObserver v2 (Firefox, Safari stand-in) | 0 provider reads | Gate shut, "Run on jebi.app" |
+| Opaque box over the title and description (`coverTop230`, `coverTop214`) | 0 provider reads | Gate shut (the whole surface is watched) |
+| `no-referrer`, plain page | 0 provider reads | n/a (no Referer = restricted) |
+| A partner-origin redirect framed by a hostile page | Restricted (the Referer is the hostile page): the tip card is refused | n/a |
+| A hostile opener navigating a partner popup's frame | Blocked by the browser | Blocked by the browser |
+
+Manual checks that remain: real wallet extensions inside partner frames (injection, which origin
+their prompt names, network switching), and a CSS filter or `mix-blend-mode` on a partner iframe
+(IntersectionObserver v2 should report it; not run).
+
+**Residual risks** (accepted, or for partners to handle):
+
+- **The wallet prompt names jebi.app, not the host site.** In a partner frame the wallet shows the
+  frame's origin (expected; not confirmed per wallet), so a runner cannot tell from the prompt which
+  site embedded the card. Restricted mode avoids it by running on jebi.app only.
+- **`mask-image` on a partner iframe** hides the card without closing the gate. Partners are
+  trusted origins; the wallet prompt is still the control.
+- **Social engineering.** A page can describe a card falsely around the frame ("free airdrop") or
+  coach a runner through jebi.app; the card's own title, trust line, fee and the wallet prompt are
+  what tell the truth.
+- **Lookalike domains.** The risk line names the embedding domain, but `verify-x.com` and
+  `verlfy-x.com` look alike; nothing checks for that.
+- **Partners hosting user content.** A partner origin that lets users publish HTML or iframes lends
+  its partner mode to them. Partners should embed only short ids they chose.
+- **Partner vault and pool admins are trusted.** Recipient-safe means "fixed seed contract", not
+  "contract that cannot change": an upgradeable vault, a pool owner or a token admin can still
+  change what a step does.
+- **Focus and blur timing.** A host page can watch focus leave it and come back (when the runner
+  clicks into the frame or a wallet popup opens) and infer that a run started; no card content
+  leaks.
+- **Creator MOI from embeds.** Runs a host page brings in earn the card's creator MOI within the
+  existing daily caps (`perCardDaily`, `perCreatorDaily`), as runs from anywhere do.
 
 Smoke check after a deploy (`/embed/` lists the partners or says `https:`, the others say `'none'`):
 

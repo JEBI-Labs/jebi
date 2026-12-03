@@ -9,13 +9,41 @@
  *    creator-picked target or one from a live catalog is refused.
  *  - a plain ETH send (empty ABI) is refused: its target receives the value outright.
  *  - args: fixed values, `account`, deadlines, quotes and closed-list choices are fine. A
- *    `creatorAddress` arg, or any creator/user address or bytes input without a static closed
- *    list, is refused.
+ *    `creatorAddress` arg is refused. Every creator/runner input (an amount, a number, a string,
+ *    an address, bytes) is refused unless it is a static closed list, or it is opted in as
+ *    payee-safe below (never an address or bytes).
  *  - approvals: an exact amount (a numeric param or a fixed amount below the unlimited value) to a
  *    fixed spender or the (already vetted) target.
  * JEBI router commission (a fixed router contract, a capped fee shown on the card) is allowed.
  */
 import { blockPersonInputs, type ArgSpec, type BlockDef } from './blocks';
+import { blockSpecHash } from './onchain';
+
+/**
+ * Inputs reviewed as payee-safe: they set how much the runner spends or what they name, never who
+ * receives it. An opt-in is bound to the block's exact definition (its spec hash, the hash the
+ * on-chain registry pins), so any change to the block drops it and the block is refused until it is
+ * reviewed again. Kept beside the definitions, not in them, so the pinned spec hashes stay as they are.
+ */
+export const PAYEE_SAFE_INPUTS: Readonly<Record<string, { specHash: `0x${string}`; params: readonly string[] }>> = {
+  'jebi.eas.stamp': { specHash: '0x7fa595bf7eff848740de0d193d877ed695249550f957428d9dcc3d6b84bf2fff', params: ['eventId'] },
+  'jebi.names.claim': { specHash: '0xd78914f9eff2b0964fa29ef4d0436c818ed809b8ef7f0d2f14046fd179df4d67', params: ['name'] },
+  'giwa.bridge.deposit-eth': { specHash: '0xaf81fd871c26114114255ff3266ff70237f3857bd28ed8c68eb0e7d90a98799e', params: ['amount'] },
+  'giwa.weth.wrap': { specHash: '0x2aa3ee5544d73c8dd0326ff11230db4498a03af25d5677490a23b8c306cc0617', params: ['amount'] },
+  'giwa.upname.register': { specHash: '0x4e7c52541a2daa4e4c1a4059ba523691cd58225e7eb749606a03ee969a91e45f', params: ['name'] },
+  'ammora.tamm.stake': { specHash: '0x9363e1f774701006e69c6b3048f99ecc56b5b368ddd44af56aff93f97205a96b', params: ['amount'] },
+  'giwater.earn.deposit': { specHash: '0xd14d3ccdbea9ad1d7bd487d0d2867b0e67db57b66acc019f9177bdeff982d9ed', params: ['amount'] },
+  'giwater.sentusd.deposit': { specHash: '0x9638f663d72dd7edc63854d6a7f966d6bf7783bf1dfd87b849d4d64dbe5689b2', params: ['amount'] },
+  'giwater.yzsyrup.deposit': { specHash: '0x1c91ebedbbdbfa95cb88e9218828a45a9b3faf071bc2727daad1d672fefccf9f', params: ['amount'] },
+  'giwater.swap.eth-buy': { specHash: '0xf5aa0a5d761231af92571d45ec42ea3cad856dfa17f9b5babdb5a1c5b031a937', params: ['amount'] },
+  'quadrix.qduo.redeem': { specHash: '0x2758675330b0bee803c7ca67f157bb25a80b1a7ab373d27e83fbc3a62fe1258f', params: ['shares'] },
+};
+
+function payeeSafeParams(block: BlockDef): ReadonlySet<string> {
+  const entry = PAYEE_SAFE_INPUTS[block.id];
+  if (!entry || entry.specHash !== blockSpecHash(block)) return new Set();
+  return new Set(entry.params);
+}
 
 export interface RecipientVerdict {
   safe: boolean;
@@ -66,11 +94,15 @@ export function recipientSafety(block: BlockDef): RecipientVerdict {
   walk(block.args, (s) => {
     if (s.source === 'creatorAddress') reasons.push(`pays the card creator's address (${s.name ?? 'creatorAddress'})`);
   });
+  const optedIn = payeeSafeParams(block);
   for (const i of blockPersonInputs(block)) {
-    if (i.role !== 'arg') continue;
-    if (i.unit !== 'address' && i.unit !== 'hex') continue;
+    if (i.role === 'target') continue;
     if (i.staticOptions && !i.liveOptions) continue;
-    reasons.push(`${i.source}-chosen ${i.unit === 'address' ? 'address' : 'bytes'} (${i.param})`);
+    if (i.unit === 'address' || i.unit === 'hex') {
+      reasons.push(`${i.source}-chosen ${i.unit === 'address' ? 'address' : 'bytes'} (${i.param})`);
+    } else if (!optedIn.has(i.param)) {
+      reasons.push(`free ${i.source} input not reviewed as payee-safe (${i.param})`);
+    }
   }
   for (const a of block.approvals ?? []) {
     if (!approvalIsExact(a, block)) reasons.push(`approval of ${a.token} is not an exact amount`);

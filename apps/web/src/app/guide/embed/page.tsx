@@ -72,9 +72,9 @@ export default async function EmbedGuidePage() {
             <pre className="num overflow-x-auto rounded-md bg-surface px-4 py-3 text-[13px] leading-6 text-text" data-testid="embed-snippet">{example}</pre>
             <div><CopyButton value={example} label="Copy example" toastTitle="Example copied" /></div>
             <p>
-              The height, <span className="num text-text">{EMBED_HEIGHT}</span> px, fits a card with an amount field and
-              the line it shows on another site, at phone width. A note that appears while the card runs (a network
-              switch, an approval) may scroll inside the frame; give it more height if your page has room. Keep <span className="num text-text">color-scheme:light</span> in the
+              The height, <span className="num text-text">{EMBED_HEIGHT}</span> px, fits the cards we measured at phone width,
+              with the line a card shows on another site. On a partner site, a note that appears while the card runs (a
+              network switch, an approval) may scroll inside the frame; give it more height if your page has room. Keep <span className="num text-text">color-scheme:light</span> in the
               style so the frame stays transparent around the card on dark pages too. Leave out <span className="num">sandbox</span>:
               a sandboxed frame cannot open jebi.app in a new tab.
             </p>
@@ -94,18 +94,20 @@ export default async function EmbedGuidePage() {
               </p>
             )}
             <ul className="row-list panel px-5 text-[15px]">
+              <li className="py-4">The card runs on jebi.app, not in the frame: its button reads &ldquo;Run on jebi.app&rdquo; and opens the card in a new tab. The frame never talks to a wallet.</li>
               <li className="py-4">Only cards whose every step sends to the runner&apos;s own wallet or to a contract fixed in the <Link className="link" href="/registry">registry</Link>. A card that can pay an address its creator picked, such as a tip, does not show.</li>
-              <li className="py-4">No gas-free sponsored steps: the runner pays the gas of each step.</li>
               <li className="py-4">A line under the card reads &ldquo;{RISK_LINE}&rdquo; and names the site the card is shown on.</li>
-              <li className="py-4">The card ignores anything in its address but the card itself: the runner types every amount and pick inside the frame.</li>
+              <li className="py-4">The card ignores anything in its address but the card itself: amounts and picks are typed on jebi.app.</li>
             </ul>
           </Section>
 
           <Section n={3} id="partners" title="Partner sites">
             <p>
-              A partner site is one JEBI has listed by its exact origins. On those origins the frame shows every card that
-              can be embedded (signed, by a Dojang-verified creator, blocks from the registry), without the risk line,
-              and JEBI can turn on gas-free sponsored steps for that partner. Only the listed origins may frame it there.
+              A partner site is one JEBI has listed by its exact origins. On those origins the card runs inside the frame
+              with the visitor&apos;s wallet, every card that can be embedded shows (signed, by a Dojang-verified creator,
+              blocks from the registry) without the risk line, and JEBI can turn on gas-free sponsored steps for that
+              partner. Only the listed origins may frame it there. In browsers that cannot report whether the frame is
+              really visible (Firefox, Safari), the button reads &ldquo;Run on jebi.app&rdquo; there too.
             </p>
             <p>
               To become a partner, send JEBI the origins you serve cards from (for example your main domain, its
@@ -118,11 +120,11 @@ export default async function EmbedGuidePage() {
 
           <Section n={4} id="safety" title="What protects runners">
             <p>
-              The wallet&apos;s own prompt is what a runner approves; the card shows what it will ask for before the
-              wallet opens. Around it, the frame:
+              On a partner site, the wallet&apos;s own prompt is what a runner approves; the card shows what it will ask
+              for before the wallet opens. Around it, the frame:
             </p>
             <ul className="row-list panel px-5 text-[15px]">
-              <li className="py-4">keeps its run button on &ldquo;Open on jebi.app&rdquo; while the card is hidden, cropped, covered, faded or shrunk by the page around it;</li>
+              <li className="py-4">keeps its run button on &ldquo;Run on jebi.app&rdquo; while any part of the card is hidden, cropped, covered, faded or shrunk by the page around it;</li>
               <li className="py-4">opens every link in a new tab on jebi.app and never changes page inside the frame;</li>
               <li className="py-4">accepts no messages from the page around it;</li>
               <li className="py-4">approves only the exact amount a step spends, never an unlimited allowance.</li>

@@ -3,7 +3,7 @@
  * and every approval in the seed checked for an exact amount.
  */
 import { describe, it, expect } from 'vitest';
-import { SEED_BLOCKS, approvalIsExact, cardRecipientSafety, recipientSafety, type BlockDef } from '../src';
+import { PAYEE_SAFE_INPUTS, SEED_BLOCKS, approvalIsExact, blockSpecHash, cardRecipientSafety, recipientSafety, type BlockDef } from '../src';
 
 /** The expected verdict per seed block; a new or changed block must be classified here on purpose. */
 const EXPECTED: Record<string, 'safe' | 'refused'> = {
@@ -44,8 +44,8 @@ describe('recipient safety of the seed blocks', () => {
   it('gives the reasons that matter', () => {
     const byId = (id: string) => recipientSafety(SEED_BLOCKS.find((b) => b.id === id)!).reasons;
     expect(byId('jebi.eth.transfer')).toEqual(expect.arrayContaining(['creator-picked target (recipient)', 'plain ETH send to its target']));
-    expect(byId('ammora.tamm.buy')).toEqual([expect.stringContaining("pays the card creator's address")]);
-    expect(byId('sae.launchpad.buy')).toEqual(['creator-chosen address (token)']);
+    expect(byId('ammora.tamm.buy')).toEqual(expect.arrayContaining([expect.stringContaining("pays the card creator's address")]));
+    expect(byId('sae.launchpad.buy')).toEqual(expect.arrayContaining(['creator-chosen address (token)']));
     expect(byId('ammora.swap.buy')).toEqual(expect.arrayContaining([expect.stringContaining('live catalog')]));
   });
 
@@ -66,7 +66,32 @@ describe('recipient safety of the seed blocks', () => {
     const withApproval = (a: object): BlockDef => ({ ...base, approvals: [{ ...base.approvals![0], amountParam: undefined, amount: undefined, ...a }] });
     expect(recipientSafety(withApproval({ amount: max })).safe).toBe(false);
     expect(recipientSafety(withApproval({})).safe).toBe(false);
-    expect(recipientSafety(withApproval({ amount: '1000' })).safe).toBe(true);
+    const fixed = withApproval({ amount: '1000' });
+    expect(approvalIsExact(fixed.approvals![0], fixed)).toBe(true);
+  });
+
+  it('an un-reviewed free uint or string input makes a block unsafe', () => {
+    const stake = SEED_BLOCKS.find((b) => b.id === 'ammora.tamm.stake')!;
+    // A creator-set number the block definition does not opt in (e.g. a tip size or a token id).
+    const withUint: BlockDef = { ...stake, abi: 'function deposit(uint256 amount, uint256 extra)', args: [...stake.args, { source: 'creator', name: 'extra', param: 'extra', label: 'Extra', unit: 'raw' }] };
+    expect(recipientSafety(withUint).reasons).toContain('free creator input not reviewed as payee-safe (extra)');
+    const names = SEED_BLOCKS.find((b) => b.id === 'jebi.names.claim')!;
+    const withString: BlockDef = { ...names, args: [{ ...(names.args[0] as object), param: 'memo' } as BlockDef['args'][number]] };
+    expect(recipientSafety(withString).safe).toBe(false);
+  });
+
+  it('an opt-in is bound to the exact definition: any change to the block drops it', () => {
+    const wrap = SEED_BLOCKS.find((b) => b.id === 'giwa.weth.wrap')!;
+    expect(recipientSafety(wrap).safe).toBe(true);
+    expect(recipientSafety({ ...wrap, label: 'Wrap it' }).reasons).toEqual(['free user input not reviewed as payee-safe (amount)']);
+  });
+
+  it('every payee-safe opt-in matches a seed block as it is today', () => {
+    for (const [id, entry] of Object.entries(PAYEE_SAFE_INPUTS)) {
+      const block = SEED_BLOCKS.find((b) => b.id === id);
+      expect(block, id).toBeDefined();
+      expect(blockSpecHash(block), id).toBe(entry.specHash);
+    }
   });
 
   it('a card is safe only when every step is', () => {

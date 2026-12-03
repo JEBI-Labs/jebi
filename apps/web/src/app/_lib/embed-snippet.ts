@@ -2,11 +2,14 @@ import { EMBED_PATH_RE, EMBED_SLUG_RE } from "@/lib/embed-partners";
 
 /**
  * The iframe height to recommend: the tallest content measured (Playwright, local build) at 320 and
- * 360 px wide, 525 px for a two-step card with an amount field in restricted mode (risk line shown,
- * no notices), rounded up. Notes that appear while a card runs may scroll inside the frame. See
- * docs/operations.md "Card embeds".
+ * 360 px wide, 464 px for a two-step card with an amount field in partner mode (restricted mode,
+ * risk line included: 458 px), rounded up. Notes that appear while a card runs in a partner frame
+ * may scroll inside it. See docs/operations.md "Card embeds".
  */
-export const EMBED_HEIGHT = 528;
+export const EMBED_HEIGHT = 472;
+
+/** The run button's label when a card in a frame hands over to its own page on jebi.app. */
+export const RUN_ON_SITE = "Run on jebi.app";
 
 /** The restricted-mode risk line, word for word (the embed and the guide show it). */
 export const RISK_LINE = "Shown on another site. Check the amount and the wallet prompt.";
