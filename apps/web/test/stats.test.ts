@@ -93,11 +93,13 @@ describe('block ↔ router event mapping', () => {
     expect(blockOfRun({ kind: 'token', target: AMMORA_CURVES[0].value.toLowerCase(), selector: '0x7c3cefb4' }, idx)).toBe('ammora.curve.buy');
     expect(blockOfRun({ kind: 'token', target: PARTNER_ADDRESSES.saeLaunchpad.toLowerCase(), selector: '0xa59ac6dd' }, idx)).toBe('sae.launchpad.buy');
     expect(blockOfRun({ kind: 'token', target: PARTNER_ADDRESSES.giwaterEarnUsd.toLowerCase(), selector: '0x6e553f65' }, idx)).toBe('giwater.earn.deposit');
+    expect(blockOfRun({ kind: 'token', target: PARTNER_ADDRESSES.giwaterSentUsd.toLowerCase(), selector: '0x6e553f65' }, idx)).toBe('giwater.sentusd.deposit');
+    expect(blockOfRun({ kind: 'token', target: PARTNER_ADDRESSES.giwaterYzSyrup.toLowerCase(), selector: '0x6e553f65' }, idx)).toBe('giwater.yzsyrup.deposit');
     expect(blockOfRun({ kind: 'route', target: RECIPIENT, selector: '0x12345678' }, idx)).toBeNull();
   });
 
   it('exactly the router-capable blocks are measured with amounts', () => {
-    expect([...idx.routed].sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'jebi.eth.transfer', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect([...idx.routed].sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit', 'jebi.eth.transfer', 'jebi.nft.mint', 'sae.launchpad.buy']);
   });
 
   it('ledger rows: the recorded stage, else the only stage, else the only unrouted stage on that chain', () => {
