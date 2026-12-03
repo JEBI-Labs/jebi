@@ -22,6 +22,8 @@ const PATHS = {
   cards: "M5.5 3.5h6.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1ZM2.5 5.5v6",
   wallet: "M2.5 5.5A1.5 1.5 0 0 1 4 4h8.5v2M2.5 5.5V11A1.5 1.5 0 0 0 4 12.5h9.5V6H4a1.500 1.500 0 0 1-1.500-.500ZM11 9.200v.1",
   download: "M8 2.5v8M4.500 7.500 8 11l3.500-3.500M3 13.500h10",
+  // Hand-drawn monochrome glyph for the Chrome browser (outer and inner circle, three spokes); not the Google logo.
+  chrome: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12ZM8 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM8 5.5h5.45M10.17 9.25l-2.73 4.72M5.83 9.25 3.1 4.53",
   seed: "M8 12.5a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9Z",
 } as const;
 
@@ -35,12 +37,12 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
   );
 }
 
-const TAG = "M3.2 0H37.6a1.6 1.6 0 0 1 1.3 2.5L33.6 10l5.3 7.5a1.6 1.6 0 0 1-1.3 2.5H3.2A3.2 3.2 0 0 1 0 16.8V3.2A3.2 3.2 0 0 1 3.2 0Z";
+export const TAG = "M3.2 0H37.6a1.6 1.6 0 0 1 1.3 2.5L33.6 10l5.3 7.5a1.6 1.6 0 0 1-1.3 2.5H3.2A3.2 3.2 0 0 1 0 16.8V3.2A3.2 3.2 0 0 1 3.2 0Z";
 
 /** The Dojang seal: the only place seal red appears. */
-export function Seal({ size = 16 }: { size?: number }) {
+export function Seal({ size = 16, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ flex: "none" }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className} style={{ flex: "none" }}>
       <rect x="1" y="1" width="22" height="22" rx="3.5" fill="var(--jebi-seal)" />
       <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.6" fill="none" stroke="var(--jebi-on-seal)" strokeWidth="1.1" />
       <path d="M7.6 9h8.4l-2.2 3 2.2 3H7.6a.8.8 0 0 1-.8-.8V9.8a.8.8 0 0 1 .8-.8Z" fill="var(--jebi-on-seal)" />
