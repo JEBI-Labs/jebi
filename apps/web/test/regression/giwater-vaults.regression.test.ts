@@ -90,7 +90,10 @@ describe('REGRESSION Giwater Earn vaults: build, route and points like earnUSD',
         await expect(run(vault, deposit(0n, USER))).rejects.toThrow(/must be positive/);
         await expect(run(vault, '0x12345678')).rejects.toThrow(/function called/);
         for (const o of VAULTS.filter((x) => x.vault !== vault)) {
-          await expect(run(o.vault, deposit(5_000_000n, USER))).rejects.toThrow(PointsError);
+          // Refused as a target mismatch (no stage of this card targets that vault), not for any other reason.
+          const err = await run(o.vault, deposit(5_000_000n, USER)).then(() => null, (e: unknown) => e);
+          expect(err).toBeInstanceOf(PointsError);
+          expect(err).toMatchObject({ message: 'transaction does not match this card', status: 400 });
         }
       }
     });
