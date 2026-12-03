@@ -58,7 +58,9 @@ A block is plain data (`BlockDef`):
 
 `name` on an arg is informational. Param fields: `param` (`[A-Za-z_]\w{0,31}`; `stage` and
 `account` are reserved), `label`, `unit`, `default` (makes the param optional), `allowZero`,
-`minLength`/`maxLength` (strings, default 1/256), `pattern` (full-match regex), `placeholder`.
+`minLength`/`maxLength` (strings, default 1/256, in UTF-16 code units), `maxBytes` (strings: the most
+UTF-8 bytes, for a contract that checks `bytes(s).length`; the card and the server say "a letter,
+number or space is 1 byte, a Korean character 3"), `pattern` (full-match regex), `placeholder`.
 The same `param` may feed several places (e.g. `amount` → `amountIn` and `value`) if source and
 unit agree.
 
@@ -71,7 +73,7 @@ A `quoted` arg names how to price the call it belongs to:
 | `abi` | A `view` function on the block's target, human-readable ABI (e.g. `quoteExactInput`). |
 | `args` | Its inputs in ABI order: `fixed`, or the block's **own** creator/user params (same source and unit). |
 | `output` | The output that holds the amount received: a name, or a dotted path into a named tuple (`result.amountOut`). |
-| `outToken` | The token received, for the card text: `{ param }` (one of the block's address params) or `{ fn }` (a no-arg view on the target returning it, e.g. `baseToken`). |
+| `outToken` | The token received, for the card text: `{ param }` (one of the block's address params), `{ fn }` (a no-arg view on the target returning it, e.g. `baseToken`) or `{ address }` (a fixed token, for a block bound to one token such as a Pabal agent buy). |
 | `to` | Optional: a fixed quoter contract to call instead of the block's target (e.g. a DEX's quoter lens). |
 | `simulated` | Optional: `true` lets the quote function be `nonpayable` (a quoter that simulates the swap and reverts with the result, as Uniswap and PancakeSwap quoters do). Only with a fixed `to`; JEBI only ever `eth_call`s it. A `payable` quote function is never accepted. |
 
@@ -88,7 +90,10 @@ Seed blocks with a quoted minimum: `ammora.curve.buy` (`quoteExactInput(included
 unverified bytecode, proven against `buy` by simulation), and `giwater.swap.eth-buy`
 (PancakeSwap Infinity `CLQuoter.quoteExactInputSingle` at `0xf93c…3C0b`, `to` + `simulated`, for the
 picked pool and the ETH that reaches the Universal Router, i.e. after the commission when routed →
-`amountOut`; the minimum sits inside the encoded swap params as `amountOutMinimum`). `allowPartialFill` stays `true` on the
+`amountOut`; the minimum sits inside the encoded swap params as `amountOutMinimum`), and the
+`pabal.agent.buy-*` blocks (CurveMarketV5 `quoteBuy(agentId, quoteIn)` → `tokensOut`, the function
+`buy` prices with, on the PUSD the market receives: net of the commission when routed; `buy`
+scales the minimum down by what it used near graduation). `allowPartialFill` stays `true` on the
 Ammora buy: the curve compares the minimum with what it actually fills, and the quote already
 prices a partial fill near graduation, so the floor holds either way. Changing a block this way
 changes its spec hash: run `pnpm --filter @jebi/contracts configure` (`setSpec`) after deploying.
@@ -249,6 +254,11 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `quadrix.qduo.faucet` | Quadrix Finance | qDUO faucet `0x4a8A…7add` `faucetAll()` | 91342 | – | – | no |
 | `quadrix.qduo.create` | Quadrix Finance | qDUO vault `0xa4DB…3162` `create(amounts, receiver)` | 91342 | – (fixed one-faucet basket) | mBTC + mWC → vault, fixed amounts | no |
 | `quadrix.qduo.redeem` | Quadrix Finance | qDUO vault `redeem(shares, receiver)` | 91342 | U `shares` (18 dp) | – | no |
+| `pabal.pusd.claim` | Pabal | PUSD `0x7Fe4…D9Fb` `claim()` | 91342 | – (10 PUSD / 24 h per wallet) | – | no |
+| `pabal.agent.buy-ibn` | Pabal | CurveMarketV5 `0xAAa4…df2C` `buy(261, quoteIn, quoted minTokensOut)` | 91342 | U `amount` PUSD | – (PUSD trusts the market) | no · **token** (sweep IBN) |
+| `pabal.agent.buy-hblmp` | Pabal | CurveMarketV5 `buy(58050, quoteIn, quoted minTokensOut)` | 91342 | U `amount` PUSD | – | no · **token** (sweep HBLMP) |
+| `pabalrace.horse.enter` | Pabal | PabalRace `0x37cD…fCbd` `enter(name, coat)` | 91342 | U `name` (1–20 bytes), C `coat` (Coat 1–4 = 0–3) | – | no |
+| `pabalrace.horse.spur` | Pabal | PabalRace `spur()` | 91342 | – (needs a horse) | – | no |
 
 Notes for card clients:
 
@@ -289,10 +299,31 @@ Notes for card clients:
   ETH; the contract forwards all of msg.value). `quadrix.qduo.create` deposits one `faucetAll()`
   allotment (proportional to the vault at listing, ~2,000 shares). If either contract changes,
   update the constants in the seed.
+- **Pabal.** PUSD (`0x7Fe4…D9Fb`, "Pabal USD", 18 dp) is the test dollar Pabal's agent tokens
+  trade in; its faucet `claim()` mints 10 PUSD per wallet every 24 hours and its EOA owner can pause
+  it. CurveMarketV5 (`0xAAa4…df2C`, verified) runs one bonding curve per agent id, quoted in PUSD;
+  a curve trades while `curves(id).status == 0` and sells out ("graduates") at 15,000 PUSD net.
+  Anyone names an agent, so there is **one buy block per reviewed agent** with the agent id, the
+  quote args and the swept token fixed together (two creator params could disagree and strand the
+  bought tokens on the router). Listed on 2026-12-03 (`PABAL_AGENTS`): 261 Ibnthami (IBN, ~67% to
+  graduation, 835 buys by 779 wallets in the previous 86,400 blocks) and 58050 Harbor Lamp
+  (HBLMP, ~4%, 111 buys by 84 wallets). Passed over: 393 NIGHT (~90%, graduating within days) and
+  199 Night Crow (NIGHTC, 3 wallets in that window). Before a buy the server checks the curve
+  (`pabalPrecheck`): a curve that left trading answers 409 "This agent token has sold out its
+  Pabal curve…"; the claim checks the faucet pause and the wallet's cooldown; enter checks the
+  wallet has no horse yet. To list another agent, review its name and curve and add it to
+  `PABAL_AGENTS`; to retire one that graduated, keep its block (its cards explain themselves).
+- **Pabal Race.** PabalRace (`0x37cD…fCbd`, verified, immutable, no owner): one horse per wallet,
+  `enter(name, coat)` with a name of 1–20 **bytes** (`bytes(name).length`; a Korean character is 3
+  bytes, so 6 Korean characters fit) and a coat 0–3, then `spur()` moves it in the current
+  ten-minute race (reverts `NoHorse` without a horse). Neither the contract nor its metadata names
+  the coats (pabal.xyz is a parked domain), so the creator picks a neutral "Coat 1"–"Coat 4". Both
+  calls act for `msg.sender`: direct only, no commission. Spur has no pre-check, so an enter → spur
+  chain call can run as one batch.
 - **Prerequisites (on-chain, not enforced by the registry):** UP name and TEST faucet need a
   DOJANG-verified wallet; SAE buy needs tETH; Giwater deposit needs test USDC (Giwater's faucet
   needs a server signature, so it is not a block); qDUO create needs the faucet basket; redeem
-  needs qDUO shares.
+  needs qDUO shares; a Pabal buy needs PUSD (`pabal.pusd.claim` first); spur needs a horse.
 - **ETH routing (`route` / `pay`)**: `jebi.eth.transfer` (`pay`, 1% on the ETH sent),
   `jebi.nft.mint` (`route`, zero value, so no fee) and one partner block, `giwater.swap.eth-buy`
   (`route`, 1% on the ETH sent, included in the typed amount). Every other partner block credits or
@@ -470,12 +501,14 @@ JebiRouter on 2026-11-29 (txs in [contracts.md](contracts.md#on-chain-proof-of-t
 | `sae.launchpad.buy` | **yes** — tETH, sweep the creator's `token`, tETH watched | Launchpad pulls tETH from the router (no allowance needed), pays the bought token to the router; the sweep returns it. Live tx `0x232c38ec…f5e6`. |
 | `ammora.curve.buy` | **yes, listed curves only** | Curve pulls WETH, pays `recipient` = user directly. The curve is picked from `AMMORA_CURVES`; each is an allowed call. `allowPartialFill` stays `true`: near graduation the fee is charged only on what the curve took. Live tx `0x49e927d3…914e`. |
 | `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit` | **yes** — USDC | OZ ERC-4626 `deposit(assets, receiver)`; shares minted to the user. Only `deposit` is allowed on each vault (never `redeem`/`withdraw`, audit V2-01). The sentUSD and yzSyrup vaults share earnUSD's verified source and USDC; direct and routed deposits were simulated with `eth_simulateV1` (router allowlist overridden until `configure` runs). |
+| `pabal.agent.buy-ibn`, `pabal.agent.buy-hblmp` | **yes** — PUSD, sweep the agent token, PUSD watched | CurveMarketV5 `buy` pulls PUSD from the router (PUSD trusts it, no allowance needed; the router approves it anyway) and pays the agent token, and near graduation a PUSD refund, to the router: the sweep returns the token, the refund comes back with its fee. Only `buy` (`0x40993b26`) is allowed on the market, never a sell. Simulated with `eth_simulateV1` through the live router, allowlist overridden until `configure` runs (`apps/web/test/regression/e2e/pabal.e2e.ts`). |
 | `quadrix.qduo.create` | no | Two input tokens; `routeToken` takes one. |
 | `quadrix.qduo.redeem` | no | Burns `msg.sender`'s shares: the router would need `tokenIn` = the vault = the target, which the router refuses by design; and a commission on exits is poor UX. |
 | `ammora.tamm.buy` | **yes** — WETH | The pool pulls exactly `amountIn` from the router (`pullExact(msg.sender)`, verified source) and pays `recipient` = user directly; nothing to sweep. |
 | `ammora.tamm.stake` | no | `deposit(amount)` credits the stake to `msg.sender`: through the router the router would be the staker (and is not admitted). Direct call, user approves tAMM to the staking contract. |
 | `giwa.weth.wrap` | no | No token in; WETH credited to `msg.sender`. |
-| `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet`, `jebi.eas.stamp`, `jebi.names.claim` | no | The attestation / name / faucet claim belongs to `msg.sender`; no token in. |
+| `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet`, `jebi.eas.stamp`, `jebi.names.claim`, `pabal.pusd.claim` | no | The attestation / name / faucet claim belongs to `msg.sender`; no token in. |
+| `pabalrace.horse.enter`, `pabalrace.horse.spur` | no | The horse is `msg.sender`'s; through the router the router would own it. |
 | `giwa.bridge.deposit-eth` | no | Ethereum Sepolia. |
 | `jebi.eth.transfer`, `jebi.nft.mint` | no (`pay` / `route`) | No token in. |
 | `giwater.swap.eth-buy` | no (`route`, ETH) | ETH in, through `route`: allowed call (UniversalRouter, `execute` `0x3593564c`). Safe to allow because `route` moves only ETH (no allowance is ever given to the Universal Router through it), Permit2 is never a router target (the router never approves Permit2, so no Universal Router command can pull the router's tokens), and the router holds no Infinity or V3 positions the position-manager commands could touch. The contract does not enforce that: if a position NFT ever lands on the router, the owner should rescue it at once (`rescueERC721`). Points check the whole program, not just (target, selector): see [MOI points](#moi-points). |
@@ -570,9 +603,9 @@ value, no approvals, no `tokenRoute`, not a builtin — so the relayer being `ms
 | --- | --- | --- |
 | `jebi.nft.mint` | **yes** | Free, ownerless `mint(to)` with `to` = the user. Live: tx `0xc5b7b198…2f83` minted to a key with 0 ETH and no DOJANG (policy relaxed for the test), then credited +10 to that key. |
 | `jebi.eth.transfer`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify`, `giwater.swap.eth-buy` | no | They spend the user's ETH. |
-| `ammora.curve.buy`, `ammora.tamm.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
+| `ammora.curve.buy`, `ammora.tamm.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem`, `pabal.agent.buy-*` | no | They spend the user's tokens (or shares) from `msg.sender`. |
 | `jebi.eas.stamp`, `jebi.names.claim` | no | Builtins: the attester / claimant is `msg.sender` — it would be the relayer. |
-| `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet` | no | Name or tokens go to `msg.sender`; no explicit beneficiary argument (the relayer would receive them). |
+| `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet`, `pabal.pusd.claim`, `pabalrace.horse.enter`, `pabalrace.horse.spur` | no | Name, horse or tokens go to `msg.sender`; no explicit beneficiary argument (the relayer would receive them). |
 
 The ERC-4337 path (EIP-5792 `paymasterService` → `/api/paymaster`, `/api/bundler`) sponsors the
 same set, one call per operation: the sender's code must be exactly `0xef0100 ‖ Simple7702Account`,
@@ -610,6 +643,14 @@ requires `status: success` and that the block was mined **after the card was cre
   command `0x10`, actions `0x0b060e`, the card's pool (token, hook, parameters, fee, pool manager),
   `TAKE` to the executor; only the deadline is free and the quoted minimum must be > 0. A routed run
   needs this too: the `data` inside `route(...)` must be the program (with the router event as above).
+- **Pabal agent buys** (`pabal.agent.buy-*`): every agent is bought through the same
+  `CurveMarketV5.buy`, so the router's `TokenCallRouted` (market, `buy`, PUSD) cannot tell agents
+  apart. Routed, the `routeToken` calldata is checked too: PUSD in, exactly the block's sweep (the
+  agent's token), the market as target, and inside it `buy(<the card's agent id>, amount > 0,
+  minimum > 0)`. Direct, the same `buy` is re-derived as for any direct block. A run on another
+  agent, a sweep of another token or a sell is refused.
+- direct claims (`pabal.pusd.claim`, `pabalrace.horse.enter` with the card's coat, `spur`) are
+  re-derived like every direct block; they move no value (free steps).
 - a transaction sent by the relayer (sponsored) is credited to the signer recorded for it.
 
 Without `stage`, any matching stage counts. Repeats return `alreadyClaimed: true`; the same
@@ -639,10 +680,17 @@ the card was created, every claimed stage on one chain, and for each stage its o
   arguments: `jebi.nft.mint` → `Transfer(0, executor, id)` from JebiNFT; `giwa.weth.wrap` →
   `Deposit(executor, wad > 0)` from WETH; `jebi.eas.stamp` → `Attested(executor, executor, uid,
   STAMP_SCHEMA_UID)` from EAS; `jebi.names.claim` → `NameClaimed(executor, name)` from JebiNames;
+- `pabal.pusd.claim` → `FaucetClaimed(executor, amount > 0)` from PUSD; `pabalrace.horse.enter` →
+  `Entered(executor, name, coat)` from PabalRace with the card's coat; `pabalrace.horse.spur` →
+  `Spur(executor, round)` from PabalRace;
 - `giwater.swap.eth-buy`, routed or direct (the batch calldata is the wallet's, so the program
   cannot be compared): the receipt must show its effect for the executor, two logs: the
   CLPoolManager's `Swap(poolId, sender = UniversalRouter, …)` for the card's pool, and the card's
   token `Transfer(Vault, executor, value > 0)`. Routed, the router event is needed as well.
+- `pabal.agent.buy-*`, routed or direct: the market's `Trade(<the card's agent id>, trader, isBuy =
+  true, tokens > 0)` with trader = the router (routed) or the executor (direct), and the agent
+  token's `Transfer` to the executor (from the router's sweep, or from the market) of at most what
+  that Trade bought. Routed, the router event is needed as well.
 
 Any other direct stage — and a plain, non-routed ETH send — cannot be evidenced that strictly and is
 not credited in a batch (run it on its own to earn points). Response:

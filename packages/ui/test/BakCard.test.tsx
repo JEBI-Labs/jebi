@@ -599,6 +599,21 @@ describe('BakCard', () => {
       expect(screen.queryByTestId('bak-field-error')).toBeNull();
     });
 
+    it('a byte limit (Pabal Race horse name) counts UTF-8 bytes, so a Korean character takes 3', () => {
+      const horse = { name: 'name', label: 'Horse name (up to 20 bytes)', required: true, minLength: 1, maxLength: 20, maxBytes: 20 };
+      const m = { ...meta, links: { calls: [{ href: '/x?name={name}', label: 'Enter race', parameters: [horse] }] } };
+      const onExecute = vi.fn();
+      render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);
+      const input = screen.getByLabelText('Horse name (up to 20 bytes)') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: '파발마의질주다' } }); // 7 characters, 21 bytes
+      expect(screen.getByTestId('bak-field-error').textContent)
+        .toBe('This is 21 bytes. Use up to 20 bytes: a letter, number or space is 1 byte, a Korean character 3.');
+      fireEvent.change(input, { target: { value: '파발마의질주' } }); // 18 bytes
+      expect(screen.queryByTestId('bak-field-error')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Enter race/ }));
+      expect(onExecute).toHaveBeenCalledWith(m.links.calls[0], { name: '파발마의질주' });
+    });
+
     it('an input without rules is not checked (older servers)', () => {
       const m = { ...meta, links: { calls: [{ href: '/x?name={name}', label: 'Claim', parameters: [{ name: 'name', label: 'Your name', required: true }] }] } };
       const onExecute = vi.fn();

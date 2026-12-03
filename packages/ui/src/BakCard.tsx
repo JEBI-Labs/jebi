@@ -119,8 +119,8 @@ type AmountStatus = {
 const initialOf = (p: CallParameter) => p.options?.[0]?.value ?? '';
 
 /** A text input with a rule the server enforces (pattern and/or length bounds). */
-const hasTextRule = (p: CallParameter) => p.pattern !== undefined || p.minLength !== undefined || p.maxLength !== undefined;
-const ruleOf = (p: CallParameter): TextRule => ({ label: p.label, pattern: p.pattern, minLength: p.minLength, maxLength: p.maxLength });
+const hasTextRule = (p: CallParameter) => p.pattern !== undefined || p.minLength !== undefined || p.maxLength !== undefined || p.maxBytes !== undefined;
+const ruleOf = (p: CallParameter): TextRule => ({ label: p.label, pattern: p.pattern, minLength: p.minLength, maxLength: p.maxLength, maxBytes: p.maxBytes });
 
 /** Why a typed text value would be refused, in plain words; null when it is fine (or empty). */
 function textProblem(p: CallParameter, value: string): string | null {

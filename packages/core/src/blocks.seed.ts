@@ -28,6 +28,8 @@ const AMMORA: BlockProject = { id: 'ammora', name: 'Ammora', url: 'https://app.a
 const SAE: BlockProject = { id: 'sae', name: 'SAE', url: 'https://sae.wtf', verified: true };
 const GIWATER: BlockProject = { id: 'giwater', name: 'Giwater Finance', url: 'https://giwater.finance', verified: true };
 const QUADRIX: BlockProject = { id: 'quadrix', name: 'Quadrix Finance', url: 'https://quadrix.finance', verified: true };
+// No url: pabal.xyz is a parked domain and no other site could be tied to these contracts.
+const PABAL: BlockProject = { id: 'pabal', name: 'Pabal', verified: true };
 
 /** Ethereum Sepolia — the L1 side of the GIWA bridge. */
 export const ETH_SEPOLIA_CHAIN_ID = 11155111 as const;
@@ -64,6 +66,14 @@ export const PARTNER_ADDRESSES = {
   giwaterClQuoter: '0xf93cEFbd66AB53de1c02fBeC3b7a7b7A85743C0b',
   giwaterMockAapl: '0x410432915aB0c6BA27d3B4A86B1E01b62942219F', // AAPL, 18 decimals
   giwaterMockBtc: '0x1f6e6ffb0fC879CEC28830531C6Ec710F6110A7E', // BTC, 8 decimals
+  // Pabal (verified sources, read 2026-12-03). PUSD: "Pabal USD", 18 decimals, faucet claim()
+  // 10 PUSD per 24 h per caller (pausable by its EOA owner); trusted spenders (the curve market)
+  // pull it without an allowance.
+  pabalPusd: '0x7Fe4A9d12451437119da0Fb1B27Eb499647fD9Fb',
+  // CurveMarketV5: one bonding curve per agent id, quoted in PUSD; graduates at 15,000 PUSD net.
+  pabalCurveMarket: '0xAAa4b68458077f153dDc32B4AB3A52e7EcbFdf2C',
+  // PabalRace: immutable, no owner; one horse per wallet, enter(name, coat) and spur().
+  pabalRace: '0x37cD68C3aa5CbB95918844F0Cc341d1905F4fCbd',
 } as const;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -170,6 +180,78 @@ export const DOJANG_VERIFY_FEE_WEI = '1000000000000000';
  * basket: at listing both legs mint ~2,001.8 qDUO shares. Raw token units (mBTC 13 dp, mWC 9 dp).
  */
 export const QDUO_BASKET = { mBTC: '138863172000', mWC: '799638954000' } as const;
+
+/**
+ * The Pabal agents a card can buy, one block each (`pabal.agent.buy-<slug>`): agent id, quote
+ * args and swept token are fixed together in one block, so they can never disagree (a sweep of
+ * another token would leave the bought tokens on the router). Agent names are picked by anyone, so
+ * each one is reviewed before it is listed. Checked on 2026-12-03 (CurveMarketV5.curves(id),
+ * Trade logs): status 0 (Trading), well short of the 15,000 PUSD graduation, and trading.
+ *  - 261 Ibnthami (IBN): ~67% to graduation; 835 buys from 779 wallets in the last 86,400 blocks.
+ *  - 58050 Harbor Lamp (HBLMP): ~4% to graduation; 111 buys from 84 wallets in the same window.
+ * Not listed: 393 NIGHT (~90%, graduating within days at its pace) and 199 Night Crow (NIGHTC,
+ * 3 wallets in that window).
+ */
+export const PABAL_AGENTS = [
+  { slug: 'ibn', agentId: '261', token: '0x99ae3B83a78897977FF43DE02E8e7528B5Fa4219', name: 'Ibnthami', symbol: 'IBN', decimals: 18 },
+  { slug: 'hblmp', agentId: '58050', token: '0x4563A906d2A438f96f8af8FcFD02A642b38b9f10', name: 'Harbor Lamp', symbol: 'HBLMP', decimals: 18 },
+] as const;
+
+/** CurveMarketV5.buy: the only market function JEBI calls or lets the router call (never sell). */
+export const PABAL_BUY_ABI = 'function buy(uint256 agentId, uint256 quoteIn, uint256 minTokensOut) returns (uint256 tokensOut)';
+/** The id of the buy block for one listed agent. */
+export const pabalAgentBlockId = (slug: string) => `pabal.agent.buy-${slug}`;
+/** The listed agent a block buys, or undefined. */
+export function pabalAgentOf(blockId: string): (typeof PABAL_AGENTS)[number] | undefined {
+  return PABAL_AGENTS.find((a) => pabalAgentBlockId(a.slug) === blockId);
+}
+
+/** PabalRace coats (enter's `coat`, 0–3). The contract and its metadata name none, so neutral labels. */
+export const PABAL_RACE_COATS = [
+  { value: '0', label: 'Coat 1' },
+  { value: '1', label: 'Coat 2' },
+  { value: '2', label: 'Coat 3' },
+  { value: '3', label: 'Coat 4' },
+] as const;
+
+function pabalAgentBuy(agent: (typeof PABAL_AGENTS)[number]): BlockDef {
+  const amount = { source: 'user', name: 'quoteIn', param: 'amount', label: 'Amount (PUSD)', unit: 'ether' } as const;
+  const agentId = { source: 'fixed', name: 'agentId', value: agent.agentId } as const;
+  return {
+    id: pabalAgentBlockId(agent.slug),
+    project: PABAL,
+    name: `Buy ${agent.symbol} on Pabal`,
+    description: `Buy ${agent.name} (${agent.symbol}), Pabal agent #${agent.agentId}, on its Pabal bonding curve with PUSD. The tokens go to your wallet, with a minimum quoted when the transaction is built.`,
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.pabalCurveMarket,
+    abi: PABAL_BUY_ABI,
+    args: [
+      agentId,
+      { ...amount },
+      // Quoted when the tx is built: the market's own quoteBuy (the function buy() prices with)
+      // for the PUSD the market receives (net of the commission when routed), less 1%.
+      {
+        source: 'quoted', name: 'minTokensOut',
+        quote: {
+          abi: 'function quoteBuy(uint256 agentId, uint256 quoteIn) view returns (uint256 tokensOut)',
+          args: [{ ...agentId }, { ...amount }],
+          output: 'tokensOut',
+          outToken: { address: agent.token },
+        },
+      },
+    ],
+    // The market pulls PUSD from msg.sender with no allowance (PUSD trusts it) and pays the agent
+    // token to msg.sender.
+    routable: false,
+    // JebiRouter routeToken: the market pulls PUSD from the router (no allowance needed; the router
+    // approves it anyway), pays the agent token (and, near graduation, a PUSD refund) to the router,
+    // which sweeps the token to the runner and returns the refund. PUSD is the market's watched token.
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.pabalPusd, symbol: 'PUSD', amountParam: 'amount', sweep: [agent.token], pullsWithoutAllowance: true },
+    label: `Buy ${agent.symbol}`,
+    message: `Buying ${agent.symbol} with {amount} PUSD on Pabal`,
+  };
+}
 
 export const SEED_BLOCKS: BlockDef[] = [
   {
@@ -746,6 +828,63 @@ export const SEED_BLOCKS: BlockDef[] = [
   },
 
   // ---------------------------------------------------------------------------------------------
+  // Pabal — agent tokens on PUSD bonding curves, and Pabal Race
+  // ---------------------------------------------------------------------------------------------
+  {
+    id: 'pabal.pusd.claim',
+    project: PABAL,
+    name: 'Claim free PUSD on Pabal',
+    description: 'Claim 10 free PUSD, the test dollar Pabal agent tokens trade in, once every 24 hours.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.pabalPusd,
+    abi: 'function claim()',
+    args: [],
+    // PUSD is minted to msg.sender; the 24-hour cooldown is per caller.
+    routable: false,
+    label: 'Claim PUSD',
+    message: 'Claiming 10 PUSD',
+  },
+  ...PABAL_AGENTS.map(pabalAgentBuy),
+  {
+    id: 'pabalrace.horse.enter',
+    project: PABAL,
+    name: 'Enter a horse in Pabal Race',
+    description: 'Name your horse and enter it in Pabal Race, where every spur moves it in the current ten-minute race. One horse per wallet; the name is 1–20 bytes (a Korean character takes 3).',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.pabalRace,
+    abi: 'function enter(string name, uint8 coat)',
+    args: [
+      // The contract checks 1 <= bytes(name).length <= 20.
+      { source: 'user', name: 'name', param: 'name', label: 'Horse name (up to 20 bytes)', unit: 'string', minLength: 1, maxLength: 20, maxBytes: 20 },
+      {
+        source: 'creator', name: 'coat', param: 'coat', label: 'Coat', unit: 'raw', allowZero: true,
+        options: PABAL_RACE_COATS.map((c) => ({ ...c })),
+      },
+    ],
+    // The horse belongs to msg.sender.
+    routable: false,
+    label: 'Enter race',
+    message: 'Entering {name} in Pabal Race',
+  },
+  {
+    id: 'pabalrace.horse.spur',
+    project: PABAL,
+    name: 'Spur your horse',
+    description: 'Spur your Pabal Race horse to move it in the current ten-minute race. Your wallet must have entered a horse first.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.pabalRace,
+    abi: 'function spur()',
+    args: [],
+    // Moves msg.sender's horse; reverts NoHorse for a wallet without one.
+    routable: false,
+    label: 'Spur',
+    message: 'Spurring your horse in Pabal Race',
+  },
+
+  // ---------------------------------------------------------------------------------------------
   // EXAMPLE ONLY — NOT LIVE. A struct-arg, swap-style partner block, to show the format.
   // Addresses are placeholders; replace them with researched ones and uncomment to publish.
   // (packages/core/test/blocks.test.ts exercises this exact shape with a made-up ABI.)
@@ -788,9 +927,13 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
   [PARTNER_ADDRESSES.ammoraTamm.toLowerCase()]: 'tAMM',
   [PARTNER_ADDRESSES.giwaterMockAapl.toLowerCase()]: 'AAPL',
   [PARTNER_ADDRESSES.giwaterMockBtc.toLowerCase()]: 'BTC',
+  [PARTNER_ADDRESSES.pabalPusd.toLowerCase()]: 'PUSD',
+  ...Object.fromEntries(PABAL_AGENTS.map((a) => [a.token.toLowerCase(), a.symbol])),
 };
 
 /** Decimals of the tokens the seed blocks buy (read on chain at listing), for amounts on the card. */
-export const KNOWN_TOKEN_DECIMALS: Readonly<Record<string, number>> = Object.fromEntries(
-  GIWATER_ETH_POOLS.map((p) => [p.token.toLowerCase(), p.decimals]),
-);
+export const KNOWN_TOKEN_DECIMALS: Readonly<Record<string, number>> = Object.fromEntries([
+  ...GIWATER_ETH_POOLS.map((p) => [p.token.toLowerCase(), p.decimals] as const),
+  [PARTNER_ADDRESSES.pabalPusd.toLowerCase(), 18] as const,
+  ...PABAL_AGENTS.map((a) => [a.token.toLowerCase(), a.decimals] as const),
+]);

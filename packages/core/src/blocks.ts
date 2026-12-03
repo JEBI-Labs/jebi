@@ -66,6 +66,11 @@ export interface ParamSpec {
   /** String unit: length bounds (defaults 1 and 256) and an optional full-match regex source. */
   minLength?: number;
   maxLength?: number;
+  /**
+   * String unit: the most UTF-8 bytes the value may take, for contracts that bound `bytes(s).length`
+   * (a Latin letter is 1 byte, a Korean character 3). Checked on top of minLength/maxLength.
+   */
+  maxBytes?: number;
   pattern?: string;
   placeholder?: string;
   /**
@@ -295,6 +300,8 @@ export interface ParamField {
   allowZero?: boolean;
   minLength?: number;
   maxLength?: number;
+  /** Most UTF-8 bytes (see ParamSpec.maxBytes). */
+  maxBytes?: number;
   pattern?: string;
   placeholder?: string;
   /** Closed list of allowed values (see ParamSpec.options). */
@@ -325,8 +332,11 @@ export interface QuoteSpec {
   args: ArgSpec[];
   /** The output that holds the amount received: an output name, or a dotted path into a tuple. */
   output: string;
-  /** The token received: one of the block's address params, or a no-arg view on the target that returns it. */
-  outToken: { param: string } | { fn: string };
+  /**
+   * The token received: one of the block's address params, a no-arg view on the target that
+   * returns it, or a fixed address (a block bound to one token, e.g. one Pabal agent).
+   */
+  outToken: { param: string } | { fn: string } | { address: `0x${string}` };
 }
 
 /** Context for building a block's transaction. */
@@ -516,6 +526,7 @@ function toField(o: ParamOccurrence): ParamField {
   if (unit === 'string') {
     field.minLength = o.spec.minLength ?? 1;
     field.maxLength = o.spec.maxLength ?? DEFAULT_MAX_LENGTH;
+    if (o.spec.maxBytes !== undefined) field.maxBytes = o.spec.maxBytes;
   }
   if (o.spec.pattern) field.pattern = o.spec.pattern;
   if (o.spec.placeholder) field.placeholder = o.spec.placeholder;
@@ -606,7 +617,7 @@ function coerceParam(field: ParamField, abiType: string | undefined, input: unkn
     const min = field.minLength ?? 1;
     const max = field.maxLength ?? DEFAULT_MAX_LENGTH;
     // Plain words, shown on the card as is: "Your name: use lowercase letters, numbers and hyphens, 3–32 characters."
-    const problem = textRuleServerError({ label: field.label, pattern: field.pattern, minLength: min, maxLength: max }, raw);
+    const problem = textRuleServerError({ label: field.label, pattern: field.pattern, minLength: min, maxLength: max, maxBytes: field.maxBytes }, raw);
     if (problem) throw new BlockError(problem);
     return raw;
   }
@@ -690,6 +701,10 @@ function validateParamSpec(spec: ParamSpec, where: string): void {
   for (const k of ['minLength', 'maxLength'] as const) {
     const v = spec[k];
     if (v !== undefined && (!Number.isInteger(v) || v < 0)) throw new BlockError(`${where}: invalid ${k} for ${spec.param}`);
+  }
+  if (spec.maxBytes !== undefined) {
+    if (!Number.isInteger(spec.maxBytes) || spec.maxBytes <= 0) throw new BlockError(`${where}: invalid maxBytes for ${spec.param}`);
+    if (spec.unit !== undefined && spec.unit !== 'string') throw new BlockError(`${where}: maxBytes needs a string param (${spec.param})`);
   }
   if (spec.options !== undefined) {
     if (!Array.isArray(spec.options) || !spec.options.length
@@ -1289,9 +1304,12 @@ function validateQuoteSpec(q: QuoteSpec, at: string): void {
   if (typeof q.output !== 'string' || !OUTPUT_PATH_RE.test(q.output)) throw new BlockError(`${at}: quote.output must name an output`);
   const out = outputAt(fn.outputs, q.output);
   if (!out || !/^uint\d*$/.test(out.param.type)) throw new BlockError(`${at}: quote.output ${q.output} must name a uint output of ${fn.name}`);
-  const t = q.outToken as { param?: unknown; fn?: unknown } | undefined;
-  const ok = t && typeof t === 'object' && ((typeof t.param === 'string' && t.fn === undefined) || (typeof t.fn === 'string' && FN_NAME_RE.test(t.fn) && t.param === undefined));
-  if (!ok) throw new BlockError(`${at}: quote.outToken must be { param } or { fn }`);
+  const t = q.outToken as { param?: unknown; fn?: unknown; address?: unknown } | undefined;
+  const keys = t && typeof t === 'object' ? Object.keys(t) : [];
+  const ok = keys.length === 1 && ((typeof t!.param === 'string')
+    || (typeof t!.fn === 'string' && FN_NAME_RE.test(t!.fn))
+    || (typeof t!.address === 'string' && isAddress(t!.address)));
+  if (!ok) throw new BlockError(`${at}: quote.outToken must be { param }, { fn } or { address }`);
 }
 
 /**
@@ -1335,6 +1353,7 @@ export function blockQuoteCalls(block: BlockDef, ctx: BuildBlockContext): BlockQ
     const quoter = spec.to ?? to;
     const outToken = 'param' in spec.outToken
       ? r.values.get(spec.outToken.param) as `0x${string}`
+      : 'address' in spec.outToken ? spec.outToken.address
       : { to, data: encodeFunctionData({ abi: parseAbi([`function ${spec.outToken.fn}() view returns (address)`]), functionName: spec.outToken.fn }) };
     return { arg, call: { to: quoter, data }, outToken, spec };
   });

@@ -76,8 +76,10 @@ token-moving family (`approve`, `transfer`, `transferFrom`, `increaseAllowance`,
 the target. **On a token-like target only ever allow selectors that cannot spend third-party
 allowances.** Current allowlist (from the seed, `configure`): JebiNFT `mint`, SAE launchpad `buy`,
 Giwater earnUSD, sentUSD and yzSyrup `deposit`, Ammora curves `swapExactInputWithReferral`, the
-Ammora tAMM pool `swapExactIn`, and (pending `configure`) Giwater's PancakeSwap Infinity
-UniversalRouter `0xe958…9B19b5` `execute` (`0x3593564c`) for `giwater.swap.eth-buy`. That pair is
+Ammora tAMM pool `swapExactIn`, Giwater's PancakeSwap Infinity
+UniversalRouter `0xe958…9B19b5` `execute` (`0x3593564c`) for `giwater.swap.eth-buy`, and (pending
+`configure`) Pabal's CurveMarketV5 `0xAAa4…df2C` `buy` (`0x40993b26`) for the `pabal.agent.buy-*`
+blocks; never its `sell`, `sellWithMessage`, `sellForETH` or `buybackBuy`. The Giwater pair is
 safe on the router because `route` moves only ETH (the Universal Router is never approved for a
 token through it; `routeToken` approvals are reset to 0 after each call and the Universal Router
 pulls payments only through Permit2), Permit2 is refused as a target so the router never approves
@@ -89,7 +91,9 @@ should rescue it at once with `rescueERC721` (a routed `execute` could otherwise
 
 **Watched token.** `watchToken[target]`: a token whose router balance a call to that target may
 never reduce. Set for the SAE launchpad (tETH), which pulls tETH from msg.sender without an
-allowance, so nobody can make it spend tETH stranded on the router (audit V2-02).
+allowance, so nobody can make it spend tETH stranded on the router (audit V2-02). Set (pending
+`configure`) for Pabal's CurveMarketV5 (PUSD): PUSD lets the market pull without an allowance
+(`trustedSpenders`), so PUSD stranded on the router must never be spendable through it.
 
 **Events** (`cardId` is always the first data word, so log scans bind a run to a card):
 

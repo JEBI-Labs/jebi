@@ -15,6 +15,22 @@ export interface TextRule {
   pattern?: string;
   minLength?: number;
   maxLength?: number;
+  /**
+   * The most UTF-8 bytes the value may take (a contract that checks `bytes(name).length`). Latin
+   * letters, digits and spaces are 1 byte each, a Korean character 3.
+   */
+  maxBytes?: number;
+}
+
+/** The UTF-8 length of a string, as a contract's `bytes(s).length` counts it. */
+export function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+/** "Use 1–20 bytes: a letter, number or space is 1 byte, a Korean character 3." */
+function bytesPhrase(min: number, maxBytes: number): string {
+  const range = min > TEXT_DEFAULT_MIN ? `${min}–${maxBytes} bytes` : `up to ${maxBytes} bytes`;
+  return `Use ${range}: a letter, number or space is 1 byte, a Korean character 3.`;
 }
 
 /** What a pattern allows, when it is made only of character classes, groups and quantifiers. */
@@ -136,7 +152,7 @@ function lengthPhrase(min: number, max: number, always: boolean): string | null 
   return null;
 }
 
-interface Described { set: CharSet | null; edges: string[]; re: RegExp | null; min: number; max: number; hint: string | null }
+interface Described { set: CharSet | null; edges: string[]; re: RegExp | null; min: number; max: number; maxBytes?: number; hint: string | null }
 
 function describe(rule: TextRule): Described {
   const min = rule.minLength ?? TEXT_DEFAULT_MIN;
@@ -154,10 +170,12 @@ function describe(rule: TextRule): Described {
     if (set.digits) kinds.push('numbers');
     kinds.push(...set.others.map(plural));
     hint = `Use ${list(kinds)}${len ? `, ${len}` : ''}${edges.length ? `, not starting or ending with ${list(edges.map(single)).replace(/ and /g, ' or ')}` : ''}.`;
+  } else if (!rule.pattern && rule.maxBytes !== undefined) {
+    hint = bytesPhrase(min, rule.maxBytes);
   } else if (!rule.pattern && len) {
     hint = `Use ${len}.`;
   }
-  return { set, edges, re, min, max, hint };
+  return { set, edges, re, min, max, ...(rule.maxBytes !== undefined ? { maxBytes: rule.maxBytes } : {}), hint };
 }
 
 /**
@@ -193,7 +211,7 @@ export function textRuleError(rule: TextRule, value: string): string | null {
   const v = value.trim();
   if (v === '') return null;
   const d = describe(rule);
-  const lengthOk = v.length >= d.min && v.length <= d.max;
+  const lengthOk = v.length >= d.min && v.length <= d.max && (d.maxBytes === undefined || utf8Length(v) <= d.maxBytes);
   const patternOk = !d.re || d.re.test(v);
   if (lengthOk && patternOk) return null;
   const fallback = `This doesn't match the required format: ${shortLabel(rule.label)}.`;
@@ -209,6 +227,9 @@ export function textRuleError(rule: TextRule, value: string): string | null {
   }
   if (!patternOk) return fallback;
   // Only the length is off.
+  if (d.maxBytes !== undefined && utf8Length(v) > d.maxBytes) {
+    return `This is ${utf8Length(v)} bytes. ${bytesPhrase(d.min, d.maxBytes)}`;
+  }
   return d.hint ?? `Use ${lengthPhrase(d.min, d.max, true)}.`;
 }
 

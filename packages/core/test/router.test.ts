@@ -39,7 +39,7 @@ describe('routerCallsFor (the router allowlist the seed needs)', () => {
   it('allows exactly the routed (target, selector) pairs and watches tETH for the SAE launchpad', () => {
     const calls = routerCallsFor(blockRegistry.blocks);
     const byBlock = Object.fromEntries(calls.flatMap((c) => c.blocks.map((b) => [b, c])));
-    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.swap.eth-buy', 'giwater.yzsyrup.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.swap.eth-buy', 'giwater.yzsyrup.deposit', 'jebi.nft.mint', 'pabal.agent.buy-hblmp', 'pabal.agent.buy-ibn', 'sae.launchpad.buy']);
     // The Giwater ETH buy: exactly (UniversalRouter, execute), no watched token. route moves ETH
     // only, Permit2 is never a target, and the Universal Router holds no positions.
     expect(calls.filter((c) => c.blocks.includes('giwater.swap.eth-buy'))).toEqual([

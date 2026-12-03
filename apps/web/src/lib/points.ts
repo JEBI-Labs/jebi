@@ -15,7 +15,8 @@
  *    must carry value > 0;
  *  - a BATCH (EIP-7702 self-call) credits a stage only for the router's card-bound event, or for a
  *    log whose emitter, topic0 and indexed arguments are exactly what that block must emit for the
- *    executor (mint Transfer, WETH Deposit, EAS Attested, NameClaimed). Anything else is not credited.
+ *    executor (mint Transfer, WETH Deposit, EAS Attested, NameClaimed, PUSD FaucetClaimed, PabalRace
+ *    Entered with the card's coat, PabalRace Spur). Anything else is not credited.
  *  - a PROGRAM block (one with an `encoded` arg, e.g. the Giwater Universal Router `execute`) runs
  *    through a generic entry point, so (target, selector) proves nothing about what ran. Its
  *    calldata is decoded and compared with the card's program in full (commands, actions, pool,
@@ -25,6 +26,12 @@
  *    the card's pool swapped ETH for the token (the CLPoolManager's Swap for that poolId, sent by
  *    the Universal Router, ETH paid in) and at most that swap's output transferred from the
  *    Infinity Vault to the executor.
+ *  - a PABAL AGENT BUY (`pabal.agent.buy-*`) goes to CurveMarketV5.buy, shared by every agent:
+ *    (target, selector) cannot tell agents apart, so the calldata is compared too (agent id fixed,
+ *    amount and quoted minimum > 0), routed (the `data` inside JebiRouter.routeToken, with PUSD in
+ *    and exactly the block's sweep) as well as direct. In a batch the receipt must show the buy:
+ *    the market's Trade(agentId, trader, isBuy = true, tokens > 0) by the executor (direct) or the
+ *    router (routed), and at most that many agent tokens transferred to the executor.
  *  - a relayed (sponsored) transaction is credited to the account that signed it, recorded server-side.
  */
 import {
@@ -34,7 +41,7 @@ import {
 } from 'viem';
 import {
   ADDRESSES, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
-  buildBlockTx, buildMintTx, cardIdOf, encodedParams, hasEncodedArgs, GIWATER_ETH_POOLS, PARTNER_ADDRESSES,
+  buildBlockTx, buildMintTx, cardIdOf, encodedParams, hasEncodedArgs, GIWATER_ETH_POOLS, PARTNER_ADDRESSES, pabalAgentOf, resolveTokenRoute,
   type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
   quotedArgs,
 } from '@jebi/core';
@@ -180,9 +187,13 @@ const T_TRANSFER = keccak256(stringToBytes('Transfer(address,address,uint256)'))
 const T_DEPOSIT = keccak256(stringToBytes('Deposit(address,uint256)'));
 const T_ATTESTED = keccak256(stringToBytes('Attested(address,address,bytes32,bytes32)'));
 const T_NAME = keccak256(stringToBytes('NameClaimed(address,string)'));
+const T_FAUCET_CLAIMED = keccak256(stringToBytes('FaucetClaimed(address,uint256)'));
+const T_ENTERED = keccak256(stringToBytes('Entered(address,string,uint8)'));
+const T_SPUR = keccak256(stringToBytes('Spur(address,uint64,uint64)'));
+const T_PABAL_TRADE = keccak256(stringToBytes('Trade(uint256,address,bool,uint256,uint256,uint256,uint256)'));
 
 /** The exact log a block must emit for `account` when run directly (batch evidence), or null. */
-function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): { address: string; topics: (string | null | ((topic: string) => boolean))[]; positive?: boolean } | null {
+function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): { address: string; topics: (string | null | ((topic: string) => boolean))[]; positive?: boolean; data?: (data: Hex) => boolean } | null {
   const id = m.block?.id ?? (m.legacy ? `legacy.${m.legacy.kind}` : '');
   // A runner-picked token-routed block (the Ammora swap picker), run direct: the picked target
   // pulls tokenIn from the runner, so the runner's Transfer of a positive amount to one of the
@@ -204,6 +215,21 @@ function expectedLog(m: StageModel, account: string, stampSchemaUid?: string): {
     case 'jebi.names.claim':
     case 'legacy.name':
       return { address: JEBI_NAMES_ADDRESS.toLowerCase(), topics: [T_NAME, pad(account)] };
+    // Pabal: PUSD's FaucetClaimed(account, amount > 0); PabalRace's Entered(owner, name, coat) with
+    // the card's coat; Spur(owner, round).
+    case 'pabal.pusd.claim':
+      return { address: PARTNER_ADDRESSES.pabalPusd.toLowerCase(), topics: [T_FAUCET_CLAIMED, pad(account)], positive: true };
+    case 'pabalrace.horse.enter': {
+      const coat = String(m.creatorParams.coat ?? '');
+      return {
+        address: PARTNER_ADDRESSES.pabalRace.toLowerCase(), topics: [T_ENTERED, pad(account)],
+        data: (data) => {
+          try { return /^\d+$/.test(coat) && decodeAbiParameters(parseAbiParameters('string, uint8'), data)[1] === Number(coat); } catch { return false; }
+        },
+      };
+    }
+    case 'pabalrace.horse.spur':
+      return { address: PARTNER_ADDRESSES.pabalRace.toLowerCase(), topics: [T_SPUR, pad(account), null] };
     default:
       return null;
   }
@@ -215,6 +241,7 @@ function findLog(logs: Log[], used: Set<number>, want: NonNullable<ReturnType<ty
     const t = (l.topics ?? []).map((x) => x.toLowerCase());
     if (t.length !== want.topics.length) return false;
     if (!want.topics.every((w, k) => w === null || (typeof w === 'function' ? w(t[k]) : t[k] === w))) return false;
+    if (want.data && !want.data((l.data ?? '0x') as Hex)) return false;
     if (want.positive) {
       try { return BigInt(slice((l.data ?? '0x') as Hex, 0, 32)) > 0n; } catch { return false; }
     }
@@ -280,6 +307,50 @@ function matchProgramLogs(want: { swap: LogWant; take: LogWant }, logs: Log[], u
     if (s) { used.add(s.i); used.add(i); return null; }
   }
   return reason;
+}
+
+/**
+ * A Pabal agent buy's batch evidence: the market's Trade for the card's agent, a buy, by `trader`
+ * (the executor direct, the router routed), and a transfer of that agent's token to the executor
+ * (from the market direct, from the router's sweep routed) no larger than what the Trade bought.
+ * Marks both logs used; null = evidenced, else the reason. Not a Pabal buy: undefined.
+ */
+function matchPabalBuyLogs(m: StageModel, executor: string, trader: string, logs: Log[], used: Set<number>): string | null | undefined {
+  const agent = m.block ? pabalAgentOf(m.block.id) : undefined;
+  if (!agent) return undefined;
+  const reason = 'the buy this step must make for your account (this agent on Pabal, the tokens paid to you) is not in the transaction';
+  const trade: LogWant = { address: PARTNER_ADDRESSES.pabalCurveMarket.toLowerCase(), topics: [T_PABAL_TRADE, pad(BigInt(agent.agentId).toString(16)), pad(trader)] };
+  const from = trader === executor ? PARTNER_ADDRESSES.pabalCurveMarket : trader;
+  const take: LogWant = { address: agent.token.toLowerCase(), topics: [T_TRANSFER, pad(from), pad(executor)], positive: true };
+  const buys: Array<{ i: number; out: bigint }> = [];
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, trade);
+    if (i < 0) break;
+    skip.add(i);
+    try {
+      const [isBuy, tokens] = decodeAbiParameters(parseAbiParameters('bool, uint256, uint256, uint256, uint256'), (logs[i].data ?? '0x') as Hex);
+      if (isBuy && tokens > 0n) buys.push({ i, out: tokens });
+    } catch { /* not a Trade */ }
+  }
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, take);
+    if (i < 0) break;
+    skip.add(i);
+    let value: bigint;
+    try { value = BigInt(slice((logs[i].data ?? '0x') as Hex, 0, 32)); } catch { continue; }
+    const b = buys.find((x) => x.out >= value);
+    if (b) { used.add(b.i); used.add(i); return null; }
+  }
+  return reason;
+}
+
+/**
+ * Whether (target, selector) alone cannot identify what a routed stage ran, so the forwarded
+ * calldata is compared too: a program block (generic entry point), or a Pabal agent buy (one
+ * market function shared by every agent).
+ */
+function routedCalldataChecked(b: BlockDef): boolean {
+  return hasEncodedArgs(b) || !!pabalAgentOf(b.id);
 }
 
 /** viem decodes named tuples as objects; make everything positional and lowercase for comparison. */
@@ -403,10 +474,9 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
   const fn = parseAbi([b.abi])[0] as AbiFunction;
   let expected: Hex;
   try {
-    // A runner-picked stage's quoted minimum is priced per run on the picked curve, and a program
-    // block's is priced per run on the ETH sent: a placeholder here, and compareArg only asks for
-    // > 0. Other stages build as before.
-    const quotes = m.t.eitherWay || hasEncodedArgs(b) ? Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n])) : undefined;
+    // A quoted minimum is priced per run (on the amount typed, the picked curve, the ETH sent): a
+    // placeholder here, and compareArg only asks for > 0.
+    const quotes = Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n]));
     expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n, quotes }).data;
   } catch {
     return 'this step cannot be verified';
@@ -434,9 +504,27 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
  * `account` (see matchDirect), and the router must be the stage's. null = it matches.
  */
 function matchRoutedProgram(m: StageModel, tx: { input: Hex; value?: bigint }, account: string, creator: string, logs: Log[]): string | null {
+  const b = m.block!;
   let target: string, data: Hex;
   try {
     const d = decodeFunctionData({ abi: JEBI_ROUTER_ABI, data: tx.input });
+    if (b.tokenRoute) {
+      // routeToken(target, data, tokenIn, amountIn, sweep, …): the block's tokenIn and exactly its sweep.
+      if (d.functionName !== 'routeToken') return 'this step is routed through routeToken() only';
+      const [t, inner, tokenIn, , sweep] = d.args as unknown as [string, Hex, string, bigint, readonly string[]];
+      if (tokenIn.toLowerCase() !== b.tokenRoute.tokenIn.toLowerCase()) return 'the routed call spends another token';
+      let want: string[];
+      try {
+        want = resolveTokenRoute(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n })!.sweep.map((x) => x.toLowerCase()).sort();
+      } catch {
+        return 'this step cannot be verified';
+      }
+      const got = sweep.map((x) => x.toLowerCase()).sort();
+      if (JSON.stringify(got) !== JSON.stringify(want)) return 'the routed call sweeps other tokens than this step’s';
+      if (!isStageTarget(m.t, t.toLowerCase())) return 'the routed call goes to another contract';
+      // The ETH sent with a token route is the block's value plus its fee: only a payable block has one.
+      return matchDirect(m, { input: inner, value: b.value ? (tx.value ?? 0n) : 0n }, account, creator, logs);
+    }
     if (d.functionName !== 'route') return 'this step is routed through route() only';
     [target, data] = [String(d.args[0]).toLowerCase(), d.args[1] as Hex];
   } catch {
@@ -549,7 +637,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
     for (const m of onChain.filter((x) => x.t.routed || x.t.eitherWay)) {
       const r = matchRouterEvent(m, logs, new Set(), cardId, (m.t.router ?? routerAddr), from);
       if (typeof r !== 'number') { reasons.push(r); continue; }
-      if (m.block && hasEncodedArgs(m.block)) {
+      if (m.block && routedCalldataChecked(m.block)) {
         if (!routedTx) {
           try { routedTx = await client.getTransaction({ hash }); } catch { throw new PointsError('rpc error reading the transaction', 502); }
         }
@@ -665,6 +753,9 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
           const why = matchProgramLogs(program, logs, used);
           if (why) return { stage: m.t.index, credited: false, reason: why };
         }
+        // A Pabal buy through the router: the market traded the card's agent for the router.
+        const pabal = matchPabalBuyLogs(m, executor, r!, logs, used);
+        if (pabal) return { stage: m.t.index, credited: false, reason: pabal };
         used.add(hit);
         return { stage: m.t.index, credited: true };
       }
@@ -675,6 +766,8 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
       const why = matchProgramLogs(program, logs, used);
       return why ? { stage: m.t.index, credited: false, reason: why } : { stage: m.t.index, credited: true };
     }
+    const pabal = matchPabalBuyLogs(m, executor, executor, logs, used);
+    if (pabal !== undefined) return pabal ? { stage: m.t.index, credited: false, reason: pabal } : { stage: m.t.index, credited: true };
     if (m.legacy?.kind === 'transfer' || m.block?.abi === '') {
       return { stage: m.t.index, credited: false, reason: 'a plain ETH send cannot be evidenced in a batch' };
     }

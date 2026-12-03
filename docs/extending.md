@@ -19,7 +19,8 @@ The short version:
    (stored cards reference it, so never rename one), the project, `chainId`, `target` (fixed, or a
    `creator` param, ideally with `options` so the creator picks from a closed list), exactly one ABI
    signature, an `args` spec per input (`fixed`, `creator`, `user`, `account`, `creatorAddress`,
-   `deadline`, `quoted`, `tuple`, `array`, and for router programs `encoded` and `choice`),
+   `deadline`, `quoted`, `tuple`, `array`, and for router programs `encoded` and `choice`; a
+   string param may set `maxBytes` when the contract bounds `bytes(s).length`),
    optional `value` and `approvals`, `label` and `message`.
 2. **Validate.** `pnpm --filter @jebi/core test`: `validateBlockDef` runs over the whole seed, so a
    mismatch between `args` and the ABI, a bad unit or a duplicate id fails here and in the build.
@@ -78,8 +79,15 @@ the ERC-4337 policy in `apps/web/src/lib/userop.ts` has its own fixed caps. See
 
 Routed blocks are evidenced in a batch by the router's event. A direct block is credited in a batch
 only if `apps/web/src/lib/points.ts` knows the exact event it must emit for the executor (today
-`jebi.nft.mint`, `giwa.weth.wrap`, `jebi.eas.stamp`, `jebi.names.claim`). Add an entry there, with
-tests, if a new direct block should earn points when batched.
+`jebi.nft.mint`, `giwa.weth.wrap`, `jebi.eas.stamp`, `jebi.names.claim`, `pabal.pusd.claim`,
+`pabalrace.horse.enter`, `pabalrace.horse.spur`). Add an entry there, with tests, if a new direct
+block should earn points when batched.
+
+Several blocks on one shared (target, selector) that differ only in a fixed argument (the Pabal
+agent buys: one `CurveMarketV5.buy` for every agent id) cannot be told apart by the router's event.
+Fix every such argument in one block (agent id, quote args and sweep together, never separate
+creator params that could disagree), and list the block in `routedCalldataChecked` and the batch
+evidence in `apps/web/src/lib/points.ts` (see `matchPabalBuyLogs`).
 
 A block whose target is a generic entry point (a router `execute`, a `multicall`-like function) must
 be a **program block**: write its program with `encoded` args, so points compare the whole decoded

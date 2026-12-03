@@ -62,6 +62,7 @@ describe('seed registry', () => {
       'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit',
       'giwater.swap.eth-buy',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
+      'pabal.pusd.claim', 'pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp', 'pabalrace.horse.enter', 'pabalrace.horse.spur',
     ]);
     expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);
   });
