@@ -16,15 +16,25 @@
  *  - a BATCH (EIP-7702 self-call) credits a stage only for the router's card-bound event, or for a
  *    log whose emitter, topic0 and indexed arguments are exactly what that block must emit for the
  *    executor (mint Transfer, WETH Deposit, EAS Attested, NameClaimed). Anything else is not credited.
+ *  - a PROGRAM block (one with an `encoded` arg, e.g. the Giwater Universal Router `execute`) runs
+ *    through a generic entry point, so (target, selector) proves nothing about what ran. Its
+ *    calldata is decoded and compared with the card's program in full (commands, actions, pool,
+ *    recipient = executor; only the deadline is free and the quoted minimum must be > 0) for a
+ *    direct run AND for a routed one (the `data` inside JebiRouter.route). In a batch, where the
+ *    calldata is the wallet's own, the receipt must show the program's effect for the executor:
+ *    the card's pool swapped ETH for the token (the CLPoolManager's Swap for that poolId, sent by
+ *    the Universal Router, ETH paid in) and at most that swap's output transferred from the
+ *    Infinity Vault to the executor.
  *  - a relayed (sponsored) transaction is credited to the account that signed it, recorded server-side.
  */
 import {
-  decodeEventLog, decodeFunctionData, keccak256, parseAbi, slice, stringToBytes, zeroAddress,
+  decodeAbiParameters, decodeEventLog, decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, slice, stringToBytes,
+  zeroAddress,
   type AbiFunction, type AbiParameter, type Hex,
 } from 'viem';
 import {
   ADDRESSES, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
-  buildBlockTx, buildMintTx, cardIdOf,
+  buildBlockTx, buildMintTx, cardIdOf, encodedParams, hasEncodedArgs, GIWATER_ETH_POOLS, PARTNER_ADDRESSES,
   type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
   quotedArgs,
 } from '@jebi/core';
@@ -212,6 +222,66 @@ function findLog(logs: Log[], used: Set<number>, want: NonNullable<ReturnType<ty
   });
 }
 
+const T_SWAP_CL = keccak256(stringToBytes('Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24,uint16)'));
+
+type LogWant = NonNullable<ReturnType<typeof expectedLog>>;
+
+/**
+ * The logs a program block's run must leave for `account` (batch evidence, see the module
+ * comment), or null when the block is not one: the card's pool swapped for the Universal Router,
+ * and the card's token sent from the Infinity Vault to the executor (TAKE).
+ */
+function programLogs(m: StageModel, account: string): { swap: LogWant; take: LogWant } | null {
+  if (m.block?.id !== 'giwater.swap.eth-buy') return null;
+  const token = String(m.creatorParams.token ?? '').toLowerCase();
+  const pool = GIWATER_ETH_POOLS.find((p) => p.token.toLowerCase() === token);
+  if (!pool) return null;
+  return {
+    swap: { address: PARTNER_ADDRESSES.giwaterClPoolManager.toLowerCase(), topics: [T_SWAP_CL, pool.poolId, pad(PARTNER_ADDRESSES.giwaterUniversalRouter)] },
+    take: { address: token, topics: [T_TRANSFER, pad(PARTNER_ADDRESSES.giwaterVault), pad(account)], positive: true },
+  };
+}
+
+/** amount0 / amount1 of a CLPoolManager Swap log (the swapper's deltas: negative = paid in). */
+function swapAmounts(l: Log): { amount0: bigint; amount1: bigint } | null {
+  try {
+    const [amount0, amount1] = decodeAbiParameters(
+      parseAbiParameters('int128, int128, uint160, uint128, int24, uint24, uint16'), (l.data ?? '0x') as Hex,
+    );
+    return { amount0, amount1 };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finds a Swap on the card's pool that BOUGHT the token with ETH (amount0 < 0: ETH paid in,
+ * amount1 > 0: token out) and a Vault → executor Transfer of the token no larger than what that
+ * swap paid out, so the tokens the executor got come from this buy (not a sell on the card's pool
+ * plus a buy elsewhere). Marks both logs used, or returns a reason.
+ */
+function matchProgramLogs(want: { swap: LogWant; take: LogWant }, logs: Log[], used: Set<number>): string | null {
+  const reason = 'the swap this step must make for your account (an ETH buy on its pool, the tokens paid to you) is not in the transaction';
+  const swaps: Array<{ i: number; out: bigint }> = [];
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, want.swap);
+    if (i < 0) break;
+    skip.add(i);
+    const a = swapAmounts(logs[i]);
+    if (a && a.amount0 < 0n && a.amount1 > 0n) swaps.push({ i, out: a.amount1 });
+  }
+  for (let i = 0, skip = new Set(used); ; ) {
+    i = findLog(logs, skip, want.take);
+    if (i < 0) break;
+    skip.add(i);
+    let value: bigint;
+    try { value = BigInt(slice((logs[i].data ?? '0x') as Hex, 0, 32)); } catch { continue; }
+    const s = swaps.find((x) => x.out >= value);
+    if (s) { used.add(s.i); used.add(i); return null; }
+  }
+  return reason;
+}
+
 /** viem decodes named tuples as objects; make everything positional and lowercase for comparison. */
 function norm(p: AbiParameter, v: unknown): unknown {
   const m = /^(.*)\[(\d*)\]$/.exec(p.type);
@@ -252,6 +322,24 @@ function compareArg(spec: ArgSpec, p: AbiParameter, got: unknown, exp: unknown, 
       if (g.length !== e.length || g.length !== spec.items.length) return `${name} does not match`;
       for (const [i, it] of spec.items.entries()) {
         const r = compareArg(it, inner, g[i], e[i], valueParams);
+        if (r) return r;
+      }
+      return null;
+    }
+    case 'encoded': {
+      // A nested program: decode both sides and compare every part. The bytes sent must be the
+      // canonical encoding of what they decode to (no trailing or out-of-place data).
+      const inner = encodedParams(spec);
+      let g: readonly unknown[], e: readonly unknown[];
+      try {
+        g = decodeAbiParameters(inner, got as Hex);
+        e = decodeAbiParameters(inner, exp as Hex);
+        if (encodeAbiParameters(inner, g).toLowerCase() !== String(got).toLowerCase()) return `${name} is not this step’s program`;
+      } catch {
+        return `${name} is not this step’s program`;
+      }
+      for (const [i, it] of spec.args.entries()) {
+        const r = compareArg(it, inner[i], norm(inner[i], g[i]), norm(inner[i], e[i]), valueParams);
         if (r) return r;
       }
       return null;
@@ -315,9 +403,10 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
   const fn = parseAbi([b.abi])[0] as AbiFunction;
   let expected: Hex;
   try {
-    // A runner-picked stage's quoted minimum is priced per run on the picked curve: a placeholder
-    // here, and compareArg only asks for > 0. Other stages build as before.
-    const quotes = m.t.eitherWay ? Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n])) : undefined;
+    // A runner-picked stage's quoted minimum is priced per run on the picked curve, and a program
+    // block's is priced per run on the ETH sent: a placeholder here, and compareArg only asks for
+    // > 0. Other stages build as before.
+    const quotes = m.t.eitherWay || hasEncodedArgs(b) ? Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n])) : undefined;
     expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n, quotes }).data;
   } catch {
     return 'this step cannot be verified';
@@ -338,6 +427,23 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
     if (r) return r;
   }
   return null;
+}
+
+/**
+ * A routed program block: the `data` JebiRouter.route forwarded must be this card's program for
+ * `account` (see matchDirect), and the router must be the stage's. null = it matches.
+ */
+function matchRoutedProgram(m: StageModel, tx: { input: Hex; value?: bigint }, account: string, creator: string, logs: Log[]): string | null {
+  let target: string, data: Hex;
+  try {
+    const d = decodeFunctionData({ abi: JEBI_ROUTER_ABI, data: tx.input });
+    if (d.functionName !== 'route') return 'this step is routed through route() only';
+    [target, data] = [String(d.args[0]).toLowerCase(), d.args[1] as Hex];
+  } catch {
+    return 'the routed call does not decode';
+  }
+  if (!isStageTarget(m.t, target)) return 'the routed call goes to another contract';
+  return matchDirect(m, { input: data, value: tx.value ?? 0n }, account, creator, logs);
 }
 
 // ---------------------------------------------------------------------------
@@ -435,16 +541,22 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
   const cardId = cardIdOf(blink.shortId).toLowerCase();
   const routerAddr = (args.routerV2 ?? args.router)?.address.toLowerCase();
 
-  // Routed: the router's card-bound event decides, never the calldata.
+  // Routed: the router's card-bound event decides; for a program block, the routed calldata too.
   if (routerAddr && to === routerAddr) {
     const reasons: string[] = [];
+    let routedTx: Awaited<ReturnType<ReceiptClient['getTransaction']>> | undefined;
     // A runner-picked stage routed for some picks only may be evidenced here too.
     for (const m of onChain.filter((x) => x.t.routed || x.t.eitherWay)) {
       const r = matchRouterEvent(m, logs, new Set(), cardId, (m.t.router ?? routerAddr), from);
-      if (typeof r === 'number') {
-        return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), ...(minedAt && { minedAt }), credits: executionCredits(from, blink.creator) };
+      if (typeof r !== 'number') { reasons.push(r); continue; }
+      if (m.block && hasEncodedArgs(m.block)) {
+        if (!routedTx) {
+          try { routedTx = await client.getTransaction({ hash }); } catch { throw new PointsError('rpc error reading the transaction', 502); }
+        }
+        const p = matchRoutedProgram(m, routedTx, from, blink.creator.toLowerCase(), logs);
+        if (p) { reasons.push(p); continue; }
       }
-      reasons.push(r);
+      return { txHash: hash, executor: from, stage: m.t.index, chainId, routed: true, free: !stageMovesValue(m), ...(minedAt && { minedAt }), credits: executionCredits(from, blink.creator) };
     }
     throw new PointsError(reasons[0] ?? 'transaction does not match this card');
   }
@@ -539,12 +651,29 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
 
   const stages: BatchStageResult[] = models.map((m) => {
     if (!m.t.target && !m.t.anyOf?.size) return { stage: m.t.index, credited: false, reason: 'the stage has no fixed target to check' };
+    // A program block (generic entry point): its effect for the executor must be in the receipt
+    // too, routed or not (the batch calldata is the wallet's, so it cannot be compared).
+    const program = programLogs(m, executor);
+    if (m.block && hasEncodedArgs(m.block) && !program) {
+      return { stage: m.t.index, credited: false, reason: 'this step cannot be evidenced strictly in a batch; run it on its own to earn points' };
+    }
     if (m.t.routed || m.t.eitherWay) {
       const r = m.t.router ?? routerAddr;
       const hit = r ? matchRouterEvent(m, logs, used, cardId, r, executor) : 'no router is configured';
-      if (typeof hit === 'number') { used.add(hit); return { stage: m.t.index, credited: true }; }
+      if (typeof hit === 'number') {
+        if (program) {
+          const why = matchProgramLogs(program, logs, used);
+          if (why) return { stage: m.t.index, credited: false, reason: why };
+        }
+        used.add(hit);
+        return { stage: m.t.index, credited: true };
+      }
       // A stage that may also have been built direct falls through to the direct evidence.
       if (!m.t.eitherWay) return { stage: m.t.index, credited: false, reason: hit };
+    }
+    if (program) {
+      const why = matchProgramLogs(program, logs, used);
+      return why ? { stage: m.t.index, credited: false, reason: why } : { stage: m.t.index, credited: true };
     }
     if (m.legacy?.kind === 'transfer' || m.block?.abi === '') {
       return { stage: m.t.index, credited: false, reason: 'a plain ETH send cannot be evidenced in a batch' };

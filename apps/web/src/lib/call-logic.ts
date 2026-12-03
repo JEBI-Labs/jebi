@@ -7,7 +7,7 @@ import {
   ADDRESSES, CHAIN_ID, JEBI_NAMES_ADDRESS, JEBI_NFT_ADDRESS, JEBI_DEPLOYMENTS, CHAIN_MAX_STAGES, CHAIN_MIN_STAGES,
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
-  type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS,
+  type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS, KNOWN_TOKEN_DECIMALS,
   ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
@@ -637,7 +637,12 @@ export async function quotePost(
     return undefined; // a broken card or bad input: toPostResponse reports it
   }
   try {
-    return await quoteBlock(client, block, ctx);
+    // Tokens the seed knows keep their listed symbol and decimals even if the chain read for them
+    // failed (the quote itself still came from the chain).
+    return (await quoteBlock(client, block, ctx)).map((q) => {
+      const t = q.token.toLowerCase();
+      return t in KNOWN_TOKEN_DECIMALS ? { ...q, symbol: KNOWN_TOKEN_SYMBOLS[t] ?? q.symbol, decimals: KNOWN_TOKEN_DECIMALS[t] } : q;
+    });
   } catch (e) {
     if (e instanceof QuoteError) throw new CallError(e.message, 409);
     return undefined; // bad params (e.g. an amount that does not parse): toPostResponse reports it

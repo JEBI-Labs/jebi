@@ -60,13 +60,14 @@ describe('seed registry', () => {
       'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim',
       'giwa.bridge.deposit-eth', 'giwa.weth.wrap', 'giwa.dojang.verify', 'giwa.upname.register', 'giwa.faucet.test-token',
       'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit',
+      'giwater.swap.eth-buy',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
     ]);
     expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);
   });
-  it('routability: only JEBI transfer and mint; every partner block depends on msg.sender', () => {
+  it('routability: JEBI transfer and mint, and the Giwater ETH buy (explicit recipient, spends only what reaches it)', () => {
     const routable = blockRegistry.blocks.filter((b) => b.routable).map((b) => b.id);
-    expect(routable).toEqual(['jebi.eth.transfer', 'jebi.nft.mint']);
+    expect(routable).toEqual(['jebi.eth.transfer', 'jebi.nft.mint', 'giwater.swap.eth-buy']);
   });
   it('rejects duplicate ids', () => {
     expect(() => createBlockRegistry([SEED_BLOCKS[0], SEED_BLOCKS[0]])).toThrow('duplicate block id');

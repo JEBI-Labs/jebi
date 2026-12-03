@@ -50,9 +50,11 @@ A block is plain data (`BlockDef`):
 | `account` | The executing wallet | — |
 | `creatorAddress` | The card creator (referral / fee recipient) | — |
 | `deadline` | `now + seconds` (unix) at build time | `seconds` |
-| `quoted` | A minimum received, quoted live when the tx is built: the target's own view for the same amounts, less `QUOTE_SLIPPAGE_BPS` (1%). No quote, no build (409 `No minimum could be quoted…`), never a floor of 1. Top-level `uint` args only. | `quote: { abi, args, output, outToken }` (see below) |
+| `quoted` | A minimum received, quoted live when the tx is built: the target's own view (or a fixed quoter's) for the same amounts, less `QUOTE_SLIPPAGE_BPS` (1%). No quote, no build (409 `No minimum could be quoted…`), never a floor of 1. A top-level `uint` arg, or a `uint` anywhere inside an `encoded` arg (then with an explicit, unique `name`); never in a plain tuple or array. | `quote: { abi, args, output, outToken, to?, simulated? }` (see below) |
 | `tuple` | A struct, from nested specs in component order | `components: ArgSpec[]` |
 | `array` | An array `T[]` / `T[n]`, one spec per element | `items: ArgSpec[]` |
+| `encoded` | A `bytes` arg that is itself `abi.encode(...)` of nested specs, e.g. a Universal Router command input. Nests (an `encoded` arg may hold arrays of `encoded` args), so a router program is written as data. | `types` (viem `parseAbiParameters` list, e.g. `'address currency, uint256 amount, bool payerIsUser'`), `args: ArgSpec[]` |
+| `choice` | A fixed value picked by a closed-list param: `values[<the param's value>]`, coerced to the arg's ABI type. The param must be a creator/user param of the call with static `options` (no `optionsFrom`), and `values` must have exactly one entry per option. Used where one pick decides several fields (a pool's hook and parameters). | `param`, `values: { [option]: fixed value }` |
 
 `name` on an arg is informational. Param fields: `param` (`[A-Za-z_]\w{0,31}`; `stage` and
 `account` are reserved), `label`, `unit`, `default` (makes the param optional), `allowZero`,
@@ -70,6 +72,8 @@ A `quoted` arg names how to price the call it belongs to:
 | `args` | Its inputs in ABI order: `fixed`, or the block's **own** creator/user params (same source and unit). |
 | `output` | The output that holds the amount received: a name, or a dotted path into a named tuple (`result.amountOut`). |
 | `outToken` | The token received, for the card text: `{ param }` (one of the block's address params) or `{ fn }` (a no-arg view on the target returning it, e.g. `baseToken`). |
+| `to` | Optional: a fixed quoter contract to call instead of the block's target (e.g. a DEX's quoter lens). |
+| `simulated` | Optional: `true` lets the quote function be `nonpayable` (a quoter that simulates the swap and reverts with the result, as Uniswap and PancakeSwap quoters do). Only with a fixed `to`; JEBI only ever `eth_call`s it. A `payable` quote function is never accepted. |
 
 At `POST` the server (`quotePost` → `@jebi/core` `quoteBlock`) calls the view with the amounts the
 transaction carries, **after** the fee-inclusive split when the stage is routed (the target receives
@@ -81,7 +85,10 @@ slippage).` and `review.receive[]` carries the figures (see protocol.md). An RPC
 Seed blocks with a quoted minimum: `ammora.curve.buy` (`quoteExactInput(includedAmountIn, false)` →
 `result.amountOut`, the very function the swap checks `minimumAmountOut` against) and
 `sae.launchpad.buy` (`quoteBuy(token, amountIn)` → `tokensOut`, selector `0x0d7a94f6` from the
-unverified bytecode, proven against `buy` by simulation). `allowPartialFill` stays `true` on the
+unverified bytecode, proven against `buy` by simulation), and `giwater.swap.eth-buy`
+(PancakeSwap Infinity `CLQuoter.quoteExactInputSingle` at `0xf93c…3C0b`, `to` + `simulated`, for the
+picked pool and the ETH that reaches the Universal Router, i.e. after the commission when routed →
+`amountOut`; the minimum sits inside the encoded swap params as `amountOutMinimum`). `allowPartialFill` stays `true` on the
 Ammora buy: the curve compares the minimum with what it actually fills, and the quote already
 prices a partial fill near graduation, so the floor holds either way. Changing a block this way
 changes its spec hash: run `pnpm --filter @jebi/contracts configure` (`setSpec`) after deploying.
@@ -195,8 +202,10 @@ never routed. Transfer and mint are ordinary declarative blocks.
 shape, category, chain id, address checksums, that `args` match the ABI's inputs in count and
 type (recursively for tuples/arrays), that units fit types, that `value` is only set on `payable`
 functions (or plain sends), that approvals reference numeric params, that a `quoted` arg is a
-top-level `uint` whose quote is a `view` reading only the block's own params into a `uint` output,
-and that ids are unique.
+top-level `uint` (or a named `uint` inside an `encoded` arg) whose quote is a `view` (or a
+`nonpayable` quoter declared `simulated` on a fixed `to`) reading only the block's own params into a
+`uint` output, that an `encoded` arg feeds `bytes` and its `types` parse, that a `choice` covers
+exactly the options of a static closed-list param of the call, and that ids are unique.
 
 ## Adding a partner block
 
@@ -236,6 +245,7 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `giwater.earn.deposit` | Giwater Finance | earnUSD `0xBAC1…9f1A` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
 | `giwater.sentusd.deposit` | Giwater Finance | Sentora USD (sentUSD) `0x245f…5FB6` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
 | `giwater.yzsyrup.deposit` | Giwater Finance | Yuzu Syrup (yzSyrup) `0xc68E…3FD4` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
+| `giwater.swap.eth-buy` | Giwater Finance | Universal Router `0xe958…9B19b5` `execute(0x10, [SETTLE, CL_SWAP_EXACT_IN_SINGLE, TAKE], now + 1200)` (PancakeSwap Infinity CL, quoted `amountOutMinimum`, recipient = runner) | 91342 | C `token` (USDC, tAMM, AAPL or BTC: picks the ETH pool), U `amount` ETH | – | **yes** (`route`) |
 | `quadrix.qduo.faucet` | Quadrix Finance | qDUO faucet `0x4a8A…7add` `faucetAll()` | 91342 | – | – | no |
 | `quadrix.qduo.create` | Quadrix Finance | qDUO vault `0xa4DB…3162` `create(amounts, receiver)` | 91342 | – (fixed one-faucet basket) | mBTC + mWC → vault, fixed amounts | no |
 | `quadrix.qduo.redeem` | Quadrix Finance | qDUO vault `redeem(shares, receiver)` | 91342 | U `shares` (18 dp) | – | no |
@@ -283,11 +293,24 @@ Notes for card clients:
   DOJANG-verified wallet; SAE buy needs tETH; Giwater deposit needs test USDC (Giwater's faucet
   needs a server signature, so it is not a block); qDUO create needs the faucet basket; redeem
   needs qDUO shares.
-- **ETH routing (`route` / `pay`) applies only to JEBI's own blocks**: `jebi.eth.transfer` (`pay`,
-  1% on the ETH sent) and `jebi.nft.mint` (`route`, zero value, so no fee). No partner block is
-  ETH-routable: every one credits or pulls from `msg.sender`. "token" in the Routable column = routed
-  through JebiRouter `routeToken` when `JEBI_ROUTER` is set; see
-  [Token commission routing](#token-commission-routing-routetoken).
+- **ETH routing (`route` / `pay`)**: `jebi.eth.transfer` (`pay`, 1% on the ETH sent),
+  `jebi.nft.mint` (`route`, zero value, so no fee) and one partner block, `giwater.swap.eth-buy`
+  (`route`, 1% on the ETH sent, included in the typed amount). Every other partner block credits or
+  pulls from `msg.sender`. "token" in the Routable column = routed through JebiRouter `routeToken`
+  when `JEBI_ROUTER` is set; see [Token commission routing](#token-commission-routing-routetoken).
+- **Giwater ETH buy.** Giwater's swap is an unmodified PancakeSwap Infinity CL deployment
+  (UniversalRouter `0xe958…9B19b5`, Vault `0xC296…9Ac7`, CLPoolManager `0x1B24…6bDc`, CLQuoter
+  `0xf93c…3C0b`). The creator picks the token (`token`: USDC, tAMM, AAPL or BTC); each names one ETH
+  pool (fee 2011, tickSpacing 60; only ETH/BTC has a hook, DojangGateHook `0x8a2C…0a6F`, which gates
+  adding liquidity only). The pool keys are `GIWATER_ETH_POOLS` in the seed, read back from the
+  CLPoolManager (`poolIdToPoolKey`). The program is amount-free: `SETTLE(native,
+  CONTRACT_BALANCE, payerIsUser=false)` pays with exactly the ETH that reached the Universal Router,
+  `CL_SWAP_EXACT_IN_SINGLE` swaps the open delta (`amountIn = 0`) with the quoted minimum, and
+  `TAKE(token, runner, 0)` pays it all to the runner. It never reads `msg.sender`, so through
+  `JebiRouter.route` the commission is taken and the rest forwarded; nothing stays on the Universal
+  Router (in simulation the fixed-amount form Giwater's site builds left ETH on the Universal Router,
+  so it is not used). Simulated with `eth_simulateV1`, direct and routed, for all four pools
+  (`apps/web/test/regression/e2e/giwater-eth-buy.e2e.ts`).
 
 ### Showcase cards
 
@@ -455,6 +478,7 @@ JebiRouter on 2026-11-29 (txs in [contracts.md](contracts.md#on-chain-proof-of-t
 | `giwa.dojang.verify`, `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet`, `jebi.eas.stamp`, `jebi.names.claim` | no | The attestation / name / faucet claim belongs to `msg.sender`; no token in. |
 | `giwa.bridge.deposit-eth` | no | Ethereum Sepolia. |
 | `jebi.eth.transfer`, `jebi.nft.mint` | no (`pay` / `route`) | No token in. |
+| `giwater.swap.eth-buy` | no (`route`, ETH) | ETH in, through `route`: allowed call (UniversalRouter, `execute` `0x3593564c`). Safe to allow because `route` moves only ETH (no allowance is ever given to the Universal Router through it), Permit2 is never a router target (the router never approves Permit2, so no Universal Router command can pull the router's tokens), and the router holds no Infinity or V3 positions the position-manager commands could touch. The contract does not enforce that: if a position NFT ever lands on the router, the owner should rescue it at once (`rescueERC721`). Points check the whole program, not just (target, selector): see [MOI points](#moi-points). |
 
 To add one: append `tokenRoute` to the block (set `pullsWithoutAllowance` if the target pulls its
 payment token without an allowance), run `configure` with the admin key (it allows exactly the
@@ -545,7 +569,7 @@ value, no approvals, no `tokenRoute`, not a builtin — so the relayer being `ms
 | Block | Sponsorable | Why |
 | --- | --- | --- |
 | `jebi.nft.mint` | **yes** | Free, ownerless `mint(to)` with `to` = the user. Live: tx `0xc5b7b198…2f83` minted to a key with 0 ETH and no DOJANG (policy relaxed for the test), then credited +10 to that key. |
-| `jebi.eth.transfer`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify` | no | They spend the user's ETH. |
+| `jebi.eth.transfer`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify`, `giwater.swap.eth-buy` | no | They spend the user's ETH. |
 | `ammora.curve.buy`, `ammora.tamm.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
 | `jebi.eas.stamp`, `jebi.names.claim` | no | Builtins: the attester / claimant is `msg.sender` — it would be the relayer. |
 | `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet` | no | Name or tokens go to `msg.sender`; no explicit beneficiary argument (the relayer would receive them). |
@@ -580,6 +604,12 @@ requires `status: success` and that the block was mined **after the card was cre
   sender — selector and every fixed, creator, account and creator-address argument re-derived and
   compared; user-typed amounts that move value must be > 0; ETH sends must carry value > 0. Builtins
   (stamp, name) need their event for the sender. Legacy ERC-20 transfer cards are not credited.
+- **program blocks** (a block with an `encoded` arg, today `giwater.swap.eth-buy`): the target is a
+  generic entry point (`execute`), so (target, selector) proves nothing. The calldata is decoded and
+  compared in full, `encoded` args decoded level by level and required to be canonically encoded:
+  command `0x10`, actions `0x0b060e`, the card's pool (token, hook, parameters, fee, pool manager),
+  `TAKE` to the executor; only the deadline is free and the quoted minimum must be > 0. A routed run
+  needs this too: the `data` inside `route(...)` must be the program (with the router event as above).
 - a transaction sent by the relayer (sponsored) is credited to the signer recorded for it.
 
 Without `stage`, any matching stage counts. Repeats return `alreadyClaimed: true`; the same
@@ -608,7 +638,11 @@ the card was created, every claimed stage on one chain, and for each stage its o
 - direct stage: the exact event the block must emit for the executor — emitter, topic0 and indexed
   arguments: `jebi.nft.mint` → `Transfer(0, executor, id)` from JebiNFT; `giwa.weth.wrap` →
   `Deposit(executor, wad > 0)` from WETH; `jebi.eas.stamp` → `Attested(executor, executor, uid,
-  STAMP_SCHEMA_UID)` from EAS; `jebi.names.claim` → `NameClaimed(executor, name)` from JebiNames.
+  STAMP_SCHEMA_UID)` from EAS; `jebi.names.claim` → `NameClaimed(executor, name)` from JebiNames;
+- `giwater.swap.eth-buy`, routed or direct (the batch calldata is the wallet's, so the program
+  cannot be compared): the receipt must show its effect for the executor, two logs: the
+  CLPoolManager's `Swap(poolId, sender = UniversalRouter, …)` for the card's pool, and the card's
+  token `Transfer(Vault, executor, value > 0)`. Routed, the router event is needed as well.
 
 Any other direct stage — and a plain, non-routed ETH send — cannot be evidenced that strictly and is
 not credited in a batch (run it on its own to earn points). Response:

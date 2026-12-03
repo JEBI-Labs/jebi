@@ -11,7 +11,7 @@
  *   - `routable: true` only if the call does NOT depend on msg.sender (the router becomes the sender).
  *   - `project.verified` is the trust signal shown on cards; only JEBI curators set it to true.
  */
-import type { BlockDef, BlockProject } from './blocks';
+import type { ArgSpec, BlockDef, BlockProject } from './blocks';
 import { ADDRESSES, CHAIN_ID } from './chain';
 import { JEBI_DEPLOYMENTS } from './deployments';
 
@@ -57,7 +57,75 @@ export const PARTNER_ADDRESSES = {
   // The WETH/tAMM pool ammora.org's own "Buy tAMM" trades on: an EIP-1167 clone of the verified
   // ARLCompoundingPoolV4 0x13bF46ff9D0AEc90F32766205859117475B0FA1C (baseToken tAMM, quoteToken WETH).
   ammoraTammPool: '0x1EF92A6a9BB4bBed2b385Dd5E688F88e7965BCf8',
+  // Giwater's swap: an unmodified PancakeSwap Infinity CL deployment (verified sources).
+  giwaterUniversalRouter: '0xe958049Fee2a61F1e96243239c4d76F91B9B19b5',
+  giwaterVault: '0xC296E1D77624BF021B6e2677b062d55e70b69Ac7',
+  giwaterClPoolManager: '0x1B24bDE0c2b7fd77450A48C4f4b5db0eA4AD6bDc',
+  giwaterClQuoter: '0xf93cEFbd66AB53de1c02fBeC3b7a7b7A85743C0b',
+  giwaterMockAapl: '0x410432915aB0c6BA27d3B4A86B1E01b62942219F', // AAPL, 18 decimals
+  giwaterMockBtc: '0x1f6e6ffb0fC879CEC28830531C6Ec710F6110A7E', // BTC, 8 decimals
 } as const;
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+
+/**
+ * The Giwater ETH pools a card creator may buy from with `giwater.swap.eth-buy` (a closed list).
+ * Each pool key was read back from the CLPoolManager (`poolIdToPoolKey(poolId)`, 2026-12-03):
+ * currency0 native ETH, fee 2011, tickSpacing 60. Only ETH/BTC has a hook (DojangGateHook, which
+ * gates adding liquidity only; swaps are not gated), so its `parameters` carry the hook bitmap.
+ * (Giwater also has a hooked ETH/USDC pool; the hookless one is used.)
+ */
+export const GIWATER_ETH_POOLS = [
+  {
+    token: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC', decimals: 6, hooks: ZERO_ADDRESS,
+    parameters: '0x00000000000000000000000000000000000000000000000000000000003c0000',
+    poolId: '0xc3b2be36a6d69a2b7584c1b768a83862e3987b4498e890c041dd1182a1d76a48',
+  },
+  {
+    token: PARTNER_ADDRESSES.ammoraTamm, symbol: 'tAMM', decimals: 6, hooks: ZERO_ADDRESS,
+    parameters: '0x00000000000000000000000000000000000000000000000000000000003c0000',
+    poolId: '0x773b92da598e8c489421b161442bd359dea5b9de9adc0ae3f9d18aec6878be1c',
+  },
+  {
+    token: PARTNER_ADDRESSES.giwaterMockAapl, symbol: 'AAPL', decimals: 18, hooks: ZERO_ADDRESS,
+    parameters: '0x00000000000000000000000000000000000000000000000000000000003c0000',
+    poolId: '0x2925583eddcf5479a3b874914f16d81bcd6d8d25be8cb22a59c9c35f0ceeb65f',
+  },
+  {
+    token: PARTNER_ADDRESSES.giwaterMockBtc, symbol: 'BTC', decimals: 8, hooks: '0x8a2C894f9f549952b5356d9dF991f6614eBA0a6F',
+    parameters: '0x00000000000000000000000000000000000000000000000000000000003c0004',
+    poolId: '0x08eab258f17c7be6c2df836a5708d9b50e91867a54ab01fa648539fd31acdd9d',
+  },
+] as const;
+/** The LP fee every Giwater ETH pool uses (tickSpacing 60 is in `parameters`). */
+export const GIWATER_ETH_POOL_FEE = 2011;
+
+/** Universal Router command INFINITY_SWAP, and the Infinity actions SETTLE, CL_SWAP_EXACT_IN_SINGLE, TAKE. */
+export const GIWATER_ETH_BUY_PROGRAM = { commands: '0x10', actions: '0x0b060e' } as const;
+/** ActionConstants.CONTRACT_BALANCE (1 << 255): SETTLE pays with all the ETH the router holds. */
+export const INFINITY_CONTRACT_BALANCE = '57896044618658097711785492504343953926634992332820282019728792003956564819968';
+
+/** The creator's pick for giwater.swap.eth-buy: the token bought, which names its ETH pool. */
+const GIWATER_POOL_TOKEN = {
+  source: 'creator', param: 'token', label: 'Token to buy', unit: 'address',
+  options: GIWATER_ETH_POOLS.map((p) => ({ value: p.token, label: p.symbol })),
+} as const satisfies ArgSpec;
+const giwaterPoolChoice = (name: 'hooks' | 'parameters'): ArgSpec => ({
+  source: 'choice', name, param: 'token',
+  values: Object.fromEntries(GIWATER_ETH_POOLS.map((p) => [p.token, p[name]])),
+});
+/** The ETH pool key for the picked token (currency0 = native ETH). */
+const GIWATER_POOL_KEY: ArgSpec = {
+  source: 'tuple', name: 'poolKey', components: [
+    { source: 'fixed', name: 'currency0', value: ZERO_ADDRESS },
+    { ...GIWATER_POOL_TOKEN, options: [...GIWATER_POOL_TOKEN.options], name: 'currency1' },
+    giwaterPoolChoice('hooks'),
+    { source: 'fixed', name: 'poolManager', value: PARTNER_ADDRESSES.giwaterClPoolManager },
+    { source: 'fixed', name: 'fee', value: GIWATER_ETH_POOL_FEE },
+    giwaterPoolChoice('parameters'),
+  ],
+};
+const INFINITY_POOL_KEY_TYPE = '(address currency0, address currency1, address hooks, address poolManager, uint24 fee, bytes32 parameters)';
 
 /**
  * The Ammora curves a card creator may pick for `ammora.curve.buy` (a closed list, web audit
@@ -526,6 +594,95 @@ export const SEED_BLOCKS: BlockDef[] = [
   },
 
   // ---------------------------------------------------------------------------------------------
+  // Giwater Finance — swap (PancakeSwap Infinity CL through its Universal Router)
+  // ---------------------------------------------------------------------------------------------
+  // `execute` is a generic entry point, so the whole program is fixed here and checked again when
+  // points are claimed (apps/web/src/lib/points.ts): command INFINITY_SWAP with the actions
+  //   SETTLE(native, CONTRACT_BALANCE, payerIsUser=false) — pay with exactly the ETH that reached
+  //     the Universal Router (msg.value, or what JebiRouter.route forwarded after its commission);
+  //   CL_SWAP_EXACT_IN_SINGLE(the picked pool, zeroForOne, amountIn=0 = the open delta, quoted minimum);
+  //   TAKE(token, recipient = the runner, amount=0 = the open delta).
+  // It never reads msg.sender, so it is routable. Proven with eth_simulateV1, direct and routed.
+  {
+    id: 'giwater.swap.eth-buy',
+    project: GIWATER,
+    name: 'Buy tokens with ETH on Giwater',
+    description: 'Swap ETH for the token the card creator picked (USDC, tAMM, AAPL or BTC) on Giwater\'s ETH pools. The tokens go straight to your wallet, with a minimum quoted when the transaction is built.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaterUniversalRouter,
+    abi: 'function execute(bytes commands, bytes[] inputs, uint256 deadline) payable',
+    args: [
+      { source: 'fixed', name: 'commands', value: GIWATER_ETH_BUY_PROGRAM.commands },
+      {
+        source: 'array', name: 'inputs', items: [{
+          source: 'encoded', types: 'bytes actions, bytes[] params', args: [
+            { source: 'fixed', name: 'steps', value: GIWATER_ETH_BUY_PROGRAM.actions }, // the Infinity actions; named for the card's messages
+            {
+              source: 'array', name: 'params', items: [
+                {
+                  source: 'encoded', name: 'settle', types: 'address currency, uint256 amount, bool payerIsUser', args: [
+                    { source: 'fixed', name: 'currency', value: ZERO_ADDRESS },
+                    { source: 'fixed', name: 'amount', value: INFINITY_CONTRACT_BALANCE },
+                    { source: 'fixed', name: 'payerIsUser', value: false },
+                  ],
+                },
+                {
+                  source: 'encoded', name: 'swap',
+                  types: `(${INFINITY_POOL_KEY_TYPE} poolKey, bool zeroForOne, uint128 amountIn, uint128 amountOutMinimum, bytes hookData) params`,
+                  args: [{
+                    source: 'tuple', name: 'params', components: [
+                      GIWATER_POOL_KEY,
+                      { source: 'fixed', name: 'zeroForOne', value: true }, // ETH in, token out
+                      { source: 'fixed', name: 'amountIn', value: '0' }, // 0 = the settled open delta
+                      // Quoted when the tx is built: CLQuoter (nonpayable, only ever eth_called) for
+                      // the ETH the Universal Router actually receives (net of the commission when
+                      // routed), less 1%. A failed quote stops the build.
+                      {
+                        source: 'quoted', name: 'amountOutMinimum',
+                        quote: {
+                          to: PARTNER_ADDRESSES.giwaterClQuoter,
+                          simulated: true,
+                          abi: `function quoteExactInputSingle((${INFINITY_POOL_KEY_TYPE} poolKey, bool zeroForOne, uint128 exactAmount, bytes hookData) params) returns (uint256 amountOut, uint256 gasEstimate)`,
+                          args: [{
+                            source: 'tuple', name: 'params', components: [
+                              GIWATER_POOL_KEY,
+                              { source: 'fixed', name: 'zeroForOne', value: true },
+                              { source: 'user', name: 'exactAmount', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+                              { source: 'fixed', name: 'hookData', value: '0x' },
+                            ],
+                          }],
+                          output: 'amountOut',
+                          outToken: { param: 'token' },
+                        },
+                      },
+                      { source: 'fixed', name: 'hookData', value: '0x' },
+                    ],
+                  }],
+                },
+                {
+                  source: 'encoded', name: 'take', types: 'address currency, address recipient, uint256 amount', args: [
+                    { ...GIWATER_POOL_TOKEN, options: [...GIWATER_POOL_TOKEN.options], name: 'currency' },
+                    { source: 'account', name: 'recipient' },
+                    { source: 'fixed', name: 'amount', value: '0' }, // 0 = all of the open delta
+                  ],
+                },
+              ],
+            },
+          ],
+        }],
+      },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // The program spends only the ETH that reached the Universal Router and pays an explicit
+    // recipient: JebiRouter.route may forward it (commission taken, the rest forwarded).
+    routable: true,
+    label: 'Buy',
+    message: 'Buying with {amount} ETH on Giwater',
+  },
+
+  // ---------------------------------------------------------------------------------------------
   // Quadrix Finance — qDUO basket vault (testnet mocks: mBTC + mWC)
   // ---------------------------------------------------------------------------------------------
   {
@@ -629,4 +786,11 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
   [PARTNER_ADDRESSES.quadrixMockBtc.toLowerCase()]: 'mBTC',
   [PARTNER_ADDRESSES.quadrixMockWc.toLowerCase()]: 'mWC',
   [PARTNER_ADDRESSES.ammoraTamm.toLowerCase()]: 'tAMM',
+  [PARTNER_ADDRESSES.giwaterMockAapl.toLowerCase()]: 'AAPL',
+  [PARTNER_ADDRESSES.giwaterMockBtc.toLowerCase()]: 'BTC',
 };
+
+/** Decimals of the tokens the seed blocks buy (read on chain at listing), for amounts on the card. */
+export const KNOWN_TOKEN_DECIMALS: Readonly<Record<string, number>> = Object.fromEntries(
+  GIWATER_ETH_POOLS.map((p) => [p.token.toLowerCase(), p.decimals]),
+);
