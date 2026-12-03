@@ -110,7 +110,7 @@ describe('REGRESSION Pabal: build', () => {
     // The card tells the runner the byte rule before anything is sent.
     const meta = toGetResponse(c, { baseUrl: 'https://j.test', dojang: { verified: false, source: null }, stage: 1, router: ROUTER });
     const name = meta.links.calls[0].parameters!.find((p) => p.name === 'name');
-    expect(name).toMatchObject({ maxBytes: 20, maxLength: 20, hint: 'Use up to 20 bytes: a letter, number or space is 1 byte, a Korean character 3.' });
+    expect(name).toMatchObject({ maxBytes: 20, maxLength: 20, hint: 'Use up to 20 bytes: a Latin letter, number or space is 1 byte, a Korean character 3.' });
   });
 
   it('pre-check: a graduating curve, a claimed faucet and an existing horse answer 409 with words', async () => {

@@ -278,6 +278,35 @@ export function routerCallsFor(blocks: readonly BlockDef[]): RouterCall[] {
   return [...byKey.values()];
 }
 
+/** One owner transaction `configure` sends to the router, in order. */
+export type RouterConfigStep =
+  | { kind: 'setWatchToken'; target: `0x${string}`; token: `0x${string}`; blocks: string[] }
+  | { kind: 'setCalls'; calls: RouterCall[] };
+
+/**
+ * The router transactions that bring it to what the seed needs, given what it has now
+ * (`allowed(call)`, `watched(target)`). Every missing watched token is set FIRST, then the missing
+ * (target, selector) pairs are allowed in one `setCalls`: a target that pulls its payment token
+ * without an allowance is never callable through the router while its watched token is unset.
+ */
+export function routerConfigPlan(
+  calls: readonly RouterCall[],
+  state: { allowed: (c: RouterCall) => boolean; watched: (target: `0x${string}`) => string },
+): RouterConfigStep[] {
+  const steps: RouterConfigStep[] = [];
+  const seen = new Set<string>();
+  for (const c of calls) {
+    if (!c.watchToken || seen.has(c.target.toLowerCase())) continue;
+    seen.add(c.target.toLowerCase());
+    if (state.watched(c.target).toLowerCase() !== c.watchToken.toLowerCase()) {
+      steps.push({ kind: 'setWatchToken', target: c.target, token: c.watchToken, blocks: [...c.blocks] });
+    }
+  }
+  const missing = calls.filter((c) => !state.allowed(c));
+  if (missing.length) steps.push({ kind: 'setCalls', calls: missing });
+  return steps;
+}
+
 // ---------------------------------------------------------------------------
 // Fee-inclusive typed amounts
 // ---------------------------------------------------------------------------

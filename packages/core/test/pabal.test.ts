@@ -33,11 +33,11 @@ describe('Pabal seed blocks', () => {
     for (const a of [PUSD, MARKET, RACE, ...PABAL_AGENTS.map((x) => x.token)]) expect(getAddress(a)).toBe(a);
     expect(PABAL_AGENTS.map((a) => [a.agentId, a.symbol])).toEqual([['261', 'IBN'], ['58050', 'HBLMP']]);
     expect(blockRegistry.blocks.filter((b) => b.project.id === 'pabal').map((b) => [b.id, b.name])).toEqual([
-      ['pabal.pusd.claim', 'Claim free PUSD on Pabal'],
+      ['pabal.pusd.claim', 'Claim free PUSD from the Pabal faucet'],
       ['pabal.agent.buy-ibn', 'Buy IBN on Pabal'],
       ['pabal.agent.buy-hblmp', 'Buy HBLMP on Pabal'],
       ['pabalrace.horse.enter', 'Enter a horse in Pabal Race'],
-      ['pabalrace.horse.spur', 'Spur your horse'],
+      ['pabalrace.horse.spur', 'Spur your horse in Pabal Race'],
     ]);
     for (const b of blockRegistry.blocks.filter((x) => x.project.id === 'pabal')) {
       expect(() => validateBlockDef(b)).not.toThrow();
@@ -148,11 +148,11 @@ describe('pabalrace.horse.enter: the name is 1–20 bytes, the coat a creator pi
     expect(() => build('파발마의질주')).not.toThrow(); // 6 characters, 18 bytes
     expect(() => build('a'.repeat(20))).not.toThrow();
     expect(() => build('파발마의질주다')).toThrow(BlockError); // 7 characters, 21 bytes
-    expect(() => build('파발마의질주다')).toThrow('Horse name: this is 21 bytes. Use up to 20 bytes: a letter, number or space is 1 byte, a Korean character 3.');
+    expect(() => build('파발마의질주다')).toThrow('Horse name: this is 21 bytes. Use up to 20 bytes: a Latin letter, number or space is 1 byte, a Korean character 3.');
     expect(() => build('a'.repeat(21))).toThrow(/21 bytes/);
     expect(() => build('   ')).toThrow(/missing name/);
     const rule = { label: f.label, minLength: f.minLength, maxLength: f.maxLength, maxBytes: f.maxBytes };
-    expect(textRuleHint(rule)).toBe('Use up to 20 bytes: a letter, number or space is 1 byte, a Korean character 3.');
+    expect(textRuleHint(rule)).toBe('Use up to 20 bytes: a Latin letter, number or space is 1 byte, a Korean character 3.');
     expect(textRuleError(rule, '파발마의질주')).toBeNull();
     expect(textRuleServerError(rule, '파발마의질주다')).toMatch(/^Horse name: this is 21 bytes/);
   });

@@ -59,8 +59,8 @@ A block is plain data (`BlockDef`):
 `name` on an arg is informational. Param fields: `param` (`[A-Za-z_]\w{0,31}`; `stage` and
 `account` are reserved), `label`, `unit`, `default` (makes the param optional), `allowZero`,
 `minLength`/`maxLength` (strings, default 1/256, in UTF-16 code units), `maxBytes` (strings: the most
-UTF-8 bytes, for a contract that checks `bytes(s).length`; the card and the server say "a letter,
-number or space is 1 byte, a Korean character 3"), `pattern` (full-match regex), `placeholder`.
+UTF-8 bytes, for a contract that checks `bytes(s).length`; the card and the server say "a Latin
+letter, number or space is 1 byte, a Korean character 3"), `pattern` (full-match regex), `placeholder`.
 The same `param` may feed several places (e.g. `amount` → `amountIn` and `value`) if source and
 unit agree.
 
@@ -227,7 +227,9 @@ exactly the options of a static closed-list param of the call, and that ids are 
 
 ## Seed blocks
 
-All projects are `verified: true` (GIWA itself, or a vetted cohort partner). Every block was
+All projects but Pabal are `verified: true` (GIWA itself, or a vetted cohort partner). Pabal is
+`verified: false`: no site could be tied to its contracts and one EOA owns PUSD and the market, so
+its cards say "Includes a contract outside the registry" until JEBI vets it. Every block was
 proven by building its approvals and tx with `buildBlockTx`/`buildBlockApprovals` and simulating
 them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 
@@ -309,8 +311,8 @@ Notes for card clients:
   graduation, 835 buys by 779 wallets in the previous 86,400 blocks) and 58050 Harbor Lamp
   (HBLMP, ~4%, 111 buys by 84 wallets). Passed over: 393 NIGHT (~90%, graduating within days) and
   199 Night Crow (NIGHTC, 3 wallets in that window). Before a buy the server checks the curve
-  (`pabalPrecheck`): a curve that left trading answers 409 "This agent token has sold out its
-  Pabal curve…"; the claim checks the faucet pause and the wallet's cooldown; enter checks the
+  (`pabalPrecheck`): a curve that left trading answers 409 "This agent's Pabal curve isn't
+  trading right now…"; the claim checks the faucet pause and the wallet's cooldown; enter checks the
   wallet has no horse yet. To list another agent, review its name and curve and add it to
   `PABAL_AGENTS`; to retire one that graduated, keep its block (its cards explain themselves).
 - **Pabal Race.** PabalRace (`0x37cD…fCbd`, verified, immutable, no owner): one horse per wallet,
@@ -662,7 +664,10 @@ extension claim automatically after a confirmed tx and retry on 409.
 **Daily limits** (rolling 24 h, `JEBI_POINTS_*`, see operations.md), counted in credited stages:
 executor ≤ 20 overall, ≤ 2 on one card, ≤ 5 on free steps (steps that move no value: mints,
 faucets, sponsored steps); creator ≤ 20 per card and ≤ 50 over all their cards. The creator earns
-only for runs that earned their executor something.
+only for runs that earned their executor something. The free-step cap counts steps one by one: in a
+batch that mixes a paid step with free ones, the paid steps are credited and each free step still
+needs a free slot (`PointClaim.freePoints` records what free steps earned), so one dust payment
+cannot lift the cap for the rest of the batch.
 
 ### Batched runs (one confirmation for a chain call)
 
@@ -690,7 +695,10 @@ the card was created, every claimed stage on one chain, and for each stage its o
 - `pabal.agent.buy-*`, routed or direct: the market's `Trade(<the card's agent id>, trader, isBuy =
   true, tokens > 0)` with trader = the router (routed) or the executor (direct), and the agent
   token's `Transfer` to the executor (from the router's sweep, or from the market) of at most what
-  that Trade bought. Routed, the router event is needed as well.
+  that Trade bought. Routed, the router event is needed as well. `Trade` is the same for `buy`,
+  `buyWithMessage` and `buyETH`, so a direct batch cannot tell which one ran; each is a real buy of
+  the card's agent by the runner (`buyETH` reverts on this market anyway: PUSD has no `deposit`), and
+  through the router only `buy` is allowed.
 
 Any other direct stage — and a plain, non-routed ETH send — cannot be evidenced that strictly and is
 not credited in a batch (run it on its own to earn points). Response:

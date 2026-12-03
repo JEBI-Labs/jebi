@@ -34,7 +34,7 @@ export const PABAL_RACE_ABI = parseAbi([
 export const PABAL_CURVE_STATUS = { trading: 0, exhausted: 1, swept: 2, graduated: 3, rescued: 4 } as const;
 
 export const PABAL_MESSAGES = {
-  curveLeft: 'This agent token has sold out its Pabal curve (it is graduating to a regular pool), so it can no longer be bought with this card. Ask the card creator for a card with another agent.',
+  curveLeft: 'This agent\'s Pabal curve isn\'t trading right now, so its token can\'t be bought with this card. Ask the card creator for a card with another agent.',
   curveMissing: 'Pabal has no curve for this agent, so it cannot be bought with this card.',
   faucetPaused: 'The PUSD faucet is paused by Pabal for now. Try again later.',
   horseExists: 'This wallet already has a horse in Pabal Race (one per wallet). Spur it instead.',
@@ -42,9 +42,9 @@ export const PABAL_MESSAGES = {
 
 /** "You claimed PUSD in the last 24 hours. You can claim again in about 3 h 5 min." */
 export function pusdCooldownMessage(secondsLeft: number): string {
-  const s = Math.max(60, Math.ceil(secondsLeft));
-  const h = Math.floor(s / 3600);
-  const m = Math.ceil((s % 3600) / 60);
+  const minutes = Math.max(1, Math.ceil(secondsLeft / 60));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   const wait = h > 0 ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
   return `This wallet claimed PUSD in the last 24 hours. It can claim again in about ${wait}.`;
 }

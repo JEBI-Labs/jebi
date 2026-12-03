@@ -145,6 +145,63 @@ describe('REGRESSION MOI points (web audit M-1…M-4, V2-04)', () => {
     expect(two.free).toBe(true);
   });
 
+  it('a direct quoted buy (SAE, Ammora) is credited with any minimum > 0; another target or function is still refused', async () => {
+    const SAE_TOKEN = '0x1234567890123456789012345678901234567890';
+    const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: SAE_TOKEN } }], 'saed0001');
+    const SAE_BUY = parseAbi(['function buy(address token, uint256 amountIn, uint256 minTokensOut) payable']);
+    const saeBuy = (token: string, min = 990n) => encodeFunctionData({ abi: SAE_BUY, functionName: 'buy', args: [token as Hex, 10n ** 18n, min] });
+    const runSae = (to: string, input: Hex) => verifyExecution({ blink: sae, txHash: TX, clientFor: () => client({ from: VICTIM, to, input }) });
+    await expect(runSae(PARTNER_ADDRESSES.saeLaunchpad, saeBuy(SAE_TOKEN))).resolves.toMatchObject({ routed: false, executor: VICTIM, free: false });
+    await expect(runSae(PARTNER_ADDRESSES.saeLaunchpad, saeBuy(SAE_TOKEN, 0n))).rejects.toThrow(/minTokensOut must be positive/);
+    await expect(runSae(PARTNER_ADDRESSES.saeLaunchpad, saeBuy(WETH))).rejects.toThrow(/token does not match the card/);
+    await expect(runSae(PARTNER_ADDRESSES.saeLaunchpad, `0x12345678${saeBuy(SAE_TOKEN).slice(10)}` as Hex)).rejects.toThrow(/function called/);
+    await expect(runSae(PARTNER_ADDRESSES.giwaterEarnUsd, saeBuy(SAE_TOKEN))).rejects.toThrow('transaction does not match this card');
+
+    const curve = AMMORA_CURVES[0].value;
+    const amm = chainCard([{ blockId: 'ammora.curve.buy', params: { curve } }], 'ammd0001');
+    const SWAP = parseAbi(['function swapExactInputWithReferral(uint256 includedAmountIn, uint256 minimumAmountOut, bool baseForQuote, bool allowPartialFill, address recipient, uint256 deadline, address referrer)']);
+    const swap = (recipient: string, min = 5n) => encodeFunctionData({ abi: SWAP, functionName: 'swapExactInputWithReferral', args: [10n ** 16n, min, false, true, recipient as Hex, 1n, ATTACKER as Hex] });
+    const runAmm = (to: string, input: Hex) => verifyExecution({ blink: amm, txHash: TX, clientFor: () => client({ from: VICTIM, to, input }) });
+    await expect(runAmm(curve, swap(VICTIM))).resolves.toMatchObject({ routed: false, executor: VICTIM, free: false });
+    await expect(runAmm(curve, swap(ATTACKER))).rejects.toThrow(/recipient does not match the card/);
+    await expect(runAmm(curve, swap(VICTIM, 0n))).rejects.toThrow(/minimumAmountOut must be positive/);
+    await expect(runAmm(AMMORA_CURVES[1].value, swap(VICTIM))).rejects.toThrow('transaction does not match this card');
+    await expect(runAmm(curve, `0xdeadbeef${swap(VICTIM).slice(10)}` as Hex)).rejects.toThrow(/function called/);
+  });
+
+  it('free-step cap: in a batch each free step counts on its own, whatever another step paid; single steps are unchanged', async () => {
+    const l = { ...DEFAULT_POINTS_LIMITS, perAccountPerCardDaily: 10 };
+    const base: ClaimInput = { txHash: TX, shortId: 'c1', creator: ATTACKER, executor: VICTIM, chainId: 91342, stage: 0, units: 1, free: true, legacyCard: false };
+    const capped: Usage = { executorUnits: 0, executorCardUnits: 0, executorFreeUnits: l.freePerAccountDaily, cardCreatorUnits: 0, creatorUnits: 0, cardBonusPaid: true };
+    const room1: Usage = { ...capped, executorFreeUnits: l.freePerAccountDaily - 1 };
+    const exec = (d: ReturnType<typeof decideCredits>) => d.credits.find((c) => c.reason === 'execute')?.points ?? 0;
+    // A batch of one dust paid step and four free steps, free cap used up: only the paid step earns.
+    const mixed = { ...base, units: 5, free: false, freeUnits: 4 };
+    expect(exec(decideCredits(mixed, capped, l))).toBe(10);
+    expect(decideCredits(mixed, capped, l)).toMatchObject({ freeUnits: 0, capped: ['executor daily limit reached'] });
+    // One free slot left: the paid step and one free step; that free step is recorded as free.
+    expect(exec(decideCredits(mixed, room1, l))).toBe(20);
+    expect(decideCredits(mixed, room1, l).freeUnits).toBe(1);
+    // Fresh: all five, four of them recorded as free.
+    expect(decideCredits(mixed, { ...capped, executorFreeUnits: 0 }, l)).toMatchObject({ freeUnits: 4 });
+    expect(exec(decideCredits(mixed, { ...capped, executorFreeUnits: 0 }, l))).toBe(50);
+    // Single steps (no freeUnits): exactly as before.
+    expect(decideCredits(base, capped, l).credits).toEqual([]);
+    expect(decideCredits(base, room1, l)).toMatchObject({ freeUnits: 1, credits: [{ account: VICTIM, reason: 'execute', points: 10 }, { account: ATTACKER, reason: 'creator_execute', points: 5 }] });
+    expect(decideCredits({ ...base, free: false }, capped, l)).toMatchObject({ freeUnits: 0, credits: [{ account: VICTIM, reason: 'execute', points: 10 }, { account: ATTACKER, reason: 'creator_execute', points: 5 }] });
+    // An all-free batch keeps the old rule (free: true, no freeUnits): capped as a whole by the free slots.
+    expect(exec(decideCredits({ ...base, units: 3 }, room1, l))).toBe(10);
+
+    // The batch verifier reports the free stages: a mint (free) and a WETH wrap (paid).
+    const card = chainCard([{ blockId: 'jebi.nft.mint', params: {} }, { blockId: 'giwa.weth.wrap', params: {} }], 'mix00001');
+    const mintLog = { address: JEBI_NFT_ADDRESS.toLowerCase(), topics: [TRANSFER, pad(zeroAddress), pad(VICTIM), pad('0x01')], data: '0x' };
+    const depositLog = { address: PARTNER_ADDRESSES.weth.toLowerCase(), topics: ['0xe1fffcc4923d04b559f4d29a8bfc6cda04eb5b0d3c460751c2402c5c5cc9109c', pad(VICTIM)], data: pad('0x01') };
+    const b = await verifyBatchExecution({ blink: card, txHash: TX, stages: [0, 1], clientFor: () => client({ from: VICTIM, to: VICTIM, logs: [mintLog, depositLog] }) });
+    expect(b).toMatchObject({ free: false, freeStages: 1 });
+    const allFree = await verifyBatchExecution({ blink: card, txHash: TX, stages: [0], clientFor: () => client({ from: VICTIM, to: VICTIM, logs: [mintLog] }) });
+    expect(allFree).toMatchObject({ free: true, freeStages: 1 });
+  });
+
   it('M-4 (logic): one transaction can only ever be recorded once, whatever the card (PointClaim primary key = txHash; see e2e)', () => {
     // The ledger checks the claim row under the "points" lock and writes it first; the database
     // half (concurrent claims against 8 cards → 1 credited) is proven in e2e/local-db.e2e.ts.

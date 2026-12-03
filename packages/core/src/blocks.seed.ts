@@ -28,8 +28,10 @@ const AMMORA: BlockProject = { id: 'ammora', name: 'Ammora', url: 'https://app.a
 const SAE: BlockProject = { id: 'sae', name: 'SAE', url: 'https://sae.wtf', verified: true };
 const GIWATER: BlockProject = { id: 'giwater', name: 'Giwater Finance', url: 'https://giwater.finance', verified: true };
 const QUADRIX: BlockProject = { id: 'quadrix', name: 'Quadrix Finance', url: 'https://quadrix.finance', verified: true };
-// No url: pabal.xyz is a parked domain and no other site could be tied to these contracts.
-const PABAL: BlockProject = { id: 'pabal', name: 'Pabal', verified: true };
+// Not verified: no site could be tied to these contracts (pabal.xyz is a parked domain), and one
+// EOA owns PUSD (pausable faucet, trusted spenders) and the curve market. Cards using these
+// blocks show "Includes a contract outside the registry" until JEBI vets the project.
+const PABAL: BlockProject = { id: 'pabal', name: 'Pabal', verified: false };
 
 /** Ethereum Sepolia — the L1 side of the GIWA bridge. */
 export const ETH_SEPOLIA_CHAIN_ID = 11155111 as const;
@@ -833,8 +835,8 @@ export const SEED_BLOCKS: BlockDef[] = [
   {
     id: 'pabal.pusd.claim',
     project: PABAL,
-    name: 'Claim free PUSD on Pabal',
-    description: 'Claim 10 free PUSD, the test dollar Pabal agent tokens trade in, once every 24 hours.',
+    name: 'Claim free PUSD from the Pabal faucet',
+    description: 'Claim free PUSD, the test dollar Pabal agent tokens trade in, from the Pabal faucet. Each wallet can claim once every 24 hours.',
     category: 'other',
     chainId: CHAIN_ID,
     target: PARTNER_ADDRESSES.pabalPusd,
@@ -843,7 +845,7 @@ export const SEED_BLOCKS: BlockDef[] = [
     // PUSD is minted to msg.sender; the 24-hour cooldown is per caller.
     routable: false,
     label: 'Claim PUSD',
-    message: 'Claiming 10 PUSD',
+    message: 'Claiming PUSD from the Pabal faucet',
   },
   ...PABAL_AGENTS.map(pabalAgentBuy),
   {
@@ -871,7 +873,7 @@ export const SEED_BLOCKS: BlockDef[] = [
   {
     id: 'pabalrace.horse.spur',
     project: PABAL,
-    name: 'Spur your horse',
+    name: 'Spur your horse in Pabal Race',
     description: 'Spur your Pabal Race horse to move it in the current ten-minute race. Your wallet must have entered a horse first.',
     category: 'other',
     chainId: CHAIN_ID,

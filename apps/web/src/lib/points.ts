@@ -319,6 +319,10 @@ function matchPabalBuyLogs(m: StageModel, executor: string, trader: string, logs
   const agent = m.block ? pabalAgentOf(m.block.id) : undefined;
   if (!agent) return undefined;
   const reason = 'the buy this step must make for your account (this agent on Pabal, the tokens paid to you) is not in the transaction';
+  // Trade is emitted alike by buy, buyWithMessage and buyETH, so the log cannot name the path.
+  // That is acceptable: each is a real buy of this agent by `trader`. Through the router only
+  // `buy` is allowed; buyETH reverts on this market (PUSD has no deposit()); buyWithMessage is a
+  // `buy` that also posts a message. buybackBuy is the buyback vault's own (trader = the vault).
   const trade: LogWant = { address: PARTNER_ADDRESSES.pabalCurveMarket.toLowerCase(), topics: [T_PABAL_TRADE, pad(BigInt(agent.agentId).toString(16)), pad(trader)] };
   const from = trader === executor ? PARTNER_ADDRESSES.pabalCurveMarket : trader;
   const take: LogWant = { address: agent.token.toLowerCase(), topics: [T_TRANSFER, pad(from), pad(executor)], positive: true };
@@ -696,6 +700,11 @@ export interface VerifiedBatch {
   stages: BatchStageResult[];
   /** Every credited stage moved no value. */
   free: boolean;
+  /**
+   * How many credited stages moved no value. Each counts against the free-step cap on its own,
+   * even when another stage of the batch paid (a dust paid step lifts nothing).
+   */
+  freeStages: number;
   minedAt?: Date;
   /** Summed credits for the evidenced stages (one row per account and reason). */
   credits: Credit[];
@@ -781,7 +790,8 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
 
   const credited = stages.filter((s) => s.credited);
   if (credited.length === 0) throw new PointsError('no claimed stage is evidenced by the transaction');
-  const free = credited.every((s) => !stageMovesValue(all[s.stage]));
+  const freeStages = credited.filter((s) => !stageMovesValue(all[s.stage])).length;
+  const free = freeStages === credited.length;
   const credits = executionCredits(executor, blink.creator).map((c) => ({ ...c, points: c.points * credited.length }));
-  return { txHash: hash, executor, chainId, stages, free, ...(minedAt && { minedAt }), credits };
+  return { txHash: hash, executor, chainId, stages, free, freeStages, ...(minedAt && { minedAt }), credits };
 }

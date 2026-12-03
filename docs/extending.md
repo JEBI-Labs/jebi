@@ -59,8 +59,9 @@ no commission.
   for outputs paid to `msg.sender`, `onlyTargets` for a creator-picked target, and
   `pullsWithoutAllowance` when the target pulls its payment token with no allowance). The block's
   `approvals` may only be of `tokenIn`; the server swaps them for one approval of the router.
-- **On chain**: `configure` with the admin key allows exactly the block's (target, selector) on
-  `JebiRouter` (`setCalls`) and sets the watched token (`setWatchToken`) where needed. Never allow a
+- **On chain**: `configure` with the admin key sets the watched token (`setWatchToken`) where
+  needed and then allows exactly the block's (target, selector) on `JebiRouter` (`setCalls`), in
+  that order (`routerConfigPlan`), so a pair is never callable while its watched token is unset. Never allow a
   selector that can spend a third party's allowance on a token-like target.
 - Prove it through the deployed router (approve router, then `routeToken`) with `eth_simulateV1`.
 

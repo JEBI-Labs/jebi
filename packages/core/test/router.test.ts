@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { decodeFunctionData, keccak256, parseEther, toHex, toFunctionSelector } from 'viem';
 import {
-  quoteRouterFee, quoteTokenFee, routerCallsFor, cardIdOf, routeTx, isRouted, parseRouterConfig, JEBI_ROUTER_ABI, DEFAULT_FEE_BPS,
+  quoteRouterFee, quoteTokenFee, routerCallsFor, routerConfigPlan, cardIdOf, routeTx, isRouted, parseRouterConfig, JEBI_ROUTER_ABI, DEFAULT_FEE_BPS,
 } from '../src/router';
 import { JEBI_NFT_ADDRESS, PARTNER_ADDRESSES, AMMORA_CURVES } from '../src/blocks.seed';
 import { blockRegistry } from '../src/registry';
@@ -117,5 +117,39 @@ describe('routeTx', () => {
     const { functionName, args } = decodeFunctionData({ abi: JEBI_ROUTER_ABI, data: transaction.data });
     expect(functionName).toBe('route');
     expect(args).toEqual([direct.to, direct.data, B, cardId, ROUTER.feeBps]);
+  });
+});
+
+describe('routerConfigPlan (configure: watched tokens before the allowlist)', () => {
+  const calls = routerCallsFor(blockRegistry.blocks);
+  const ZERO = '0x0000000000000000000000000000000000000000';
+  const MARKET = PARTNER_ADDRESSES.pabalCurveMarket;
+  const LAUNCHPAD = PARTNER_ADDRESSES.saeLaunchpad;
+
+  it('on a fresh router: every watched token is set first, then one setCalls with every pair', () => {
+    const plan = routerConfigPlan(calls, { allowed: () => false, watched: () => ZERO });
+    expect(plan.map((s) => (s.kind === 'setWatchToken' ? [s.target, s.token] : s.kind))).toEqual([
+      [LAUNCHPAD, PARTNER_ADDRESSES.saeTestEth], [MARKET, PARTNER_ADDRESSES.pabalPusd], 'setCalls',
+    ]);
+    expect(plan[2].kind === 'setCalls' && plan[2].calls).toEqual(calls);
+  });
+
+  it('today (everything but Pabal configured): setWatchToken(market, PUSD), then setCalls(market, buy)', () => {
+    const isMarket = (t: string) => t.toLowerCase() === MARKET.toLowerCase();
+    const plan = routerConfigPlan(calls, {
+      allowed: (c) => !isMarket(c.target),
+      watched: (t) => (t.toLowerCase() === LAUNCHPAD.toLowerCase() ? PARTNER_ADDRESSES.saeTestEth.toLowerCase() : ZERO),
+    });
+    const blocks = ['pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp'];
+    expect(plan).toEqual([
+      { kind: 'setWatchToken', target: MARKET, token: PARTNER_ADDRESSES.pabalPusd, blocks },
+      { kind: 'setCalls', calls: [{ target: MARKET, selector: '0x40993b26', watchToken: PARTNER_ADDRESSES.pabalPusd, blocks }] },
+    ]);
+  });
+
+  it('a configured router needs nothing; a missing watched token alone is still set', () => {
+    const want = new Map(calls.filter((c) => c.watchToken).map((c) => [c.target.toLowerCase(), c.watchToken!]));
+    expect(routerConfigPlan(calls, { allowed: () => true, watched: (t) => want.get(t.toLowerCase()) ?? ZERO })).toEqual([]);
+    expect(routerConfigPlan(calls, { allowed: () => true, watched: () => ZERO }).map((s) => s.kind)).toEqual(['setWatchToken', 'setWatchToken']);
   });
 });

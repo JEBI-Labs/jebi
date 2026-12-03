@@ -27,10 +27,10 @@ export function utf8Length(value: string): number {
   return new TextEncoder().encode(value).length;
 }
 
-/** "Use 1–20 bytes: a letter, number or space is 1 byte, a Korean character 3." */
+/** "Use 1–20 bytes: a Latin letter, number or space is 1 byte, a Korean character 3." */
 function bytesPhrase(min: number, maxBytes: number): string {
   const range = min > TEXT_DEFAULT_MIN ? `${min}–${maxBytes} bytes` : `up to ${maxBytes} bytes`;
-  return `Use ${range}: a letter, number or space is 1 byte, a Korean character 3.`;
+  return `Use ${range}: a Latin letter, number or space is 1 byte, a Korean character 3.`;
 }
 
 /** What a pattern allows, when it is made only of character classes, groups and quantifiers. */

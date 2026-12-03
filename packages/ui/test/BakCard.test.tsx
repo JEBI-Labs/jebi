@@ -607,7 +607,7 @@ describe('BakCard', () => {
       const input = screen.getByLabelText('Horse name (up to 20 bytes)') as HTMLInputElement;
       fireEvent.change(input, { target: { value: '파발마의질주다' } }); // 7 characters, 21 bytes
       expect(screen.getByTestId('bak-field-error').textContent)
-        .toBe('This is 21 bytes. Use up to 20 bytes: a letter, number or space is 1 byte, a Korean character 3.');
+        .toBe('This is 21 bytes. Use up to 20 bytes: a Latin letter, number or space is 1 byte, a Korean character 3.');
       fireEvent.change(input, { target: { value: '파발마의질주' } }); // 18 bytes
       expect(screen.queryByTestId('bak-field-error')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: /^Enter race/ }));
