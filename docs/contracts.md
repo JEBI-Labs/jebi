@@ -75,7 +75,7 @@ token-moving family (`approve`, `transfer`, `transferFrom`, `increaseAllowance`,
 `withdraw`/`redeem` with an owner, `multicall`). Refused per call: `tokenIn` or a sweep token equal to
 the target. **On a token-like target only ever allow selectors that cannot spend third-party
 allowances.** Current allowlist (from the seed, `configure`): JebiNFT `mint`, SAE launchpad `buy`,
-Giwater earnUSD `deposit`, Ammora DexGate curve `swapExactInputWithReferral`.
+Giwater earnUSD, sentUSD and yzSyrup `deposit`, Ammora DexGate curve `swapExactInputWithReferral`.
 
 **Watched token.** `watchToken[target]`: a token whose router balance a call to that target may
 never reduce. Set for the SAE launchpad (tETH), which pulls tETH from msg.sender without an

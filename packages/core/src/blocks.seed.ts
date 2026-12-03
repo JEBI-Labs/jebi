@@ -42,6 +42,9 @@ export const PARTNER_ADDRESSES = {
   saeLaunchpad: '0xA238FeaC00c5C1e9fB62444A10c5eD353Ce49080',
   saeTestEth: '0xb3BdcB95C640518aDbf19C7EC4C210486E8Bd44a',
   giwaterEarnUsd: '0xBAC1354aF930D0721eb57c7DF2D5C9E8370f9f1A',
+  // Two more Giwater Earn vaults: the same verified MockERC4626 source as earnUSD, on the same USDC.
+  giwaterSentUsd: '0x245fb33A5BA61b4d5b5FB9B54791185F0F975FB6',
+  giwaterYzSyrup: '0xc68E2589743DB0B81eE4934b47A51B08b4EE3FD4',
   giwaterMockUsdc: '0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814',
   quadrixQduoFaucet: '0x4a8AB6654809f6EAA4aCC69809E7E45a0F4e7add',
   quadrixQduoVault: '0xa4DBAFfFbcbcFEaF5938640487Ddcb1Eff963162',
@@ -456,7 +459,7 @@ export const SEED_BLOCKS: BlockDef[] = [
   },
 
   // ---------------------------------------------------------------------------------------------
-  // Giwater Finance — Earn vault (ERC-4626)
+  // Giwater Finance — Earn vaults (ERC-4626)
   // ---------------------------------------------------------------------------------------------
   {
     id: 'giwater.earn.deposit',
@@ -479,6 +482,47 @@ export const SEED_BLOCKS: BlockDef[] = [
     tokenRoute: { tokenIn: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC', amountParam: 'amount' },
     label: 'Deposit',
     message: 'Depositing {amount} USDC into Giwater Earn',
+  },
+  // Sentora USD and Yuzu Syrup (test.giwater.finance/earn): the same ERC-4626 vault as earnUSD on
+  // the same USDC, so the same block shape, approvals and token route. Only `deposit` is allowed
+  // on each vault (audit V2-01).
+  {
+    id: 'giwater.sentusd.deposit',
+    project: GIWATER,
+    name: 'Deposit USDC into Sentora USD',
+    description: 'Put test USDC into Giwater\'s Sentora USD vault and receive sentUSD shares that grow with the vault\'s yield.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaterSentUsd,
+    abi: 'function deposit(uint256 assets, address receiver) returns (uint256 shares)',
+    args: [
+      { source: 'user', name: 'assets', param: 'amount', label: 'Amount (USDC)', unit: { decimals: 6 } },
+      { source: 'account', name: 'receiver' },
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.giwaterMockUsdc, spender: PARTNER_ADDRESSES.giwaterSentUsd, amountParam: 'amount' }],
+    routable: false,
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC', amountParam: 'amount' },
+    label: 'Deposit',
+    message: 'Depositing {amount} USDC into Sentora USD',
+  },
+  {
+    id: 'giwater.yzsyrup.deposit',
+    project: GIWATER,
+    name: 'Deposit USDC into Yuzu Syrup',
+    description: 'Put test USDC into Giwater\'s Yuzu Syrup vault and receive yzSyrup shares that grow with the vault\'s yield.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaterYzSyrup,
+    abi: 'function deposit(uint256 assets, address receiver) returns (uint256 shares)',
+    args: [
+      { source: 'user', name: 'assets', param: 'amount', label: 'Amount (USDC)', unit: { decimals: 6 } },
+      { source: 'account', name: 'receiver' },
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.giwaterMockUsdc, spender: PARTNER_ADDRESSES.giwaterYzSyrup, amountParam: 'amount' }],
+    routable: false,
+    tokenRoute: { tokenIn: PARTNER_ADDRESSES.giwaterMockUsdc, symbol: 'USDC', amountParam: 'amount' },
+    label: 'Deposit',
+    message: 'Depositing {amount} USDC into Yuzu Syrup',
   },
 
   // ---------------------------------------------------------------------------------------------

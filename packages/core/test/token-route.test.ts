@@ -17,7 +17,7 @@ const get = (id: string) => blockRegistry.get(id)!;
 describe('tokenRoute in the seed', () => {
   it('declares token routing exactly for the blocks proven through the deployed router', () => {
     const routed = blockRegistry.blocks.filter((b) => b.tokenRoute).map((b) => b.id).sort();
-    expect(routed).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'sae.launchpad.buy']);
+    expect(routed).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit', 'sae.launchpad.buy']);
     // ETH routing is untouched by it.
     for (const id of routed) expect(get(id).routable).toBe(false);
   });
@@ -26,6 +26,8 @@ describe('tokenRoute in the seed', () => {
     expect(isTokenRouted(get('sae.launchpad.buy'), undefined)).toBe(false);
     expect(isTokenRouted(get('sae.launchpad.buy'), V2)).toBe(true);
     expect(isTokenRouted(get('giwater.earn.deposit'), V2)).toBe(true);
+    expect(isTokenRouted(get('giwater.sentusd.deposit'), V2)).toBe(true);
+    expect(isTokenRouted(get('giwater.yzsyrup.deposit'), V2)).toBe(true);
     expect(isTokenRouted(get('jebi.nft.mint'), V2)).toBe(false);
     expect(isTokenRouted(get('quadrix.qduo.create'), V2)).toBe(false);
     expect(isTokenRouted({ ...get('sae.launchpad.buy'), chainId: 11155111 }, V2)).toBe(false);

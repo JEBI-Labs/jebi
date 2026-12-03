@@ -59,7 +59,7 @@ describe('seed registry', () => {
     expect(blockRegistry.blocks.map((b) => b.id)).toEqual([
       'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim',
       'giwa.bridge.deposit-eth', 'giwa.weth.wrap', 'giwa.dojang.verify', 'giwa.upname.register', 'giwa.faucet.test-token',
-      'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit',
+      'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
     ]);
     expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);
@@ -256,6 +256,24 @@ describe('partner seed blocks', () => {
     const [ap] = buildBlockApprovals(b, c);
     expect(ap.to).toBe(PARTNER_ADDRESSES.giwaterMockUsdc);
     expect(decodeApprove(ap.data)).toEqual([PARTNER_ADDRESSES.giwaterEarnUsd, 12_500_000n]);
+  });
+  it('giwater sentUSD / yzSyrup deposits: the earnUSD block on their own vault', () => {
+    const earn = get('giwater.earn.deposit');
+    for (const [id, vault] of [['giwater.sentusd.deposit', PARTNER_ADDRESSES.giwaterSentUsd], ['giwater.yzsyrup.deposit', PARTNER_ADDRESSES.giwaterYzSyrup]] as const) {
+      const b = get(id);
+      expect(b.target).toBe(vault);
+      expect({ ...b, id: earn.id, name: earn.name, description: earn.description, message: earn.message, target: earn.target, approvals: undefined })
+        .toEqual({ ...earn, approvals: undefined });
+      expect(b.approvals).toEqual([{ token: PARTNER_ADDRESSES.giwaterMockUsdc, spender: vault, amountParam: 'amount' }]);
+      const c = ctx({ userParams: { amount: '12.5' } });
+      const tx = buildBlockTx(b, c);
+      expect(tx.to).toBe(vault);
+      expect(tx.data.slice(0, 10)).toBe('0x6e553f65');
+      expect(decodeFunctionData({ abi: parseAbi([b.abi]), data: tx.data }).args).toEqual([12_500_000n, A]);
+      const [ap] = buildBlockApprovals(b, c);
+      expect(ap.to).toBe(PARTNER_ADDRESSES.giwaterMockUsdc);
+      expect(decodeApprove(ap.data)).toEqual([vault, 12_500_000n]);
+    }
   });
   it('quadrix create: fixed basket amounts with two fixed-amount approvals', () => {
     const b = get('quadrix.qduo.create');

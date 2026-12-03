@@ -234,6 +234,8 @@ them on the live chain (`eth_simulateV1`, prerequisite blocks in sequence).
 | `sae.teth.claim` | SAE | tETH `0xb3Bd…d44a` `claim()` | 91342 | – (0.5 tETH) | – | no |
 | `sae.launchpad.buy` | SAE | launchpad v2 `0xA238…9080` `buy(token, amountIn, quoted minTokensOut)` | 91342 | C `token`, U `amount` tETH | – (pulls tETH itself) | no · **token** |
 | `giwater.earn.deposit` | Giwater Finance | earnUSD `0xBAC1…9f1A` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
+| `giwater.sentusd.deposit` | Giwater Finance | Sentora USD (sentUSD) `0x245f…5FB6` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
+| `giwater.yzsyrup.deposit` | Giwater Finance | Yuzu Syrup (yzSyrup) `0xc68E…3FD4` ERC-4626 `deposit` | 91342 | U `amount` USDC (6 dp) | USDC → vault, `amount` | no · **token** |
 | `quadrix.qduo.faucet` | Quadrix Finance | qDUO faucet `0x4a8A…7add` `faucetAll()` | 91342 | – | – | no |
 | `quadrix.qduo.create` | Quadrix Finance | qDUO vault `0xa4DB…3162` `create(amounts, receiver)` | 91342 | – (fixed one-faucet basket) | mBTC + mWC → vault, fixed amounts | no |
 | `quadrix.qduo.redeem` | Quadrix Finance | qDUO vault `redeem(shares, receiver)` | 91342 | U `shares` (18 dp) | – | no |
@@ -243,7 +245,8 @@ Notes for card clients:
 - **Cross-chain stage.** `giwa.bridge.deposit-eth` runs on Ethereum Sepolia (`transaction.chainId
   = 11155111`, `GET … chainId`). The wallet must switch chains, and the ETH appears on GIWA only
   after ~1–3 minutes; the next GIWA stage should wait (or tell the user to) before sending.
-- **Approvals per stage:** `ammora.curve.buy` 1 (WETH), `ammora.tamm.buy` 1 (WETH), `ammora.tamm.stake` 1 (tAMM), `giwater.earn.deposit` 1 (USDC),
+- **Approvals per stage:** `ammora.curve.buy` 1 (WETH), `ammora.tamm.buy` 1 (WETH), `ammora.tamm.stake` 1 (tAMM), `giwater.earn.deposit` /
+  `giwater.sentusd.deposit` / `giwater.yzsyrup.deposit` 1 (USDC),
   `quadrix.qduo.create` 2 (mBTC, mWC); all others 0.
 - **Creator-picked targets come from a closed list.** `ammora.curve.buy`'s `curve` param has
   `options` (`AMMORA_CURVES` in the seed) extended by the server's live list of Ammora factory
@@ -443,7 +446,7 @@ JebiRouter on 2026-11-29 (txs in [contracts.md](contracts.md#on-chain-proof-of-t
 | --- | --- | --- |
 | `sae.launchpad.buy` | **yes** — tETH, sweep the creator's `token`, tETH watched | Launchpad pulls tETH from the router (no allowance needed), pays the bought token to the router; the sweep returns it. Live tx `0x232c38ec…f5e6`. |
 | `ammora.curve.buy` | **yes, listed curves only** | Curve pulls WETH, pays `recipient` = user directly. The curve is picked from `AMMORA_CURVES`; each is an allowed call. `allowPartialFill` stays `true`: near graduation the fee is charged only on what the curve took. Live tx `0x49e927d3…914e`. |
-| `giwater.earn.deposit` | **yes** — USDC | OZ ERC-4626 `deposit(assets, receiver)`; shares minted to the user. Only `deposit` is allowed on the vault (never `redeem`/`withdraw`, audit V2-01). |
+| `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit` | **yes** — USDC | OZ ERC-4626 `deposit(assets, receiver)`; shares minted to the user. Only `deposit` is allowed on each vault (never `redeem`/`withdraw`, audit V2-01). The sentUSD and yzSyrup vaults share earnUSD's verified source and USDC; direct and routed deposits were simulated with `eth_simulateV1` (router allowlist overridden until `configure` runs). |
 | `quadrix.qduo.create` | no | Two input tokens; `routeToken` takes one. |
 | `quadrix.qduo.redeem` | no | Burns `msg.sender`'s shares: the router would need `tokenIn` = the vault = the target, which the router refuses by design; and a commission on exits is poor UX. |
 | `ammora.tamm.buy` | **yes** — WETH | The pool pulls exactly `amountIn` from the router (`pullExact(msg.sender)`, verified source) and pays `recipient` = user directly; nothing to sweep. |
@@ -543,7 +546,7 @@ value, no approvals, no `tokenRoute`, not a builtin — so the relayer being `ms
 | --- | --- | --- |
 | `jebi.nft.mint` | **yes** | Free, ownerless `mint(to)` with `to` = the user. Live: tx `0xc5b7b198…2f83` minted to a key with 0 ETH and no DOJANG (policy relaxed for the test), then credited +10 to that key. |
 | `jebi.eth.transfer`, `giwa.bridge.deposit-eth`, `giwa.weth.wrap`, `giwa.dojang.verify` | no | They spend the user's ETH. |
-| `ammora.curve.buy`, `ammora.tamm.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
+| `ammora.curve.buy`, `ammora.tamm.buy`, `ammora.tamm.stake`, `sae.launchpad.buy`, `giwater.earn.deposit`, `giwater.sentusd.deposit`, `giwater.yzsyrup.deposit`, `quadrix.qduo.create`, `quadrix.qduo.redeem` | no | They spend the user's tokens (or shares) from `msg.sender`. |
 | `jebi.eas.stamp`, `jebi.names.claim` | no | Builtins: the attester / claimant is `msg.sender` — it would be the relayer. |
 | `giwa.upname.register`, `giwa.faucet.test-token`, `sae.teth.claim`, `quadrix.qduo.faucet` | no | Name or tokens go to `msg.sender`; no explicit beneficiary argument (the relayer would receive them). |
 
