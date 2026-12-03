@@ -15,10 +15,14 @@
  *   quoted          — a minimum received, quoted live from the target's own view function when
  *                     the tx is built, less QUOTE_SLIPPAGE_BPS (see QuoteSpec)
  *   tuple / array   — a struct or array built from nested specs, in ABI order
+ *   encoded         — a `bytes` arg that is itself abi.encode(...) of nested specs (a router
+ *                     program: e.g. a Universal Router command input)
+ *   choice          — a fixed value per option of a closed-list creator/user param (e.g. the
+ *                     hook address of the pool the creator picked)
  */
 import {
-  encodeFunctionData, decodeFunctionResult, decodeAbiParameters, parseAbi, parseUnits, isAddress,
-  type AbiFunction, type AbiParameter,
+  encodeFunctionData, decodeFunctionResult, decodeAbiParameters, encodeAbiParameters, parseAbi, parseAbiParameters,
+  parseUnits, isAddress, type AbiFunction, type AbiParameter,
 } from 'viem';
 import type { TxPayload } from './types';
 import { buildRegisterNameTx, buildStampTx } from './builders';
@@ -152,7 +156,25 @@ export type ArgSpec =
   | { source: 'deadline'; name?: string; seconds: number }
   | { source: 'quoted'; name?: string; quote: QuoteSpec }
   | { source: 'tuple'; name?: string; components: ArgSpec[] }
-  | { source: 'array'; name?: string; items: ArgSpec[] };
+  | { source: 'array'; name?: string; items: ArgSpec[] }
+  | EncodedArgSpec
+  | ChoiceArgSpec;
+
+/**
+ * A `bytes` arg whose value is `abi.encode(...)` of nested specs: `types` is the parameter list
+ * (viem `parseAbiParameters` syntax, e.g. 'address currency, uint256 amount, bool payerIsUser'),
+ * `args` one spec per parameter. Nests (an encoded arg may hold arrays of encoded args), so a
+ * router program such as a Universal Router `execute` input can be written as data. A quoted
+ * minimum may sit anywhere inside one (with an explicit `name`).
+ */
+export interface EncodedArgSpec { source: 'encoded'; name?: string; types: string; args: ArgSpec[] }
+
+/**
+ * A fixed value chosen by a closed-list param: `values` maps every option of `param` (a creator or
+ * user param with static `options`, no live catalog) to the fixed value this arg takes for it.
+ * Used where one pick decides several fields (a pool's token, hook and parameters).
+ */
+export interface ChoiceArgSpec { source: 'choice'; name?: string; param: string; values: Record<string, FixedValue> }
 
 /** Where msg.value comes from. Param units may be 'ether' (default) or 'raw' (wei). */
 export type ValueSpec =
@@ -283,13 +305,22 @@ export interface ParamField {
 export const QUOTE_SLIPPAGE_BPS = 100;
 
 /**
- * How to quote a minimum-received arg: a view function on the block's target that prices this
- * very call. The server calls it with the same amounts the transaction carries (after the router's
- * fee-inclusive split), reads `output`, and passes output × (1 − slippage) as the arg.
+ * How to quote a minimum-received arg: a view function on the block's target (or on a fixed quoter
+ * contract, `to`) that prices this very call. The server calls it with the same amounts the
+ * transaction carries (after the router's fee-inclusive split), reads `output`, and passes
+ * output × (1 − slippage) as the arg.
  */
 export interface QuoteSpec {
   /** The view function, human-readable ABI (e.g. quoteExactInput). */
   abi: string;
+  /** A fixed quoter contract to call instead of the block's target (e.g. a DEX's quoter lens). */
+  to?: `0x${string}`;
+  /**
+   * The quote function is `nonpayable` (a quoter that simulates the swap and reverts with the
+   * result, like Uniswap/PancakeSwap quoters). Allowed only with a fixed `to`: JEBI only ever
+   * `eth_call`s it, never sends it. Payable quote functions are never allowed.
+   */
+  simulated?: boolean;
   /** Its arguments, in ABI order: fixed values or the block's own creator/user params. */
   args: ArgSpec[];
   /** The output that holds the amount received: an output name, or a dotted path into a tuple. */
@@ -431,8 +462,34 @@ function walkArgs(specs: ArgSpec[], params: readonly AbiParameter[] | undefined,
       const inner = p ? stripArray(p.type) : null;
       const innerParam = p && inner ? ({ ...p, type: inner.inner } as AbiParameter) : undefined;
       walkArgs(spec.items, spec.items.map(() => innerParam) as AbiParameter[], out);
+    } else if (spec.source === 'encoded') {
+      walkArgs(spec.args, encodedParams(spec), out);
     }
   });
+}
+
+const encodedCache = new Map<string, readonly AbiParameter[]>();
+/** The parameters an `encoded` arg encodes (parsed from its `types`). */
+export function encodedParams(spec: Pick<EncodedArgSpec, 'types'>): readonly AbiParameter[] {
+  let params = encodedCache.get(spec.types);
+  if (!params) {
+    if (typeof spec.types !== 'string' || !spec.types.trim()) throw new BlockError('encoded args need types');
+    try {
+      params = parseAbiParameters(spec.types) as readonly AbiParameter[];
+    } catch (e) {
+      throw new BlockError(`invalid encoded types: ${(e as Error).message.split('\n')[0]}`);
+    }
+    encodedCache.set(spec.types, params);
+  }
+  return params;
+}
+
+/** True when the block's call carries an `encoded` arg (a program for a generic entry point). */
+export function hasEncodedArgs(block: Pick<BlockDef, 'args' | 'abi' | 'builtin'>): boolean {
+  if (!block.abi || block.builtin) return false;
+  const any = (specs: ArgSpec[]): boolean => specs.some((a) => a.source === 'encoded'
+    || (a.source === 'tuple' && any(a.components)) || (a.source === 'array' && any(a.items)));
+  return any(block.args);
 }
 
 function occurrences(block: BlockDef): ParamOccurrence[] {
@@ -650,7 +707,11 @@ function validateParamSpec(spec: ParamSpec, where: string): void {
   }
 }
 
-function validateArgs(specs: unknown, params: readonly AbiParameter[], where: string, nested = false): void {
+/**
+ * `nested`: inside a tuple or array (a quoted arg must then be inside an `encoded` arg).
+ * `inEncoded`: inside an `encoded` arg, where a quoted minimum may sit at any depth.
+ */
+function validateArgs(specs: unknown, params: readonly AbiParameter[], where: string, nested = false, inEncoded = false): void {
   if (!Array.isArray(specs)) throw new BlockError(`${where}: args must be an array`);
   if (specs.length !== params.length) {
     throw new BlockError(`${where}: expected ${params.length} args for the abi, got ${specs.length}`);
@@ -680,14 +741,31 @@ function validateArgs(specs: unknown, params: readonly AbiParameter[], where: st
         if (!Number.isInteger(spec.seconds) || spec.seconds <= 0) throw new BlockError(`${at}: deadline seconds must be a positive integer`);
         return;
       case 'quoted':
-        if (nested) throw new BlockError(`${at}: a quoted arg must be a top-level arg of the call`);
+        if (nested && !inEncoded) throw new BlockError(`${at}: a quoted arg must be a top-level arg of the call or inside an encoded arg`);
+        if (inEncoded && (typeof spec.name !== 'string' || !PARAM_RE.test(spec.name))) {
+          throw new BlockError(`${at}: a quoted arg inside an encoded arg needs a name`);
+        }
         if (!/^uint\d*$/.test(p.type)) throw new BlockError(`${at}: quoted needs a uint arg, abi has ${p.type}`);
         validateQuoteSpec(spec.quote, at);
         return;
       case 'tuple': {
         const comps = (p as { components?: readonly AbiParameter[] }).components;
         if (p.type !== 'tuple' || !comps) throw new BlockError(`${at}: tuple spec needs a tuple arg, abi has ${p.type}`);
-        validateArgs(spec.components, comps, at, true);
+        validateArgs(spec.components, comps, at, true, inEncoded);
+        return;
+      }
+      case 'encoded':
+        if (p.type !== 'bytes') throw new BlockError(`${at}: encoded needs a bytes arg, abi has ${p.type}`);
+        validateArgs(spec.args, encodedParams(spec), at, true, true);
+        return;
+      case 'choice': {
+        // The param itself (closed list, same keys) is checked against the block in validateBlockDef.
+        if (typeof spec.param !== 'string' || !PARAM_RE.test(spec.param)) throw new BlockError(`${at}: choice needs a param`);
+        const values = spec.values as unknown;
+        if (!values || typeof values !== 'object' || Array.isArray(values) || !Object.keys(values).length) {
+          throw new BlockError(`${at}: choice needs values for every option of ${spec.param}`);
+        }
+        for (const v of Object.values(values as Record<string, FixedValue>)) coerceFixed(v, p.type, (p as { components?: readonly AbiParameter[] }).components);
         return;
       }
       case 'array': {
@@ -696,7 +774,7 @@ function validateArgs(specs: unknown, params: readonly AbiParameter[], where: st
         if (!Array.isArray(spec.items)) throw new BlockError(`${at}: array spec needs items`);
         if (arr.length !== null && spec.items.length !== arr.length) throw new BlockError(`${at}: ${p.type} needs ${arr.length} items`);
         const inner = { ...p, type: arr.inner } as AbiParameter;
-        validateArgs(spec.items, spec.items.map(() => inner), at, true);
+        validateArgs(spec.items, spec.items.map(() => inner), at, true, inEncoded);
         return;
       }
       default:
@@ -798,6 +876,9 @@ export function validateBlockDef(input: unknown): asserts input is BlockDef {
       if (!own || resolvedUnit(own) !== 'address') throw new BlockError(`${where}.${arg}: outToken param ${spec.outToken.param} must be an address param of the call`);
     }
   }
+  const quotedNames = quotedArgs(b).map((q) => q.arg);
+  if (new Set(quotedNames).size !== quotedNames.length) throw new BlockError(`${where}: quoted args need distinct names`);
+  validateChoices(b, byName, where);
 
   if (b.approvals !== undefined) {
     if (!Array.isArray(b.approvals)) throw new BlockError(`${where}: approvals must be an array`);
@@ -833,10 +914,38 @@ export function validateBlockDef(input: unknown): asserts input is BlockDef {
   }
 }
 
+/** Every `choice` arg (in the call and in its quotes) names a closed-list param of the call, keyed by exactly its options. */
+function validateChoices(b: BlockDef, byName: Map<string, ParamOccurrence>, where: string): void {
+  const visit = (specs: ArgSpec[]): void => {
+    for (const a of specs) {
+      if (a.source === 'tuple') visit(a.components);
+      else if (a.source === 'array') visit(a.items);
+      else if (a.source === 'encoded') visit(a.args);
+      else if (a.source === 'quoted') visit(a.quote.args);
+      else if (a.source === 'choice') {
+        const own = byName.get(a.param);
+        const opts = own?.spec.options;
+        if (!own || !opts?.length || own.spec.optionsFrom) {
+          throw new BlockError(`${where}: choice param ${a.param} must be a param of the call with a static closed list of options`);
+        }
+        const addr = resolvedUnit(own) === 'address';
+        const key = (v: string) => (addr ? v.toLowerCase() : v);
+        const want = new Set(opts.map((o) => key(o.value)));
+        const got = Object.keys(a.values).map(key);
+        if (got.length !== want.size || new Set(got).size !== got.length || got.some((k) => !want.has(k))) {
+          throw new BlockError(`${where}: choice on ${a.param} needs exactly one value per option`);
+        }
+      }
+    }
+  };
+  if (b.abi && !b.builtin) visit(b.args);
+}
+
 function hasAccountArg(specs: ArgSpec[]): boolean {
   return specs.some((a) => a.source === 'account'
     || (a.source === 'tuple' && hasAccountArg(a.components))
-    || (a.source === 'array' && hasAccountArg(a.items)));
+    || (a.source === 'array' && hasAccountArg(a.items))
+    || (a.source === 'encoded' && hasAccountArg(a.args)));
 }
 
 /** Why a block may not be relayed with JEBI paying gas, or null if it may. */
@@ -971,8 +1080,22 @@ function buildArgs(
         const inner = { ...p, type: stripArray(p.type)!.inner } as AbiParameter;
         return buildArgs(spec.items, spec.items.map(() => inner), r, ctx);
       }
+      case 'encoded': {
+        const inner = encodedParams(spec);
+        return encodeAbiParameters(inner, buildArgs(spec.args, inner, r, ctx));
+      }
+      case 'choice':
+        return coerceFixed(choiceValue(spec, r.values.get(spec.param)), p.type, (p as { components?: readonly AbiParameter[] }).components);
     }
   });
+}
+
+/** The fixed value a `choice` arg takes for the param's resolved value (addresses compared case-insensitively). */
+function choiceValue(spec: ChoiceArgSpec, picked: unknown): FixedValue {
+  const s = String(picked ?? '');
+  const hit = Object.entries(spec.values).find(([k]) => k === s || (isAddress(k) && k.toLowerCase() === s.toLowerCase()));
+  if (!hit) throw new BlockError(`invalid ${spec.param}: ${s} is not one of the allowed values`);
+  return hit[1];
 }
 
 function assertCtxAddress(v: string, name: string): asserts v is `0x${string}` {
@@ -1148,7 +1271,14 @@ function validateQuoteSpec(q: QuoteSpec, at: string): void {
   if (!q || typeof q !== 'object') throw new BlockError(`${at}: quoted needs a quote spec`);
   if (typeof q.abi !== 'string') throw new BlockError(`${at}: quote.abi must be a string`);
   const fn = abiFunction(q.abi);
-  if (fn.stateMutability !== 'view' && fn.stateMutability !== 'pure') throw new BlockError(`${at}: quote function ${fn.name} must be view`);
+  if (q.to !== undefined && (typeof q.to !== 'string' || !isAddress(q.to))) throw new BlockError(`${at}: quote.to must be an address`);
+  if (q.simulated !== undefined && typeof q.simulated !== 'boolean') throw new BlockError(`${at}: quote.simulated must be a boolean`);
+  const readOnly = fn.stateMutability === 'view' || fn.stateMutability === 'pure';
+  // A nonpayable quoter is only ever eth_called: it must be declared as such, on a fixed quoter.
+  const simulatedQuoter = fn.stateMutability === 'nonpayable' && q.simulated === true && q.to !== undefined;
+  if (!readOnly && !simulatedQuoter) {
+    throw new BlockError(`${at}: quote function ${fn.name} must be view (or nonpayable with simulated: true on a fixed quote.to)`);
+  }
   validateArgs(q.args, fn.inputs, `${at}.quote`, true);
   if (typeof q.output !== 'string' || !OUTPUT_PATH_RE.test(q.output)) throw new BlockError(`${at}: quote.output must name an output`);
   const out = outputAt(fn.outputs, q.output);
@@ -1158,11 +1288,24 @@ function validateQuoteSpec(q: QuoteSpec, at: string): void {
   if (!ok) throw new BlockError(`${at}: quote.outToken must be { param } or { fn }`);
 }
 
-/** The block's quoted args, by arg name (top-level args only, see validateArgs). */
+/**
+ * The block's quoted args, by arg name: top-level ones, and those inside an `encoded` arg (which
+ * always carry an explicit name, see validateArgs).
+ */
 export function quotedArgs(block: Pick<BlockDef, 'abi' | 'args' | 'builtin'>): Array<{ arg: string; spec: QuoteSpec }> {
   if (!block.abi || block.builtin) return [];
   const fn = abiFunction(block.abi);
-  return block.args.flatMap((a, i) => (a.source === 'quoted' ? [{ arg: a.name ?? fn.inputs[i]?.name ?? String(i), spec: a.quote }] : []));
+  const nested = (specs: ArgSpec[]): Array<{ arg: string; spec: QuoteSpec }> => specs.flatMap((a) => {
+    if (a.source === 'quoted') return a.name ? [{ arg: a.name, spec: a.quote }] : [];
+    if (a.source === 'tuple') return nested(a.components);
+    if (a.source === 'array') return nested(a.items);
+    if (a.source === 'encoded') return nested(a.args);
+    return [];
+  });
+  return block.args.flatMap((a, i) => {
+    if (a.source === 'quoted') return [{ arg: a.name ?? fn.inputs[i]?.name ?? String(i), spec: a.quote }];
+    return nested([a]); // validateArgs allows these only inside an encoded arg
+  });
 }
 
 /** One quote to read for a build: the view call and where the token received comes from. */
@@ -1183,10 +1326,11 @@ export function blockQuoteCalls(block: BlockDef, ctx: BuildBlockContext): BlockQ
   return quoted.map(({ arg, spec }) => {
     const fn = abiFunction(spec.abi);
     const data = encodeFunctionData({ abi: [fn], functionName: fn.name, args: buildArgs(spec.args, fn.inputs, r, ctx) });
+    const quoter = spec.to ?? to;
     const outToken = 'param' in spec.outToken
       ? r.values.get(spec.outToken.param) as `0x${string}`
       : { to, data: encodeFunctionData({ abi: parseAbi([`function ${spec.outToken.fn}() view returns (address)`]), functionName: spec.outToken.fn }) };
-    return { arg, call: { to, data }, outToken, spec };
+    return { arg, call: { to: quoter, data }, outToken, spec };
   });
 }
 

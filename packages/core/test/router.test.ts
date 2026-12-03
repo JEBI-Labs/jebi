@@ -39,7 +39,13 @@ describe('routerCallsFor (the router allowlist the seed needs)', () => {
   it('allows exactly the routed (target, selector) pairs and watches tETH for the SAE launchpad', () => {
     const calls = routerCallsFor(blockRegistry.blocks);
     const byBlock = Object.fromEntries(calls.flatMap((c) => c.blocks.map((b) => [b, c])));
-    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    expect(Object.keys(byBlock).sort()).toEqual(['ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.swap.eth-buy', 'giwater.yzsyrup.deposit', 'jebi.nft.mint', 'sae.launchpad.buy']);
+    // The Giwater ETH buy: exactly (UniversalRouter, execute), no watched token. route moves ETH
+    // only, Permit2 is never a target, and the Universal Router holds no positions.
+    expect(calls.filter((c) => c.blocks.includes('giwater.swap.eth-buy'))).toEqual([
+      { target: PARTNER_ADDRESSES.giwaterUniversalRouter, selector: '0x3593564c', blocks: ['giwater.swap.eth-buy'] },
+    ]);
+    expect(calls.some((c) => c.target.toLowerCase() === '0x000000000022d473030f116ddee9f6b43ac78ba3')).toBe(false);
     expect(byBlock['jebi.nft.mint']).toMatchObject({ target: JEBI_NFT_ADDRESS, selector: toFunctionSelector('function mint(address to)') });
     expect(byBlock['giwater.earn.deposit'].selector).toBe(toFunctionSelector('function deposit(uint256,address)'));
     // Each Giwater vault is its own (vault, deposit) pair; no watched token (the vault pulls with an allowance).
