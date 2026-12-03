@@ -114,7 +114,7 @@ sweep (its key is not in this hand-off).
 | `JEBI_ADMIN_TOKEN` | **yes** | — | Bearer token for the picture takedown `DELETE /api/images/{id}` (≥ 16 characters) | takedown off |
 | `JEBI_FEATURED_CREATORS` | no | — | Official wallets whose cards the home page hero deals first, e.g. `0x18c9bC617aE03be5D877e49598c1485AE28EaC18` (comma-separated) | hero ranks all cards by runs |
 | `JEBI_FEATURED_CARDS` | no | — | Card short ids dealt first in the hero, in this order, before the official wallets' other cards (comma-separated) | official wallets' cards newest first |
-| `JEBI_FEATURED_EXCLUDE` | no | — | Card short ids never dealt in the hero (official or not); they stay on `/explore` and at their link | nothing excluded |
+| `JEBI_FEATURED_EXCLUDE` | no | — | Card short ids never dealt in the hero (official or not) and never listed in the `/explore` spotlight; they stay in the `/explore` deck and at their link | nothing excluded |
 
 Every value is validated once at boot (`apps/web/src/lib/config.ts`). A malformed value turns **its
 feature off** and is logged as an `{"event":"config_problem"}` line (and listed by name in
