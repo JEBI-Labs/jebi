@@ -94,6 +94,9 @@ model WalletXIdentity {
   account  String   @id
   xUserId  String   @unique
   linkedAt DateTime @default(now())
+  /// When the X account itself was created, read from its id (lib/x-identity xAccountCreatedAt).
+  /// Null for an id from before X ids carried a timestamp: such an account is years old.
+  xCreatedAt DateTime?
 }
 
 /// Short-lived browser session for wallet proof and OAuth PKCE. No provider tokens are retained.

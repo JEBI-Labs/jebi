@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { pointsRequireX } from "./x-identity";
+import { pointsRequireX, X_MIN_ACCOUNT_AGE_DAYS } from "./x-identity";
 
 export type SpotlightCard = { shortId: string; title: string; newUsers: number; cardUsers: number };
 
@@ -13,7 +13,7 @@ export type SpotlightCard = { shortId: string; title: string; newUsers: number; 
  */
 function runners(byX: boolean) {
   return byX
-    ? { id: Prisma.sql`x."xUserId"`, join: Prisma.sql`JOIN "WalletXIdentity" x ON x.account = c.executor AND c."createdAt" >= x."linkedAt"` }
+    ? { id: Prisma.sql`x."xUserId"`, join: Prisma.sql`JOIN "WalletXIdentity" x ON x.account = c.executor AND c."createdAt" >= GREATEST(x."linkedAt", COALESCE(x."xCreatedAt" + ${X_MIN_ACCOUNT_AGE_DAYS} * INTERVAL '1 day', x."linkedAt"))` }
     : { id: Prisma.sql`c.executor`, join: Prisma.empty };
 }
 

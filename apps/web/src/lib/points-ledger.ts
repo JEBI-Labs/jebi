@@ -19,7 +19,7 @@ import { cardCreateCredit, type Credit } from './points';
 import { withLock, type Tx } from './reservation';
 import { qualifyReferral } from './referrals';
 import { HttpError } from './http';
-import { linkedAt, pointsRequireX, X_LINK_REQUIRED } from './x-identity';
+import { earnsFrom, linkedAt, pointsRequireX, X_LINK_REQUIRED, xTooNew } from './x-identity';
 
 export interface ClaimInput {
   txHash: string;
@@ -129,8 +129,10 @@ export async function recordClaim(db: PrismaClient, c: ClaimInput, limits: Point
       const executor = await linkedAt(tx, c.executor.toLowerCase());
       if (!executor) throw new HttpError(403, X_LINK_REQUIRED);
       if (!c.minedAt || c.minedAt < executor.linkedAt) throw new HttpError(422, 'This transaction was mined before your wallet linked X.');
+      const from = earnsFrom(executor);
+      if (c.minedAt < from) throw new HttpError(403, xTooNew(from));
       const creator = await linkedAt(tx, c.creator.toLowerCase());
-      creditCreator = !!creator && creator.linkedAt <= c.minedAt;
+      creditCreator = !!creator && earnsFrom(creator) <= c.minedAt;
     }
     const d = decideCredits(c, await usage(tx, c, now), limits, creditCreator);
     const execPoints = d.credits.find((x) => x.reason === POINT_REASONS.execute)?.points ?? 0;

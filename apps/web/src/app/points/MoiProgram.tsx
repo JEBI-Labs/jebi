@@ -4,7 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MOI_PROGRAM } from "@jebi/core";
 import { useSignMessage } from "wagmi";
-import { INVITE_CODE_RE, referralGoals, referralMessage, type MoiProgramState, type ReferralAction } from "@/lib/moi-program";
+import { INVITE_CODE_RE, referralGoals, referralMessage, X_MIN_ACCOUNT_AGE_DAYS, type MoiProgramState, type ReferralAction } from "@/lib/moi-program";
 import { Icon } from "../_components/ui/Icon";
 import { Missions } from "./Missions";
 
@@ -156,6 +156,15 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
             {needsX && !xAvailable && <p className="meta w-full">X linking is temporarily unavailable.</p>}
             {xMessage && <p className="w-full text-[14px] text-text-muted" role="alert">{xMessage}</p>}
           </div>
+        </section>
+      )}
+      {requiresX && state.data?.xLinked && state.data.xEarnsFrom && (
+        <section className="points-access callout callout-warn" aria-labelledby="moi-wait-title">
+          <Icon name="warn" />
+          <p>
+            <strong id="moi-wait-title">MOI starts {new Date(state.data.xEarnsFrom).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}</strong>{" "}
+            <span className="text-text-muted">Your X account is under {X_MIN_ACCOUNT_AGE_DAYS} days old. Runs before that date earn no MOI and are not counted later.</span>
+          </p>
         </section>
       )}
 

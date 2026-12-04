@@ -5,7 +5,7 @@ import { HttpError } from './http';
 import { missionPeriods, type MoiProgramState, type ReferralAction } from './moi-program';
 import type { Credit } from './points';
 import { withLock, type Tx } from './reservation';
-import { linkedAt, pointsRequireX, X_LINK_REQUIRED } from './x-identity';
+import { earnsFrom, linkedAt, pointsRequireX, X_LINK_REQUIRED } from './x-identity';
 
 function earlierPaidRun(store: Pick<Tx, 'pointClaim'>, account: string) {
   return store.pointClaim.findFirst({
@@ -32,6 +32,7 @@ export async function readMoiProgram(db: PrismaClient, account: string, now = ne
   ], { isolationLevel: 'RepeatableRead' });
   return {
     xLinked: !!identity,
+    xEarnsFrom: identity && earnsFrom(identity) > now ? earnsFrom(identity).toISOString() : null,
     milestones: { firstRun: !!firstRun, firstCreatorRun: !!firstCreatorRun },
     daily: { runs: daily, resetsAt: nextDay.toISOString() },
     weekly: { runs: weekly, resetsAt: nextWeek.toISOString() },
@@ -75,13 +76,13 @@ export async function qualifyReferral(tx: Tx, claim: {
   if (!referral || referral.qualifiedAt || claim.minedAt < referral.createdAt) return [];
   let inviterPoints: number = MOI_PROGRAM.inviterBonus;
   const inviter = await linkedAt(tx, referral.inviter);
-  const inviterVerified = !!inviter && inviter.linkedAt <= claim.minedAt;
+  const inviterVerified = !!inviter && earnsFrom(inviter) <= claim.minedAt;
   if (requireX && !inviterVerified) return [];
   if (!requireX) {
     const rewarded = await tx.referral.count({ where: { inviter: referral.inviter, inviterPoints: { gt: 0 } } });
     if (rewarded >= MOI_PROGRAM.walletOnlyReferralLimit) {
       const guest = await linkedAt(tx, invitee);
-      if (!inviterVerified || !guest || guest.linkedAt > claim.minedAt) inviterPoints = 0;
+      if (!inviterVerified || !guest || earnsFrom(guest) > claim.minedAt) inviterPoints = 0;
     }
   }
   await tx.referral.update({ where: { invitee }, data: { qualifiedAt: now, qualifyingTxHash: claim.txHash, inviterPoints } });

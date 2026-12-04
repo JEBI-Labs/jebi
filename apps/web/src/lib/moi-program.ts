@@ -41,8 +41,13 @@ export function referralGoals(rewarded: number): number[] {
   return [...initial, 150, 200].slice(first, first + 4);
 }
 
+/** A linked X account earns MOI only once the X account itself is this old. */
+export const X_MIN_ACCOUNT_AGE_DAYS = 30;
+
 export interface MoiProgramState {
   xLinked: boolean;
+  /** Set while the linked X account is too new to earn: the moment it starts earning (ISO). */
+  xEarnsFrom?: string | null;
   milestones: { firstRun: boolean; firstCreatorRun: boolean };
   daily: { runs: number; resetsAt: string };
   weekly: { runs: number; resetsAt: string };
