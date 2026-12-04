@@ -198,11 +198,13 @@
    its width, so it gives up height the way the phone card does and its button stays on the
    first screen. */
 @media (min-width: 481px) and (max-height: 760px) {
-  .cp-stage { gap: 10px; padding-top: 0; }
+  .cp-stage { gap: 10px; }
   .cp .cp-card .jebi-bak--detail .jebi-bak__stages { display: none; }
   .cp .cp-card .jebi-bak--detail .jebi-bak__steps { display: flex; }
   .cp .cp-card .jebi-bak--detail .jebi-bak__description { display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden; }
-  .cp .cp-card .jebi-bak--detail.jebi-bak--full .jebi-bak__bottom { margin-top: 0; padding-top: clamp(56px, 12svh, 96px); }
+  /* The photograph band takes whatever height is left once the text, the button and the 16px above
+     the card are placed (485px for the tallest card, a chain call with an amount). */
+  .cp .cp-card .jebi-bak--detail.jebi-bak--full .jebi-bak__bottom { margin-top: 0; padding-top: clamp(56px, calc(100svh - 485px), 220px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
