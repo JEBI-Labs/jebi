@@ -35,7 +35,7 @@ export function BakClient({
           <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
         </div>
         <div className="cp-under">
-          {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="mb-3" />}
+          {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="self-center" />}
           <TrustFacts meta={meta} executions={executions} />
           <details className="cp-details">
             <summary>
