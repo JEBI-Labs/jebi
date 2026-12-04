@@ -44,7 +44,7 @@ Genesis stays open until an operator records the cutoff. A ranked wallet links X
 
 At cutoff, JEBI awards the ranked edition to up to 1,000 eligible wallets. The community edition gives a late arrival the same draw chance as any other candidate. An X-linked wallet with at least one credited card run or creator credit during Genesis enters once, after the ranked recipients are removed. Up to 100 different wallets receive the community edition. These are wallet-bound JEBI achievements stored in PostgreSQL and displayed on Points and share cards.
 
-First Flight recognizes the first credited run. Card Maker recognizes the first creator credit. The season snapshot awards the highest applicable Genesis Top 10 or Top 100 badge. Community Pick recognizes individual cards with five distinct credited external runners. Explore highlights the three cards with the most first-time runners per card in the current UTC week.
+First Flight recognizes the first credited run. Card Maker recognizes the first creator credit. The season snapshot awards the highest applicable Genesis Top 10 or Top 100 badge. Community Pick recognizes individual cards with five distinct credited external runners. Explore highlights the three cards with the most first-time runners per card in the current UTC week. While points require a linked X account, a runner is an X account, not a wallet: a run counts only if it was claimed after its wallet linked X, and wallets are grouped by the X account behind them. Runs from before the requirement therefore do not count toward Community Pick or the spotlight. Without the requirement a runner is a wallet.
 
 ### Closing operations
 

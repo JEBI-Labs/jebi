@@ -150,7 +150,7 @@ function GenesisSeason({ data, onConnect, readOnly }: { data: Rewards; onConnect
 
       <div className="genesis-foot">
         <p className="meta">
-          A card earns Community Pick after {COMMUNITY_PICK_USERS} distinct wallets run it. <Link className="link" href="/explore">See this week’s card spotlight</Link>
+          A card earns Community Pick after {COMMUNITY_PICK_USERS} distinct runners with X linked run it. <Link className="link" href="/explore">See this week’s card spotlight</Link>
         </p>
         {draw && <a className="btn btn-quiet btn-sm" href="/api/points/rewards/draw" target="_blank" rel="noopener noreferrer">Verify draw <Icon name="open" /></a>}
       </div>
