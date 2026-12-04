@@ -141,7 +141,10 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
 
   const earningsCard = (
     <section aria-labelledby="earnings-title" className="panel points-card points-earnings scroll-mt-24" id="earnings">
-      <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
+      <div className="points-card-head">
+        <h2 id="earnings-title" className="h-item">Creator earnings</h2>
+        {address && <Link className="link text-[13px]" href={own ? "/dashboard" : `/dashboard?account=${address}`}>Per-card dashboard</Link>}
+      </div>
       <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
     </section>
   );

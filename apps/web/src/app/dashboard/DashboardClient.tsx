@@ -171,7 +171,7 @@ function CardsSection({ stats }: { stats: StatsQuery }) {
                     <div><dt className="label">MOI</dt><dd className="num text-text-muted">{fmtInt(c.moi)}</dd></div>
                   </dl>
                   <p className="meta mt-2">
-                    {c.earned.length ? <span><span className="num">{earnedText(c.earned)}</span> earned</span> : <span>No commission yet</span>}
+                    {c.earned.length > 0 && <span><span className="num">{earnedText(c.earned)}</span> earned</span>}
                     <span><LastRun c={c} now={now} /></span>
                   </p>
                 </li>
