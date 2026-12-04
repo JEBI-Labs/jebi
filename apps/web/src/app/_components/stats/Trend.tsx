@@ -38,17 +38,18 @@ export function TrendChart({ trend }: { trend: Trend }) {
   const max = Math.max(1, ...trend.counts);
   // Drawn in CSS pixels (the plot's measured width), so bars keep their width and corners.
   const plot = useRef<SVGSVGElement>(null);
-  const [W, setW] = useState(560);
+  const [size, setSize] = useState({ w: 560, h: 144 });
   useLayoutEffect(() => {
     const el = plot.current;
     if (!el) return;
-    const read = () => { const w = el.getBoundingClientRect().width; if (w > 0) setW(w); };
+    const read = () => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) setSize({ w: r.width, h: r.height }); };
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const H = 140, pad = 4;
+  // Both axes in pixels: a page may let the plot grow taller than its default 144px.
+  const W = size.w, pad = 4, H = size.h - pad;
   const slot = W / n;
   // Thin bars centred in their day's slot; the whole slot is the hover target.
   const bw = Math.min(18, slot * 0.6);

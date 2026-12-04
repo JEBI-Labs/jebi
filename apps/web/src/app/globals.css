@@ -1311,6 +1311,40 @@ html.scroll-locked { overflow: hidden; }
   .dash-in, .dash-tiles .stat, .dash-trend .spark-bar, .dash-new, .dash-swap { animation: none; }
 }
 .dash-pair { display: grid; gap: 20px; align-items: stretch; }
+/* Wide screens: the chart beside the most-run card, recent runs beside the earnings. Side by side,
+   each pair shares one height: the chart's plot and the card's picture take up the difference. */
+@media (min-width: 960px) {
+  .dash-pair.dash-pair-lead { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .dash-pair.dash-pair-wide { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+}
+.dash-pair-lead > section:first-child > .panel { flex: 1; min-width: 0; }
+.dash-trend { display: flex; flex-direction: column; }
+.dash-trend .trend { display: flex; flex: 1; flex-direction: column; }
+/* The plot fills the panel's spare height; the SVG is laid out of flow so its measured size can
+   never feed back into the height it is measured from. */
+.dash-trend .trend-plot { flex: 1; min-height: 144px; }
+.dash-trend .trend-svg { position: absolute; top: 0; left: 28px; width: calc(100% - 28px); height: 100%; }
+/* Hero over the swallow scene, as on /points. */
+.dash-hero { padding-block: clamp(40px, 6vw, 80px) clamp(28px, 4vw, 48px); }
+.dash-hero .lede { max-width: 34rem; color: var(--text); }
+.dash-glass { background: rgba(17, 15, 12, .68); box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.dash-body { padding-top: 8px; }
+/* Key colour: the chart is drawn in the brand amber, today at full strength. */
+.dash-trend .spark-bar { fill: color-mix(in oklch, var(--jebi-action) 34%, transparent); }
+.dash-trend .spark-today { fill: var(--jebi-action); }
+.dash-tiles .stat:nth-child(2) { box-shadow: inset 0 1px 0 var(--jebi-action); }
+/* Card pictures: standalone squares, 8px like the other small media. */
+.dash-thumb { display: inline-block; flex: none; border-radius: 8px; object-fit: cover; background: var(--jebi-surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+/* The most-run card: picture on top, filling whatever height the pair gives it; the panel clips it. */
+.dash-top { display: flex; flex-direction: column; overflow: hidden; padding: 0; min-height: 0; }
+.dash-top-art { position: relative; flex: 1; min-height: 150px; background: var(--jebi-surface-2); }
+.dash-top-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.dash-top-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(20, 18, 16, .85)); }
+.dash-top-tag { position: absolute; left: 12px; top: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; background: rgba(11, 10, 8, .72); box-shadow: inset 0 0 0 1px rgba(245, 242, 234, .14); font-size: 13px; color: var(--text); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.dash-top-body { display: grid; gap: 14px; padding: 16px 20px 20px; }
+.dash-top-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.dash-top-figs dd { margin: 4px 0 0; font: 500 24px/1.15 var(--jebi-font-mono); letter-spacing: -0.02em; }
+@media (max-width: 959px) { .dash-top-art { flex: none; height: 180px; } }
 /* Side by side, the two panels share one height; the runs' pager keeps to the bottom edge. */
 .dash-runs-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .dash-pager { display: flex; align-items: center; gap: 6px; }

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -17,6 +18,7 @@ import { useNow } from "../_components/stats/LiveStatus";
 import { StatTiles, TotalsSkeleton } from "../_components/stats/StatBits";
 import { TrendChart } from "../_components/stats/Trend";
 import { Earnings } from "../points/Earnings";
+import { HeroStage } from "../_components/landing/HeroStage";
 
 type CreatorCardsStats = CreatorCards & { source: StatsSource };
 
@@ -53,13 +55,31 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
     retry: 1,
   });
 
+  // Card pictures (the cards list already carries them), for thumbnails and the most-run card.
+  const origin = useOrigin();
+  const cardList = useQuery({
+    queryKey: ["cards", "creator", account],
+    queryFn: () => getJson<{ items: { shortId: string; icon: string }[] }>(`/api/cards?creator=${account}&limit=50`),
+    enabled: !!account,
+    staleTime: 60_000,
+  });
+  const pictures = new Map((cardList.data?.items ?? []).map((c) => [c.shortId, c.icon]));
+  const first = stats.data?.cards[0];
+  const top = first && first.runs > 0 ? first : undefined;
+
   return (
-    <div className="container-page page">
-      <header>
-        <h1 className="h-page dash-in" style={{ "--i": 0 } as React.CSSProperties}>Dashboard</h1>
-        <p className="lede dash-in mt-3" style={{ "--i": 1 } as React.CSSProperties}>How your cards are doing.</p>
+    <>
+    <HeroStage className="points-stage">
+      <div className="points-scene" aria-hidden="true">
+        <div className="points-scene-art"><Image src="/img/hero.jpg" alt="" fill preload sizes="100vw" quality={75} /></div>
+        <div className="points-scene-light" />
+      </div>
+      <header className="container-page dash-hero">
+        <p className="live hero-in mb-4"><span className="seed-dot" aria-hidden="true" /> Creator dashboard</p>
+        <h1 className="h-display hl-line"><span style={{ "--i": 1 } as React.CSSProperties}>Dashboard</span></h1>
+        <p className="lede hero-in mt-4" style={{ "--i": 2 } as React.CSSProperties}>Runs, runners, MOI and commission for every card you published, updated live.</p>
         {viewAccount && (
-          <p className="callout dash-in mt-6 max-w-2xl" style={{ "--i": 2 } as React.CSSProperties} data-testid="viewing-other">
+          <p className="callout dash-glass hero-in mt-6 max-w-2xl" style={{ "--i": 3 } as React.CSSProperties} data-testid="viewing-other">
             <Icon name="info" />
             <span>
               {own ? <>This is your connected wallet, <span className="num">{shortAddress(viewAccount)}</span>.</>
@@ -71,11 +91,12 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
           <p className="callout callout-warn mt-6 max-w-2xl" role="alert"><Icon name="warn" /><span>That link has no valid wallet address. Showing your own wallet instead.</span></p>
         )}
       </header>
-
+    </HeroStage>
+    <div className="container-page page dash-body">
       {!mounted && !viewAccount ? (
         <ConnectSkeleton />
       ) : !address ? (
-        <section className="dash-in mt-10 grid max-w-xl justify-items-start gap-4" style={{ "--i": 2 } as React.CSSProperties} aria-label="Connect a wallet">
+        <section className="dash-in grid max-w-xl justify-items-start gap-4" style={{ "--i": 2 } as React.CSSProperties} aria-label="Connect a wallet">
           <p className="text-[15px] leading-6 text-text-muted">
             Connect the wallet you publish cards with to see their runs, the wallets that ran them, the MOI you were credited and the commission they earned.
           </p>
@@ -89,24 +110,27 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
         </section>
       ) : (
         <>
-          <Overview stats={stats} />
-          <CardsSection stats={stats} />
-          <div className="dash-pair mt-12">
-            <section aria-labelledby="earnings-title" className="panel points-card points-earnings" id="earnings">
+          <Overview stats={stats} aside={
+            <section aria-labelledby="earnings-title" className="panel points-card points-earnings dash-in" style={{ "--i": 3 } as React.CSSProperties} id="earnings">
               <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
               <Earnings account={address} canWithdraw={own} onConnect={connect} />
             </section>
-            <RecentRuns account={account!} />
+          } />
+          <CardsSection stats={stats} pictures={pictures} />
+          <div className={`dash-pair mt-12${top || !stats.data ? " dash-pair-wide" : ""}`}>
+            <RecentRuns account={account!} pictures={pictures} />
+            {!stats.data ? <TopCardSkeleton /> : top && <TopCard c={top} picture={pictures.get(top.shortId)} origin={origin} />}
           </div>
         </>
       )}
     </div>
+    </>
   );
 }
 
 type StatsQuery = ReturnType<typeof useQuery<CreatorCardsStats>>;
 
-function Overview({ stats }: { stats: StatsQuery }) {
+function Overview({ stats, aside }: { stats: StatsQuery; aside: React.ReactNode }) {
   const d = stats.data;
   if (stats.isError && !d) {
     return (
@@ -119,31 +143,34 @@ function Overview({ stats }: { stats: StatsQuery }) {
   }
   const t = d?.totals;
   // No cards: the cards section says so, four zeros and an empty chart would add nothing.
-  if (t && t.cards === 0) return null;
+  if (t && t.cards === 0) return <div className="mt-10 max-w-xl">{aside}</div>;
   const anyRecent = !!d && d.trend.counts.some((c) => c > 0);
   return (
     <>
-      <section aria-labelledby="totals" className="mt-10">
+      <section aria-labelledby="totals">
         <h2 id="totals" className="sr-only">Totals</h2>
         {!t ? <TotalsSkeleton /> : (
           <StatTiles className="dash-tiles" items={[
             { label: "Cards", value: <CountUp value={t.cards} from={0} />, sub: "published" },
             { label: "Runs", value: <CountUp value={t.runs} from={0} />, sub: `${fmtInt(t.last7d)} in the last 7 days` },
             { label: "Runners", value: <CountUp value={t.runners} from={0} />, sub: "excluding the creator" },
-            { label: "Creator MOI", value: <CountUp value={t.moi} from={0} />, sub: "for runs and new cards" },
+            { label: "Creator MOI", value: <CountUp value={t.moi} from={0} className="text-amber-text" />, sub: "for runs and new cards" },
           ]} />
         )}
       </section>
-      <section aria-label="Runs per day" className="mt-10">
-        {!d ? <TrendSkeleton />
-          : anyRecent ? <div className="panel panel-pad dash-trend dash-in" style={{ "--i": 2 } as React.CSSProperties}><TrendChart trend={d.trend} /></div>
-          : <p className="dash-in text-[14px] text-text-muted" data-testid="trend-empty">No runs in the last 14 days.</p>}
-      </section>
+      <div className="dash-pair dash-pair-lead mt-10">
+        <section aria-label="Runs per day" className="flex">
+          {!d ? <TrendSkeleton />
+            : anyRecent ? <div className="panel panel-pad dash-trend dash-in" style={{ "--i": 2 } as React.CSSProperties}><TrendChart trend={d.trend} /></div>
+            : <div className="panel panel-pad dash-trend-empty dash-in" data-testid="trend-empty"><span className="label">Runs per day, last 14 days (UTC)</span><p className="mt-3 text-[14px] text-text-muted">No runs in the last 14 days.</p></div>}
+        </section>
+        {aside}
+      </div>
     </>
   );
 }
 
-function CardsSection({ stats }: { stats: StatsQuery }) {
+function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<string, string> }) {
   const now = useNow(15_000);
   const origin = useOrigin();
   const d = stats.data;
@@ -164,14 +191,14 @@ function CardsSection({ stats }: { stats: StatsQuery }) {
               {d.cards.map((c, i) => (
                 <li key={c.shortId} className="dash-row dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/b/${c.shortId}`} className="perf-link dash-title min-w-0 py-2.5">{c.title}</Link>
+                    <Link href={`/b/${c.shortId}`} className="perf-link dash-title flex min-w-0 items-center gap-3 py-1.5"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link>
                     <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-none" />
                   </div>
                   <dl className="dash-figs mt-3">
                     <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} /></dd></div>
                     <div><dt className="label">7 days</dt><dd className="num text-text-muted">{fmtInt(c.last7d)}</dd></div>
                     <div><dt className="label">Runners</dt><dd className="num text-text-muted">{fmtInt(c.runners)}</dd></div>
-                    <div><dt className="label">MOI</dt><dd className="num text-text-muted">{fmtInt(c.moi)}</dd></div>
+                    <div><dt className="label">MOI</dt><dd className="num text-amber-text">{fmtInt(c.moi)}</dd></div>
                   </dl>
                   <p className="meta mt-2">
                     {c.earned.length > 0 && <span><span className="num">{earnedText(c.earned)}</span> earned</span>}
@@ -200,7 +227,7 @@ function CardsSection({ stats }: { stats: StatsQuery }) {
                 <tbody>
                   {d.cards.map((c, i) => (
                     <tr key={c.shortId} className="dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
-                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link">{c.title}</Link></td>
+                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link inline-flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
                       <td className="num perf-fig"><CountUp value={c.runs} /></td>
                       <td className="num perf-fig text-text-muted">{fmtInt(c.last7d)}</td>
                       <td className="num perf-fig text-text-muted">{fmtInt(c.runners)}</td>
@@ -211,7 +238,7 @@ function CardsSection({ stats }: { stats: StatsQuery }) {
                           </span>
                         ) : <span className="text-text-subtle">—</span>}
                       </td>
-                      <td className="num perf-fig text-text-muted">{fmtInt(c.moi)}</td>
+                      <td className="num perf-fig text-amber-text">{fmtInt(c.moi)}</td>
                       <td className="perf-when"><LastRun c={c} now={now} /></td>
                       <td className="dash-share"><CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" /></td>
                     </tr>
@@ -231,7 +258,7 @@ function LastRun({ c, now }: { c: CreatorCardRow; now: number }) {
     : <span className="text-text-subtle">No runs yet</span>;
 }
 
-function RecentRuns({ account }: { account: string }) {
+function RecentRuns({ account, pictures }: { account: string; pictures: Map<string, string> }) {
   const now = useNow(15_000);
   const runs = useQuery({
     queryKey: ["points", "runs", account, RECENT],
@@ -267,8 +294,9 @@ function RecentRuns({ account }: { account: string }) {
         ) : (
           <ul key={at} className="row-list" style={pages > 1 ? { minHeight: RUNS_PER_PAGE * RUN_ROW_PX } : undefined} data-testid="recent-runs">
             {items.map((r, i) => (
-              <li key={r.id} className={`dash-run flex items-center justify-between gap-4 py-2.5 text-[14px] ${fresh.has(r.id) ? "dash-new" : paged ? "dash-swap" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
-                <span className="min-w-0">
+              <li key={r.id} className={`dash-run flex items-center gap-3 py-2.5 text-[14px] ${fresh.has(r.id) ? "dash-new" : paged ? "dash-swap" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+                <Thumb src={pictures.get(r.shortId)} size={36} />
+                <span className="min-w-0 flex-1">
                   <Link className="link block truncate" href={`/b/${r.shortId}`}>{r.title || r.shortId}</Link>
                   <span className="meta block">
                     <time dateTime={r.createdAt} title={fmtDateTime(r.createdAt)}>{ago(r.createdAt, now)}</time>
@@ -365,6 +393,52 @@ function CardsSkeleton() {
             <div className="ml-auto flex items-center gap-8">{[0, 1, 2, 3, 4].map((k) => <div key={k} className="skeleton h-4 w-8" />)}<div className="skeleton h-4 w-14" /><div className="skeleton h-9 w-[90px] rounded-[10px]" /></div>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** A card's picture as a small square; an empty tile until the picture is known. */
+function Thumb({ src, size = 32 }: { src?: string; size?: number }) {
+  return src
+    // eslint-disable-next-line @next/next/no-img-element -- card pictures live on any allowed host
+    ? <img className="dash-thumb" src={src} alt="" width={size} height={size} loading="lazy" decoding="async" style={{ width: size, height: size }} />
+    : <span className="dash-thumb" aria-hidden="true" style={{ width: size, height: size }} />;
+}
+
+/** The card with the most runs: its picture, its figures, and a way to share it. */
+function TopCard({ c, picture, origin }: { c: CreatorCardRow; picture?: string; origin: string }) {
+  return (
+    <section aria-labelledby="top-card" className="panel dash-top dash-in" style={{ "--i": 3 } as React.CSSProperties}>
+      <div className="dash-top-art">
+        {/* eslint-disable-next-line @next/next/no-img-element -- card pictures live on any allowed host */}
+        {picture && <img src={picture} alt="" loading="lazy" decoding="async" />}
+        <p className="dash-top-tag"><span className="seed-dot" aria-hidden="true" /> Most run</p>
+      </div>
+      <div className="dash-top-body">
+        <h2 id="top-card" className="h-item"><Link href={`/b/${c.shortId}`} className="perf-link">{c.title}</Link></h2>
+        <dl className="dash-top-figs">
+          <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
+          <div><dt className="label">Runners</dt><dd className="num"><CountUp value={c.runners} from={0} /></dd></div>
+          <div><dt className="label">MOI</dt><dd className="num text-amber-text"><CountUp value={c.moi} from={0} /></dd></div>
+        </dl>
+        <div className="flex gap-2">
+          <Link href={`/b/${c.shortId}`} className="btn btn-light btn-sm btn-touch flex-1">Open card</Link>
+          <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-1" />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TopCardSkeleton() {
+  return (
+    <div className="panel dash-top" role="status" aria-label="Loading your most run card">
+      <div className="dash-top-art skeleton" style={{ borderRadius: 0 }} />
+      <div className="dash-top-body">
+        <div className="flex h-6 items-center"><div className="skeleton h-4 w-3/5" /></div>
+        <div className="dash-top-figs">{[0, 1, 2].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="skeleton mt-1 h-7 w-10" /></div>)}</div>
+        <div className="flex gap-2"><div className="skeleton h-11 flex-1 rounded-[10px] min-[821px]:h-9" /><div className="skeleton h-11 flex-1 rounded-[10px] min-[821px]:h-9" /></div>
       </div>
     </div>
   );
