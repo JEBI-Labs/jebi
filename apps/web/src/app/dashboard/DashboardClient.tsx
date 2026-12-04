@@ -20,8 +20,9 @@ import { Earnings } from "../points/Earnings";
 
 type CreatorCardsStats = CreatorCards & { source: StatsSource };
 
-/** Recent runs shown under the table. */
-const RECENT = 10;
+/** Recent runs: the latest this many are read, and shown a page at a time. */
+const RECENT = 50;
+const RUNS_PER_PAGE = 5;
 
 const earnedText = (earned: EarnedAmount[]) => earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(", ");
 
@@ -238,15 +239,19 @@ function RecentRuns({ account }: { account: string }) {
     retry: 1,
   });
   // The endpoint pages oldest first; newest first here.
-  const items = runs.data ? [...runs.data.items].reverse() : [];
-  const fresh = useFreshIds(runs.data ? items.map((r) => r.id) : undefined);
+  const all = runs.data ? [...runs.data.items].reverse() : [];
+  const fresh = useFreshIds(runs.data ? all.map((r) => r.id) : undefined);
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(all.length / RUNS_PER_PAGE));
+  const at = Math.min(page, pages - 1);
+  const items = all.slice(at * RUNS_PER_PAGE, (at + 1) * RUNS_PER_PAGE);
   return (
     <section aria-labelledby="recent-runs" className="panel points-card dash-in" style={{ "--i": 1 } as React.CSSProperties}>
       <div className="points-card-head">
         <h2 id="recent-runs" className="h-item">Recent runs</h2>
         <span className="meta">By other wallets</span>
       </div>
-      {runs.isLoading ? <RowsSkeleton rows={5} label="Loading recent runs" />
+      {runs.isLoading ? <RowsSkeleton rows={RUNS_PER_PAGE} label="Loading recent runs" />
         : runs.isError ? (
           <div className="callout callout-danger items-center" role="alert">
             <Icon name="alert" /><span className="flex-1">Recent runs could not be loaded.</span>
@@ -255,7 +260,7 @@ function RecentRuns({ account }: { account: string }) {
         ) : items.length === 0 ? (
           <p className="text-[14px] text-text-muted">No runs by other wallets in the last 30 days.</p>
         ) : (
-          <ul className="row-list" data-testid="recent-runs">
+          <ul key={at} className="row-list" data-testid="recent-runs">
             {items.map((r, i) => (
               <li key={r.id} className={`dash-run flex items-center justify-between gap-4 py-2.5 text-[14px] ${fresh.has(r.id) ? "dash-new" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <span className="min-w-0">
@@ -270,7 +275,16 @@ function RecentRuns({ account }: { account: string }) {
             ))}
           </ul>
         )}
-      <p className="points-card-foot meta">Runs verified for points in the last 30 days.</p>
+      <div className="points-card-foot dash-runs-foot">
+        <p className="meta">Runs verified for points in the last 30 days{all.length >= RECENT ? `, latest ${RECENT}` : ""}.</p>
+        {pages > 1 && (
+          <nav className="dash-pager" aria-label="Recent runs pages">
+            <span className="meta num" aria-live="polite">{at * RUNS_PER_PAGE + 1}–{Math.min(all.length, (at + 1) * RUNS_PER_PAGE)} of {all.length}</span>
+            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => setPage(at - 1)} disabled={at === 0} aria-label="Newer runs"><Icon name="arrow-left" size={14} /></button>
+            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => setPage(at + 1)} disabled={at >= pages - 1} aria-label="Older runs"><Icon name="arrow-right" size={14} /></button>
+          </nav>
+        )}
+      </div>
     </section>
   );
 }
