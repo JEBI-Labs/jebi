@@ -88,7 +88,11 @@ Several blocks on one shared (target, selector) that differ only in a fixed argu
 agent buys: one `CurveMarketV5.buy` for every agent id) cannot be told apart by the router's event.
 Fix every such argument in one block (agent id, quote args and sweep together, never separate
 creator params that could disagree), and list the block in `routedCalldataChecked` and the batch
-evidence in `apps/web/src/lib/points.ts` (see `matchPabalBuyLogs`).
+evidence in `apps/web/src/lib/points.ts` (see `curveBuyOf` / `matchCurveBuyLogs`). The same holds for
+a token-routed block whose output token is a creator param on a shared target (`sae.launchpad.buy`:
+one launchpad `buy(token, …)` for every token, and `TokenCallRouted` names no token): a token route
+that sweeps a creator param is calldata-checked automatically, but its batch evidence (the market's
+trade event for that token and the swept transfer to the executor) must be added to `curveBuyOf`.
 
 A block whose target is a generic entry point (a router `execute`, a `multicall`-like function) must
 be a **program block**: write its program with `encoded` args, so points compare the whole decoded

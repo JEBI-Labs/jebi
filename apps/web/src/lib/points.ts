@@ -32,10 +32,15 @@
  *    and exactly the block's sweep) as well as direct. In a batch the receipt must show the buy:
  *    the market's Trade(agentId, trader, isBuy = true, tokens > 0) by the executor (direct) or the
  *    router (routed), and at most that many agent tokens transferred to the executor.
+ *  - an SAE LAUNCHPAD BUY (`sae.launchpad.buy`) goes to the shared launchpad's buy(token, …) with
+ *    the token a creator param, and TokenCallRouted names no token: routed, the `data` inside
+ *    routeToken must be buy(the card's token, amount > 0, minimum > 0) with tETH in and exactly the
+ *    card's token swept; in a batch the launchpad's Trade(token, router, isBuy) and at most that
+ *    many of the card's token swept to the executor (as for Pabal).
  *  - a relayed (sponsored) transaction is credited to the account that signed it, recorded server-side.
  */
 import {
-  decodeAbiParameters, decodeEventLog, decodeFunctionData, encodeAbiParameters, keccak256, parseAbi, parseAbiParameters, slice, stringToBytes,
+  decodeAbiParameters, decodeEventLog, decodeFunctionData, encodeAbiParameters, isAddress, keccak256, parseAbi, parseAbiParameters, slice, stringToBytes,
   zeroAddress,
   type AbiFunction, type AbiParameter, type Hex,
 } from 'viem';
@@ -310,30 +315,74 @@ function matchProgramLogs(want: { swap: LogWant; take: LogWant }, logs: Log[], u
 }
 
 /**
- * A Pabal agent buy's batch evidence: the market's Trade for the card's agent, a buy, by `trader`
- * (the executor direct, the router routed), and a transfer of that agent's token to the executor
- * (from the market direct, from the router's sweep routed) no larger than what the Trade bought.
- * Marks both logs used; null = evidenced, else the reason. Not a Pabal buy: undefined.
+ * SAE launchpad's trade event, read from real buys and a simulated sell (the source is unverified):
+ * Trade(address indexed token, address indexed trader, bool isBuy, bool, uint256 tETH, uint256
+ * tokens, uint256, uint256). On a buy `tokens` is what the trader received.
  */
-function matchPabalBuyLogs(m: StageModel, executor: string, trader: string, logs: Log[], used: Set<number>): string | null | undefined {
-  const agent = m.block ? pabalAgentOf(m.block.id) : undefined;
-  if (!agent) return undefined;
-  const reason = 'the buy this step must make for your account (this agent on Pabal, the tokens paid to you) is not in the transaction';
-  // Trade is emitted alike by buy, buyWithMessage and buyETH, so the log cannot name the path.
-  // That is acceptable: each is a real buy of this agent by `trader`. Through the router only
+const T_SAE_TRADE = '0x99d46e351c0f7df6082a7ea291c5780a48b20cf5f1cad750964c8098a7ee580a';
+
+/**
+ * A curve buy whose market is shared by many tokens (one Pabal agent; the SAE launchpad token the
+ * creator picked): the market, its Trade log keyed to this token, how to read "a buy of N tokens"
+ * from its data, and the token paid out. Not such a block: undefined.
+ */
+function curveBuyOf(m: StageModel): { market: string; topic0: string; key: string; token: string; bought: (data: Hex) => bigint } | undefined {
+  if (!m.block) return undefined;
+  const agent = pabalAgentOf(m.block.id);
+  if (agent) {
+    // Trade(uint256 indexed agentId, address indexed trader, bool isBuy, uint256 tokenAmount, …)
+    return {
+      market: PARTNER_ADDRESSES.pabalCurveMarket.toLowerCase(), topic0: T_PABAL_TRADE, key: pad(BigInt(agent.agentId).toString(16)), token: agent.token.toLowerCase(),
+      bought: (data) => {
+        const [isBuy, tokens] = decodeAbiParameters(parseAbiParameters('bool, uint256, uint256, uint256, uint256'), data);
+        return isBuy ? tokens : 0n;
+      },
+    };
+  }
+  if (m.block.id === 'sae.launchpad.buy') {
+    const token = String(m.creatorParams.token ?? '');
+    if (!isAddress(token)) return undefined;
+    return {
+      market: PARTNER_ADDRESSES.saeLaunchpad.toLowerCase(), topic0: T_SAE_TRADE, key: pad(token), token: token.toLowerCase(),
+      bought: (data) => {
+        const [isBuy, , , tokens] = decodeAbiParameters(parseAbiParameters('bool, bool, uint256, uint256, uint256, uint256'), data);
+        return isBuy ? tokens : 0n;
+      },
+    };
+  }
+  return undefined;
+}
+
+/**
+ * A shared-market curve buy's batch evidence (see curveBuyOf): the market's Trade for the card's
+ * token, a buy, by `trader` (the executor direct, the router routed), and a transfer of that token
+ * to the executor (from the market direct, from the router's sweep routed) no larger than what the
+ * Trade bought. The router's TokenCallRouted names no token, so without this a routed buy of any
+ * token on the same market would pass. Marks both logs used; null = evidenced, else the reason.
+ * Not such a block: undefined.
+ */
+function matchCurveBuyLogs(m: StageModel, executor: string, trader: string, logs: Log[], used: Set<number>): string | null | undefined {
+  const c = curveBuyOf(m);
+  if (!c) return undefined;
+  const reason = m.block!.id === 'sae.launchpad.buy'
+    ? 'the buy this step must make for your account (the card’s token on the SAE launchpad, the tokens paid to you) is not in the transaction'
+    : 'the buy this step must make for your account (this agent on Pabal, the tokens paid to you) is not in the transaction';
+  // A Pabal Trade is emitted alike by buy, buyWithMessage and buyETH, so the log cannot name the
+  // path. That is acceptable: each is a real buy of this agent by `trader`. Through the router only
   // `buy` is allowed; buyETH reverts on this market (PUSD has no deposit()); buyWithMessage is a
   // `buy` that also posts a message. buybackBuy is the buyback vault's own (trader = the vault).
-  const trade: LogWant = { address: PARTNER_ADDRESSES.pabalCurveMarket.toLowerCase(), topics: [T_PABAL_TRADE, pad(BigInt(agent.agentId).toString(16)), pad(trader)] };
-  const from = trader === executor ? PARTNER_ADDRESSES.pabalCurveMarket : trader;
-  const take: LogWant = { address: agent.token.toLowerCase(), topics: [T_TRANSFER, pad(from), pad(executor)], positive: true };
+  // The SAE launchpad's Trade likewise only says this token was bought by `trader`.
+  const trade: LogWant = { address: c.market, topics: [c.topic0, c.key, pad(trader)] };
+  const from = trader === executor ? c.market : trader;
+  const take: LogWant = { address: c.token, topics: [T_TRANSFER, pad(from), pad(executor)], positive: true };
   const buys: Array<{ i: number; out: bigint }> = [];
   for (let i = 0, skip = new Set(used); ; ) {
     i = findLog(logs, skip, trade);
     if (i < 0) break;
     skip.add(i);
     try {
-      const [isBuy, tokens] = decodeAbiParameters(parseAbiParameters('bool, uint256, uint256, uint256, uint256'), (logs[i].data ?? '0x') as Hex);
-      if (isBuy && tokens > 0n) buys.push({ i, out: tokens });
+      const out = c.bought((logs[i].data ?? '0x') as Hex);
+      if (out > 0n) buys.push({ i, out });
     } catch { /* not a Trade */ }
   }
   for (let i = 0, skip = new Set(used); ; ) {
@@ -350,11 +399,12 @@ function matchPabalBuyLogs(m: StageModel, executor: string, trader: string, logs
 
 /**
  * Whether (target, selector) alone cannot identify what a routed stage ran, so the forwarded
- * calldata is compared too: a program block (generic entry point), or a Pabal agent buy (one
- * market function shared by every agent).
+ * calldata is compared too: a program block (generic entry point), a Pabal agent buy (one market
+ * function shared by every agent), or a token route that sweeps a creator-picked token (the SAE
+ * launchpad's buy(token, …): the router event names neither the token nor the sweep).
  */
 function routedCalldataChecked(b: BlockDef): boolean {
-  return hasEncodedArgs(b) || !!pabalAgentOf(b.id);
+  return hasEncodedArgs(b) || !!pabalAgentOf(b.id) || !!b.tokenRoute?.sweep?.some((t) => typeof t !== 'string');
 }
 
 /** viem decodes named tuples as objects; make everything positional and lowercase for comparison. */
@@ -762,9 +812,10 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
           const why = matchProgramLogs(program, logs, used);
           if (why) return { stage: m.t.index, credited: false, reason: why };
         }
-        // A Pabal buy through the router: the market traded the card's agent for the router.
-        const pabal = matchPabalBuyLogs(m, executor, r!, logs, used);
-        if (pabal) return { stage: m.t.index, credited: false, reason: pabal };
+        // A shared-market buy through the router (a Pabal agent, an SAE launchpad token): the market
+        // traded the card's token for the router, and the router swept it to the executor.
+        const curve = matchCurveBuyLogs(m, executor, r!, logs, used);
+        if (curve) return { stage: m.t.index, credited: false, reason: curve };
         used.add(hit);
         return { stage: m.t.index, credited: true };
       }
@@ -775,8 +826,8 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
       const why = matchProgramLogs(program, logs, used);
       return why ? { stage: m.t.index, credited: false, reason: why } : { stage: m.t.index, credited: true };
     }
-    const pabal = matchPabalBuyLogs(m, executor, executor, logs, used);
-    if (pabal !== undefined) return pabal ? { stage: m.t.index, credited: false, reason: pabal } : { stage: m.t.index, credited: true };
+    const curve = matchCurveBuyLogs(m, executor, executor, logs, used);
+    if (curve !== undefined) return curve ? { stage: m.t.index, credited: false, reason: curve } : { stage: m.t.index, credited: true };
     if (m.legacy?.kind === 'transfer' || m.block?.abi === '') {
       return { stage: m.t.index, credited: false, reason: 'a plain ETH send cannot be evidenced in a batch' };
     }
