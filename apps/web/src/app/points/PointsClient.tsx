@@ -271,7 +271,7 @@ function NextUp({ program, loading, requiresX }: { program?: MoiProgramState; lo
           <li className="points-next">
             <span className="mission-mark text-amber-text"><Icon name="grid" /></span>
             <span className="min-w-0"><span className="block text-[14px]">{weekly.title}</span><progress aria-label={weekly.title} className="moi-meter mt-2 max-w-40" value={Math.min(weekly.progress ?? 0, weekly.target)} max={weekly.target} /></span>
-            <span className="num text-[13px] text-text-muted">{needsX ? "–" : `${Math.min(weekly.progress ?? 0, weekly.target)}/${weekly.target}`}</span>
+            {!needsX && <span className="num text-[13px] text-text-muted">{`${Math.min(weekly.progress ?? 0, weekly.target)}/${weekly.target}`}</span>}
           </li>
           {!needsX && (next ? (
             <li className="points-next">

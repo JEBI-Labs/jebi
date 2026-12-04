@@ -877,7 +877,10 @@ html.scroll-locked { overflow: hidden; }
 .spotlight-cards a:hover { border-color: var(--line-strong); }
 .spotlight-cards a svg { margin-inline-start: auto; flex-shrink: 0; }
 @media (max-width: 680px) {
-  .spotlight-cards { display: flex; overflow-x: auto; padding-bottom: 4px; }
+  /* A swipe row: it fades out at the clipped edge, with room for the last card to scroll clear. */
+  .spotlight-cards { display: flex; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .spotlight-cards::-webkit-scrollbar { display: none; }
+  .spotlight-cards::after { content: ""; flex: 0 0 18px; }
   .spotlight-cards li { flex: 0 0 min(75%, 220px); }
 }
 /* /points board (redesign A): hero figures and "Next up", then cards in a 7/5 grid. */
