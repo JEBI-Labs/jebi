@@ -621,7 +621,9 @@ html.scroll-locked { overflow: hidden; }
 .deck { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 480px; margin: 0 auto; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .deck[data-embedded="true"] { flex: none; height: 640px; overflow: visible; }
 .deck-tabs { width: 100%; padding: 4px 8px 8px; display: flex; align-items: center; gap: 4px; }
-.deck-tabs .tabs { flex: 1; min-width: 0; }
+.deck-tabs .tabs { flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+/* Room after the last tab, so it scrolls clear of the fade. */
+.deck-tabs .tabs::after { content: ""; flex: 0 0 20px; }
 /* The card fills the stack, but only up to the height at which its photograph still reaches the
    text (the photograph is at most 460px tall): on a very tall screen the stack stops growing and
    the stack and the counter sit in the middle of the space instead. The 8px above the cards is a
@@ -729,6 +731,8 @@ html.scroll-locked { overflow: hidden; }
 .points-page { padding-top: 0; }
 .points-stage { position: relative; isolation: isolate; overflow: hidden; }
 .points-hero { padding-block: clamp(42px, 6vw, 88px) clamp(34px, 5vw, 72px); }
+/* Stacked: the board's own top padding is the gap, so the panels sit one block gap apart. */
+@media (max-width: 959px) { .points-hero { padding-bottom: 8px; } }
 .points-scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .points-scene-art {
   position: absolute; inset: 0;
@@ -861,7 +865,7 @@ html.scroll-locked { overflow: hidden; }
   .leaderboard-page-number { display: none; }
   .leaderboard-page-compact { display: block; padding: 0 4px; color: var(--text-muted); font-size: 12px; }
 }
-.moi-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 4px; border: 1px solid var(--badge-rim); border-radius: 7px; color: var(--badge-ink); background: var(--badge-fill); font-size: 11px; line-height: 1.3; }
+.moi-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 4px; border: 1px solid var(--badge-rim); border-radius: 8px; color: var(--badge-ink); background: var(--badge-fill); font-size: 11px; line-height: 1.3; }
 .moi-badge-mark { display: grid; flex: none; place-items: center; width: 14px; height: 14px; }
 @media (min-width: 960px) {
   .genesis-wallet .genesis-paths { margin-top: auto; }
@@ -886,7 +890,7 @@ html.scroll-locked { overflow: hidden; }
 .points-figs .meta { white-space: nowrap; }
 .points-fig { font: 500 44px/1 var(--jebi-font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .points-glass {
-  min-width: 0; padding: 16px; border-radius: 18px;
+  min-width: 0; padding: 16px; border-radius: 20px;
   background: color-mix(in srgb, var(--surface-raised) 82%, transparent);
   box-shadow: inset 0 0 0 1px var(--line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
@@ -952,6 +956,7 @@ html.scroll-locked { overflow: hidden; }
 .genesis-card .genesis-metrics .genesis-x { font-size: 15px; line-height: clamp(20px, 3vw, 28px); }
 .genesis-card .genesis-art-controls { display: none; }
 .points-glass { align-self: start; }
+@media (min-width: 601px) { .points-glass { padding: 20px; } }
 .genesis-card .genesis-foot { padding-top: 14px; border-top: 1px solid var(--line); }
 @media (min-width: 960px) {
   .points-hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); }
@@ -1296,8 +1301,8 @@ html.scroll-locked { overflow: hidden; }
 /* Side by side, the stills start 0.6 s apart (--fx-i is the cell's index). Registered as a time so
    EarnTicker reads the resolved delay. */
 @property --fx-delay { syntax: "<time>"; inherits: true; initial-value: 0s; }
-.fx-cell { --cell-r: 16px; --cell-pad: 6px; --fx-delay: calc(var(--fx-i, 0) * 0.6s); display: flex; flex-direction: column; min-width: 0; padding: var(--cell-pad) var(--cell-pad) 16px; border-radius: var(--cell-r); }
-@media (min-width: 640px) { .fx-cell { --cell-r: 24px; --cell-pad: 8px; padding-bottom: 22px; } }
+.fx-cell { --cell-r: 20px; --cell-pad: 6px; --fx-delay: calc(var(--fx-i, 0) * 0.6s); display: flex; flex-direction: column; min-width: 0; padding: var(--cell-pad) var(--cell-pad) 16px; border-radius: var(--cell-r); }
+@media (min-width: 640px) { .fx-cell { --cell-pad: 8px; padding-bottom: 22px; } }
 /* Concentric: the still's radius is the cell's minus the padding between them. */
 .fx-still {
   --still-r: calc(var(--cell-r) - var(--cell-pad));
@@ -1323,7 +1328,9 @@ html.scroll-locked { overflow: hidden; }
 }
 
 .fx-canvas {
-  --inner-r: max(3px, calc(var(--still-r) - var(--in)));
+  /* Concentric with the still, but never under 0.6em: a drawn card with square corners reads as a
+     different object from the real card. */
+  --inner-r: max(0.6em, calc(var(--still-r) - var(--in)));
   --lift: oklch(0.255 0.009 75);  /* one step lighter than the still: depth on dark */
   position: absolute; inset: 0; font-size: calc(100cqw / 24); color: var(--text);
   font-family: var(--jebi-font-sans); line-height: 1.3; white-space: nowrap;
@@ -1480,7 +1487,7 @@ html.scroll-locked { overflow: hidden; }
 /* 4. Creators earn on every run (EarnTicker adds a run every 2.8 s while on screen) */
 .fx4 { display: flex; flex-direction: column; padding: var(--in); }
 .fx4-head { display: flex; align-items: center; gap: 0.6em; font-size: 1em; color: var(--text-subtle); }
-.fx4-tag { padding: 0.3em 0.6em; border-radius: max(3px, calc(var(--inner-r) - 0.3em)); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-muted); }
+.fx4-tag { padding: 0.3em 0.6em; border-radius: max(4px, calc(var(--inner-r) - 0.3em)); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-muted); }
 .fx4-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .fx4-total { display: flex; align-items: baseline; gap: 0.35em; margin-top: 0.9em; }
 .fx4-fig { font: 500 2.7em/1 var(--jebi-font-mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }

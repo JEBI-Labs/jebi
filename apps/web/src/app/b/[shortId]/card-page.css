@@ -153,7 +153,7 @@
    never hides under them. The facts line keeps a row of its own below. */
 @media (max-width: 480px) {
   .cp { --cp-top: 52px; --cp-reserve: 104px; --cp-card-max: 780px; }
-  .cp-top { padding-inline: 12px 8px; }
+  .cp-top { padding-inline: var(--gutter); }
   .cp-stage { gap: 10px; padding: 0 8px 16px; }
   .cp-card, .cp-under { max-width: none; }
   .cp-under { padding-inline: 4px; }

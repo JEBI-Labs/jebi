@@ -181,7 +181,7 @@ export function ExploreClient({ blocks }: { blocks: BlockLite[] }) {
             {(q || project || verifiedOnly) && <span className="seed-dot absolute right-2 top-2" aria-hidden="true" />}
           </button>
         </div>
-        {!searching && <CardSpotlight className="mx-auto w-full max-w-[480px] px-3 pb-2" />}
+        {!searching && <CardSpotlight className="mx-auto w-full max-w-[480px] px-5 pb-2" />}
         <SwipeDeck
           key={deckKey}
           items={filtered}

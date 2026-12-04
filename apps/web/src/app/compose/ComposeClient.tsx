@@ -559,7 +559,7 @@ export function ComposeClient({
               <BakCard variant="full" pictureBase={CARD_PICTURES} imageOrigins={IMAGE_ORIGINS} meta={preview} state={{ phase: "idle" }} onExecute={() => {}} onRetry={() => {}} preview />
             </div>
           ) : (
-            <div className="not-yet mx-auto flex aspect-[4/5] max-w-[360px] flex-col items-center justify-center gap-2 p-8 text-center" style={{ borderRadius: 24 }}>
+            <div className="not-yet mx-auto flex aspect-[4/5] max-w-[360px] flex-col items-center justify-center gap-2 p-8 text-center">
               <p className="h-item text-text-muted">Your card appears here</p>
               <p className="text-[14px] text-text-subtle">Add a block to start.</p>
             </div>

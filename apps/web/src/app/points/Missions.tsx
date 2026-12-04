@@ -95,7 +95,7 @@ export function Missions({ account, program, loading, locked, onConnect, linkX }
         <span className="meta num">{locked ? "Preview" : program ? `${all.filter(isDone).length}/${all.length} done` : ""}</span>
       </div>
       {locked === "connect" && (
-        <div className="callout mb-3 items-center"><Icon name="wallet" /><span className="flex-1">Connect your wallet to track missions.</span><button type="button" className="btn btn-light btn-sm" onClick={onConnect}>Connect wallet</button></div>
+        <div className="callout mb-3 flex-wrap items-center"><Icon name="wallet" /><span className="flex-1 basis-[12rem]">Connect your wallet to track missions.</span><button type="button" className="btn btn-light btn-sm" onClick={onConnect}>Connect wallet</button></div>
       )}
       {locked === "link-x" && (
         <div className="callout mb-3 items-center"><Icon name="info" /><span className="flex-1">Link X to verify your account for the MOI program.</span>{linkX}</div>
