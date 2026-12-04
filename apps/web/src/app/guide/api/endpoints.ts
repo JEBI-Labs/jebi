@@ -167,7 +167,7 @@ export const GROUPS: Group[] = [
   }],
   "nextCursor": "hzsymyn8"
 }`,
-        responseNotes: ["executions counts verified runs: one per confirmed transaction credited with points.", "nextCursor is null on the last page."],
+        responseNotes: ["executions is the card's run count, the same number its page and the block dashboard show: every run through JebiRouter, plus verified runs that did not go through it.", "nextCursor is null on the last page."],
         errors: [{ status: "400", when: "invalid limit, invalid creator, invalid cursor" }],
         rate: "read",
         curl: `curl "$BASE/api/cards?limit=1"`,

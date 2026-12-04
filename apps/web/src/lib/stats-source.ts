@@ -228,6 +228,17 @@ export async function statsSnapshot(): Promise<Snapshot> {
   return state.inflight;
 }
 
+/**
+ * The snapshot for a caller that cannot wait for a cold one (a page render, a list): the current
+ * one when it is ready within `waitMs`, else the previous one however old, else null (none built
+ * yet, or the build failed). The rebuild keeps running for the next caller.
+ */
+export async function statsSnapshotWithin(waitMs: number): Promise<Snapshot | null> {
+  const fresh = statsSnapshot().catch(() => null);
+  const first = await Promise.race([fresh, new Promise<undefined>((r) => setTimeout(() => r(undefined), waitMs))]);
+  return first === undefined ? state.snapshot : first;
+}
+
 /** The `source` block every stats response carries: what was read, from where, and when. */
 export function sourceOf(s: Snapshot) {
   return {

@@ -1,8 +1,9 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { checkDojang, POINT_REASONS } from "@jebi/core";
+import { checkDojang } from "@jebi/core";
 import { readCardUserCount } from "@/lib/moi-spotlight";
+import { cardRunCount } from "@/lib/card-runs";
 import { prisma } from "@/lib/db";
 import { toGetResponse } from "@/lib/call-logic";
 import { baseUrl, demoAttestations, giwaClient, router, routerV2 } from "@/lib/server-config";
@@ -51,7 +52,7 @@ export default async function Page({ params }: PageParams) {
   const loaded = await loadMeta(shortId);
   if (!loaded) notFound();
   const [executions, cardUsers] = await Promise.all([
-    prisma.pointEvent.count({ where: { shortId, reason: POINT_REASONS.execute } }),
+    cardRunCount(shortId),
     readCardUserCount(shortId),
   ]);
   return <BakClient meta={loaded.meta} shortId={shortId} executions={executions} createdAt={loaded.createdAt} picture={loaded.picture} cardUsers={cardUsers} />;
