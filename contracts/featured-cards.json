@@ -42,6 +42,24 @@
       "description": "A three-step chain call: bridge Sepolia ETH to GIWA, wrap it into WETH, then buy tAMM on Ammora.",
       "picture": "chain",
       "stages": [{ "blockId": "giwa.bridge.deposit-eth" }, { "blockId": "giwa.weth.wrap" }, { "blockId": "ammora.tamm.buy" }]
+    },
+    {
+      "title": "Turn ETH into Sentora USD",
+      "description": "A chain call in two steps: buy USDC with ETH on Giwater, then deposit it into the Sentora USD vault. In step 2, deposit up to the USDC you just bought. Amounts incl. fee.",
+      "picture": "chain",
+      "stages": [{ "blockId": "giwater.swap.eth-buy", "params": { "token": "0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814" } }, { "blockId": "giwater.sentusd.deposit" }]
+    },
+    {
+      "title": "Buy BTC with ETH",
+      "description": "Swap ETH for test BTC on Giwater. You choose the amount and see the minimum you receive before you confirm. Amount incl. fee.",
+      "picture": "seed",
+      "stages": [{ "blockId": "giwater.swap.eth-buy", "params": { "token": "0x1f6e6ffb0fC879CEC28830531C6Ec710F6110A7E" } }]
+    },
+    {
+      "title": "Put ETH into Yuzu Syrup",
+      "description": "A chain call in two steps: buy USDC with ETH on Giwater, then deposit it into the Yuzu Syrup vault. In step 2, deposit up to the USDC you just bought. Amounts incl. fee.",
+      "picture": "tip",
+      "stages": [{ "blockId": "giwater.swap.eth-buy", "params": { "token": "0xC7aA29e2FcB71c6396650F8Cc76dDA20714A5814" } }, { "blockId": "giwater.yzsyrup.deposit" }]
     }
   ]
 }
