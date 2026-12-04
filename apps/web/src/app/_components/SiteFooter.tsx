@@ -23,6 +23,7 @@ export function SiteFooter() {
             <li><Link className="hover:text-text" href="/explore">Cards</Link></li>
             <li><Link className="hover:text-text" href="/compose">Compose</Link></li>
             <li><Link className="hover:text-text" href="/points">Points</Link></li>
+            <li><Link className="hover:text-text" href="/dashboard">Dashboard</Link></li>
             <li><Link className="hover:text-text" href="/registry">Block registry</Link></li>
             <li><Link className="hover:text-text" href="/registry/performance">Block performance</Link></li>
           </ul>

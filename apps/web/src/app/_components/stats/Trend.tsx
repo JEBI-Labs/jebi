@@ -45,7 +45,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
     <figure className="trend" aria-labelledby={`${id}-cap`}>
       <figcaption id={`${id}-cap`} className="flex items-baseline justify-between gap-4">
         <span className="label">Runs per day, last {n} days (UTC)</span>
-        <span className="num text-[13px] text-text-muted" aria-live="polite">{days[shown]}: {trend.counts[shown]} {trend.counts[shown] === 1 ? "run" : "runs"}</span>
+        <span className="num whitespace-nowrap text-[13px] text-text-muted" aria-live="polite">{days[shown]}: {trend.counts[shown]} {trend.counts[shown] === 1 ? "run" : "runs"}</span>
       </figcaption>
       <div className="trend-plot mt-3">
         <span className="trend-max num" aria-hidden="true">{max}</span>
