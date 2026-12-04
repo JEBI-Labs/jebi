@@ -48,10 +48,13 @@ export function Address({ value, align = "start", href }: { value: string; align
   );
 }
 
-/** Counts from the previous value to the new one when a figure changes. */
-export function CountUp({ value, className }: { value: number; className?: string }) {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
+/**
+ * Counts from the previous value to the new one when a figure changes. `from` sets where the very
+ * first count starts (e.g. 0 to count a figure up as it arrives); by default it shows the value as is.
+ */
+export function CountUp({ value, className, from: start0 }: { value: number; className?: string; from?: number }) {
+  const [shown, setShown] = useState(start0 ?? value);
+  const from = useRef(start0 ?? value);
   useEffect(() => {
     const start = from.current;
     if (start === value) return;

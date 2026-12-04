@@ -2,14 +2,14 @@
 
 import { formatAmount, type AssetAmount } from "../../_lib/stats-client";
 
-export interface Tile { label: string; value: string; sub?: string }
+export interface Tile { label: string; value: React.ReactNode; sub?: string }
 
 /** A row of headline figures: the value in mono, its label and one plain line of context. */
-export function StatTiles({ items }: { items: Tile[] }) {
+export function StatTiles({ items, className = "" }: { items: Tile[]; className?: string }) {
   return (
-    <ul className="stat-grid">
-      {items.map((t) => (
-        <li key={t.label} className="stat">
+    <ul className={`stat-grid ${className}`}>
+      {items.map((t, i) => (
+        <li key={t.label} className="stat" style={{ "--i": i } as React.CSSProperties}>
           <span className="label block">{t.label}</span>
           <span className="stat-fig num block" data-testid={`stat-${t.label.toLowerCase().replace(/\W+/g, "-")}`}>{t.value}</span>
           {t.sub && <span className="mt-1 block text-[13px] text-text-subtle">{t.sub}</span>}

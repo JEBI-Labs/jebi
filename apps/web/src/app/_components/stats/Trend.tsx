@@ -55,7 +55,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
           {trend.counts.map((c, i) => {
             const h = c === 0 ? 0 : Math.max(3, (c / max) * H);
             return (
-              <g key={i} onMouseEnter={() => setHover(i)}>
+              <g key={i} onMouseEnter={() => setHover(i)} style={{ "--i": i } as React.CSSProperties}>
                 <rect x={i * slot} y={0} width={slot} height={H + pad} fill="transparent" />
                 <rect x={i * slot + (slot - bw) / 2} y={H + pad - h} width={bw} height={h} rx="3" className={`spark-bar${i === shown ? " spark-today" : ""}`} />
               </g>
