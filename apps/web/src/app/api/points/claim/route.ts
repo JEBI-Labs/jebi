@@ -55,10 +55,10 @@ export async function POST(req: NextRequest) {
 
     const clients = (id: number) => clientFor(id) as unknown as ReceiptClient | undefined;
     const common = { blink, txHash, router, routerV2, clientFor: clients, createdAt: blink.createdAt, stampSchemaUid };
-    const ledger = async (v: { executor: string; chainId: number; stage: number; units: number; free: boolean; minedAt?: Date }) => {
+    const ledger = async (v: { executor: string; chainId: number; stage: number; units: number; free: boolean; freeUnits?: number; minedAt?: Date }) => {
       const r = await recordClaim(prisma, {
         txHash, shortId: blink.shortId, creator: blink.creator, executor: v.executor, chainId: v.chainId,
-        stage: v.stage, units: v.units, free: v.free, minedAt: v.minedAt, legacyCard: blink.legacy,
+        stage: v.stage, units: v.units, free: v.free, freeUnits: v.freeUnits, minedAt: v.minedAt, legacyCard: blink.legacy,
       }, CONFIG.points);
       if (r.status === 'already' && r.shortId !== blink.shortId) return { conflict: true as const };
       logEvent('points_claim', { shortId: blink.shortId, txHash, executor: v.executor, units: v.units, free: v.free, status: r.status, capped: r.status === 'credited' ? r.capped.join('; ') : '' });
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       try {
         const batch = await verifyBatchExecution({ ...common, stages });
         const credited = batch.stages.filter((s) => s.credited);
-        const w = await ledger({ executor: batch.executor, chainId: batch.chainId, stage: credited[0].stage, units: credited.length, free: batch.free, minedAt: batch.minedAt });
+        const w = await ledger({ executor: batch.executor, chainId: batch.chainId, stage: credited[0].stage, units: credited.length, free: batch.free, freeUnits: batch.freeStages, minedAt: batch.minedAt });
         if (w.conflict) return fail('this transaction was already credited to another card', 409);
         return json({ txHash: batch.txHash, alreadyClaimed: w.alreadyClaimed, batch: true, executor: batch.executor, chainId: batch.chainId, stages: batch.stages, credited: w.credited, capped: w.capped });
       } catch (e) {

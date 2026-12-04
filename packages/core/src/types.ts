@@ -63,6 +63,8 @@ export interface CallParameter {
   /** Length bounds of the (trimmed) value, in UTF-16 code units as the server counts them. */
   minLength?: number;
   maxLength?: number;
+  /** The most UTF-8 bytes the (trimmed) value may take (a contract's `bytes(s).length` bound). */
+  maxBytes?: number;
   /** The rule in plain words, e.g. "Use lowercase letters, numbers and hyphens, 3–32 characters." */
   hint?: string;
   /**

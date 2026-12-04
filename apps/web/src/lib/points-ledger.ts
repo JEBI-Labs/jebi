@@ -6,7 +6,8 @@
  *
  * Limits (rolling 24 h, lib/config.ts PointsLimits), counted in "units" = credited stages:
  *  - executor: at most perAccountDaily units, perAccountPerCardDaily units on one card, and
- *    freePerAccountDaily units of steps that move no value (free mints, faucets, sponsored steps);
+ *    freePerAccountDaily units of steps that move no value (free mints, faucets, sponsored steps),
+ *    counted per step: in a batch each free step counts, whatever the other steps paid;
  *  - creator: at most perCardDaily units per card and perCreatorDaily units over all their cards.
  * So a creator running their own card through many fresh wallets earns at most perCardDaily × 5 per
  * card per day, and the leaderboard cannot be filled by free actions.
@@ -29,7 +30,13 @@ export interface ClaimInput {
   stage: number;
   /** Credited stages in this claim (1 for a single step). */
   units: number;
+  /** Every step moved no value. */
   free: boolean;
+  /**
+   * How many of `units` moved no value (a batch may mix paid and free steps). Defaults to `units`
+   * when `free`, else 0, which is exactly the single-step rule.
+   */
+  freeUnits?: number;
   /** Verified block time. A receipt mined before an invite was accepted cannot qualify it. */
   minedAt?: Date;
   /** Legacy cards were paid their creation bonus at creation time already. */
@@ -45,16 +52,26 @@ export interface Usage {
   cardBonusPaid: boolean;
 }
 
-export interface Decided { credits: Credit[]; capped: string[] }
+export interface Decided {
+  credits: Credit[];
+  capped: string[];
+  /** Free steps credited to the executor (counted against the free cap from now on). */
+  freeUnits: number;
+}
 
 /** Pure: which credits fit the limits, given today's usage. */
 export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits, creditCreator = true): Decided {
   const capped: string[] = [];
   const exec = c.executor.toLowerCase();
   const creator = c.creator.toLowerCase();
-  let execUnits = Math.min(c.units, l.perAccountDaily - u.executorUnits, l.perAccountPerCardDaily - u.executorCardUnits);
-  if (c.free) execUnits = Math.min(execUnits, l.freePerAccountDaily - u.executorFreeUnits);
+  // Free steps first meet their own cap, step by step; paid steps are never held back by it.
+  const freeUnits = Math.min(c.units, Math.max(0, c.freeUnits ?? (c.free ? c.units : 0)));
+  const paidUnits = c.units - freeUnits;
+  const freeAllowed = Math.max(0, Math.min(freeUnits, l.freePerAccountDaily - u.executorFreeUnits));
+  let execUnits = Math.min(paidUnits + freeAllowed, l.perAccountDaily - u.executorUnits, l.perAccountPerCardDaily - u.executorCardUnits);
   execUnits = Math.max(0, execUnits);
+  // Paid steps are credited first, so the free steps credited are what is left.
+  const freeCredited = Math.max(0, execUnits - paidUnits);
   if (execUnits < c.units) capped.push('executor daily limit reached');
   const credits: Credit[] = [];
   if (execUnits > 0) credits.push({ account: exec, reason: POINT_REASONS.execute, points: MOI_POINTS.execute * execUnits });
@@ -67,7 +84,7 @@ export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits, creditCr
     // M-1: the creation bonus, once per card, on its first verified run by someone else.
     if (!c.legacyCard && !u.cardBonusPaid && execUnits > 0) credits.push(cardCreateCredit(creator));
   }
-  return { credits, capped };
+  return { credits, capped, freeUnits: freeCredited };
 }
 
 export type LedgerResult =
@@ -82,12 +99,14 @@ async function usage(tx: Tx, c: ClaimInput, now: Date): Promise<Usage> {
   const creator = c.creator.toLowerCase();
   const sum = async (where: Parameters<Tx['pointClaim']['aggregate']>[0]['where']) =>
     ((await tx.pointClaim.aggregate({ where, _sum: { executorPoints: true } }))._sum.executorPoints ?? 0) / MOI_POINTS.execute;
+  const freeSum = async (where: Parameters<Tx['pointClaim']['aggregate']>[0]['where']) =>
+    ((await tx.pointClaim.aggregate({ where, _sum: { freePoints: true } }))._sum.freePoints ?? 0) / MOI_POINTS.execute;
   const creatorSum = async (where: Parameters<Tx['pointEvent']['aggregate']>[0]['where']) =>
     ((await tx.pointEvent.aggregate({ where, _sum: { points: true } }))._sum.points ?? 0) / MOI_POINTS.creatorExecute;
   const [executorUnits, executorCardUnits, executorFreeUnits, cardCreatorUnits, creatorUnits, bonus] = await Promise.all([
     sum({ executor: exec, createdAt: { gte: since } }),
     sum({ executor: exec, shortId: c.shortId, createdAt: { gte: since } }),
-    sum({ executor: exec, free: true, createdAt: { gte: since } }),
+    freeSum({ executor: exec, createdAt: { gte: since } }),
     creatorSum({ shortId: c.shortId, reason: POINT_REASONS.creatorExecute, createdAt: { gte: since } }),
     creatorSum({ account: creator, reason: POINT_REASONS.creatorExecute, createdAt: { gte: since } }),
     tx.pointEvent.findFirst({ where: { shortId: c.shortId, reason: POINT_REASONS.cardCreate }, select: { id: true } }),
@@ -115,7 +134,7 @@ export async function recordClaim(db: PrismaClient, c: ClaimInput, limits: Point
     }
     const d = decideCredits(c, await usage(tx, c, now), limits, creditCreator);
     const execPoints = d.credits.find((x) => x.reason === POINT_REASONS.execute)?.points ?? 0;
-    await tx.pointClaim.create({ data: { txHash, shortId: c.shortId, executor: c.executor.toLowerCase(), chainId: c.chainId, free: c.free, executorPoints: execPoints, createdAt: now } });
+    await tx.pointClaim.create({ data: { txHash, shortId: c.shortId, executor: c.executor.toLowerCase(), chainId: c.chainId, free: c.free, executorPoints: execPoints, freePoints: d.freeUnits * MOI_POINTS.execute, createdAt: now } });
     d.credits.push(...await qualifyReferral(tx, { ...c, txHash }, execPoints, now, requireX));
     for (const cr of d.credits) {
       await tx.pointEvent.create({

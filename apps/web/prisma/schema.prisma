@@ -60,6 +60,9 @@ model PointClaim {
   free           Boolean  @default(false)
   /// Points actually credited to the executor (0 when a daily limit applied).
   executorPoints Int      @default(0)
+  /// The part of executorPoints earned by steps that moved no value: what the free-step cap counts
+  /// (a batch can mix paid and free steps).
+  freePoints     Int      @default(0)
   createdAt      DateTime @default(now())
 
   @@index([executor, createdAt])

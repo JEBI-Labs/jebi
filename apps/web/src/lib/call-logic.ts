@@ -8,7 +8,7 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS, KNOWN_TOKEN_DECIMALS,
-  ammoraPrecheck, hasAmmoraPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
+  ammoraPrecheck, hasAmmoraPrecheck, pabalPrecheck, hasPabalPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
@@ -104,12 +104,13 @@ const registrarOf = (p: KindParams) => (same(p.registrar, LEGACY_NAMES) ? JEBI_N
  * what is typed before anything is sent. The server checks the same rules again.
  */
 function textParameter(
-  p: CallParameter, rule: { label: string; pattern?: string; minLength?: number; maxLength?: number },
+  p: CallParameter, rule: { label: string; pattern?: string; minLength?: number; maxLength?: number; maxBytes?: number },
 ): CallParameter {
   const out: CallParameter = { ...p };
   if (rule.pattern) out.pattern = rule.pattern;
   if (rule.minLength !== undefined) out.minLength = rule.minLength;
   if (rule.maxLength !== undefined) out.maxLength = rule.maxLength;
+  if (rule.maxBytes !== undefined) out.maxBytes = rule.maxBytes;
   const hint = textRuleHint(rule);
   if (hint) out.hint = hint;
   return out;
@@ -589,7 +590,7 @@ export function toPostResponse(
 }
 
 /**
- * Live pre-check of the stage a POST would build (see @jebi/core ammoraPrecheck): throws a 409
+ * Live pre-check of the stage a POST would build (see @jebi/core ammoraPrecheck, pabalPrecheck): throws a 409
  * CallError with a plain message when the chain says the call would be rejected, so the card shows
  * it before any approval. Unreadable chain or a broken card: no-op (toPostResponse reports those).
  */
@@ -603,13 +604,14 @@ export async function precheckPost(
   try {
     const stages = readChainStages(parseParams(blink), opts.registry ?? blockRegistry);
     const { stage, block: b } = stages[readPostStage(query, stages.length)];
-    if (!hasAmmoraPrecheck(b)) return;
+    if (!hasAmmoraPrecheck(b) && !hasPabalPrecheck(b)) return;
     block = b;
     target = blockTarget(b, stage.params, query);
   } catch {
     return;
   }
-  const message = await ammoraPrecheck(client, { block, target, account, now });
+  const input = { block, target, account, now };
+  const message = hasPabalPrecheck(block) ? await pabalPrecheck(client, input) : await ammoraPrecheck(client, input);
   if (message) throw new CallError(message, 409);
 }
 

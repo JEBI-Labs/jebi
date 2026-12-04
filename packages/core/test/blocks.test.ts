@@ -62,8 +62,12 @@ describe('seed registry', () => {
       'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit',
       'giwater.swap.eth-buy',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
+      'pabal.pusd.claim', 'pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp', 'pabalrace.horse.enter', 'pabalrace.horse.spur',
     ]);
-    expect(blockRegistry.blocks.every((b) => b.project.verified)).toBe(true);
+    // Every project is vetted except Pabal (no site tied to its contracts, one EOA owns PUSD and the market).
+    expect(blockRegistry.blocks.filter((b) => !b.project.verified).map((b) => b.id)).toEqual([
+      'pabal.pusd.claim', 'pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp', 'pabalrace.horse.enter', 'pabalrace.horse.spur',
+    ]);
   });
   it('routability: JEBI transfer and mint, and the Giwater ETH buy (explicit recipient, spends only what reaches it)', () => {
     const routable = blockRegistry.blocks.filter((b) => b.routable).map((b) => b.id);
