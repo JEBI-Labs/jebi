@@ -153,7 +153,7 @@
    never hides under them. The facts line keeps a row of its own below. */
 @media (max-width: 480px) {
   .cp { --cp-top: 52px; --cp-reserve: 104px; --cp-card-max: 780px; }
-  .cp-top { padding-inline: 12px 8px; }
+  .cp-top { padding-inline: var(--gutter); }
   .cp-stage { gap: 10px; padding: 0 8px 16px; }
   .cp-card, .cp-under { max-width: none; }
   .cp-under { padding-inline: 4px; }
@@ -192,6 +192,17 @@
   .cp .cp-card .jebi-bak--amount .jebi-bak__figure-input { height: 32px; }
   .cp .cp-card .jebi-bak--amount .jebi-bak__metaline { margin-bottom: 10px; }
   .cp .cp-card .jebi-bak__description { -webkit-line-clamp: 1; }
+}
+
+/* ---- Wide but short (an unfolded foldable held sideways, a short laptop window): the card keeps
+   its width, so it gives up height the way the phone card does and its button stays on the
+   first screen. */
+@media (min-width: 481px) and (max-height: 760px) {
+  .cp-stage { gap: 10px; padding-top: 0; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__stages { display: none; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__steps { display: flex; }
+  .cp .cp-card .jebi-bak--detail .jebi-bak__description { display: -webkit-box; -webkit-line-clamp: 2; overflow: hidden; }
+  .cp .cp-card .jebi-bak--detail.jebi-bak--full .jebi-bak__bottom { margin-top: 0; padding-top: clamp(56px, 12svh, 96px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
