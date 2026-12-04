@@ -50,11 +50,13 @@ export function Spinner() {
 export type CalloutTone = 'neutral' | 'warn' | 'danger' | 'success';
 const TONE_ICON: Record<CalloutTone, IconName> = { neutral: 'info', warn: 'warn', danger: 'alert', success: 'check' };
 
-export function Callout({ tone = 'neutral', title, children, links, testId, role }: {
+export function Callout({ tone = 'neutral', title, children, links, action, testId, role }: {
   tone?: CalloutTone;
   title?: ReactNode;
   children?: ReactNode;
   links?: Array<{ label: string; href: string }>;
+  /** A button under the text (e.g. "Got it" on a one-time hint). */
+  action?: ReactNode;
   testId?: string;
   role?: 'alert' | 'status' | 'note';
 }) {
@@ -73,6 +75,7 @@ export function Callout({ tone = 'neutral', title, children, links, testId, role
             ))}
           </p>
         )}
+        {action && <div className="jx-callout__action">{action}</div>}
       </div>
     </div>
   );

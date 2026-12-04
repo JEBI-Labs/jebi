@@ -716,6 +716,10 @@ single-stage check above runs with `stage` (or the first of `stages`). Logic:
 
 `GET /api/points?account=0x…&limit=` → `{ account, total, eventCount, events[] }`;
 `GET /api/points/leaderboard?limit=` → `{ leaderboard: [{ rank, account, points }] }`.
+`GET /api/points/runs?account=0x…&since=ISO&after=&limit=` → `{ account, now, next, items: [{ id, shortId, title, moi, bonus, createdAt }] }`:
+verified runs of the account's cards by other wallets, ascending, 30 days at most, `limit` 1–50 per page (default 50)
+(`apps/web/src/lib/creator-runs.ts`). Poll with `since` = the previous newest `createdAt` minus a
+margin and dedupe by `id`, because claims can commit out of `createdAt` order.
 
 Remaining limits (accepted): a creator can still earn bounded creator points by running their own
 card from fresh wallets that spend real value (at most 20 runs per card per day), and a routed

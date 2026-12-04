@@ -6,8 +6,7 @@
  * The values are the dark set of design/tokens.css (system "Rail"): one warm near-black, cream
  * text, hairlines. Amber is the card's action, the seed and points earned; nothing else.
  */
-export const TOKENS = `
-:host {
+export const TOKEN_VARS = `
   /* brand constants (design/tokens.css, system "Rail") */
   --jebi-ink: #0B0A08;
   --jebi-cream: #F5F2EA;
@@ -69,8 +68,20 @@ export const TOKENS = `
   --jebi-card-warning-bg: var(--jebi-warn-bg);
   --jebi-card-danger: var(--jebi-danger);
   --jebi-card-amber-text: var(--jebi-amber);
-}
 `;
+
+/** The tokens for our shadow roots. Extension pages (the toolbar popup) put TOKEN_VARS under :root. */
+export const TOKENS = `
+:host {${TOKEN_VARS}}
+`;
+
+/**
+ * Toolbar badge colours (amber on ink). The badge API takes a hex string or an RGBA array, not a
+ * CSS colour, so these are plain hex constants kept in step with --jebi-amber / --jebi-ink by
+ * hand; they are not derived from TOKEN_VARS, which may move to OKLCH.
+ */
+export const BADGE_BG = '#F0AE3C';
+export const BADGE_TEXT = '#0B0A08';
 
 /**
  * The points line under a card (pending / already credited / failed). Credited points show in

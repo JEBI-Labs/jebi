@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isUserRejection } from '../../../utils/bridge';
 import { chainName, explorerAddressUrl, GIWA_ID, SEPOLIA_ID, shortAddress } from '../../../utils/chains';
-import { api, apiError, isBackgroundError } from '../../../utils/messages';
+import { api, apiError, dismissPinHint, isBackgroundError, notifyStatus } from '../../../utils/messages';
 import { SITE } from '../config';
 import { disconnectWallet, refreshWallet, switchChain, switchWallet, useWallet } from '../wallet';
 import { CopyButton, WalletPrompt } from './common';
-import { SkeletonRows } from '../ui/kit';
+import { Callout, SkeletonRows } from '../ui/kit';
 
 interface PointEvent { reason: string; points: number; txHash: string | null; shortId: string | null; createdAt: string }
 interface PointsBody { account: string; total: number; eventCount: number; events: PointEvent[] }
@@ -49,6 +49,19 @@ export function MeTab() {
     void refreshWallet();
   }, []);
 
+  // One-time hint: the run badge is invisible until HEUNGBU is pinned (Chrome has no API to pin).
+  const [pinHint, setPinHint] = useState(false);
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    void notifyStatus().then((res) => {
+      if (alive && !isBackgroundError(res) && res?.showPinHint) setPinHint(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [account]);
+
   if (!account) {
     return (
       <div>
@@ -65,6 +78,16 @@ export function MeTab() {
   const onKnownChain = wallet.chainId === GIWA_ID || wallet.chainId === SEPOLIA_ID;
   return (
     <div data-testid="me-tab">
+      {pinHint && (
+        <Callout testId="pin-hint" title="Pin HEUNGBU to see new runs of your cards on the toolbar." action={
+          <button type="button" className="jx-btn jx-btn--sm" onClick={() => {
+            setPinHint(false);
+            void dismissPinHint();
+          }}>Got it</button>
+        }>
+          <p>Open the puzzle-piece menu next to the address bar and pin HEUNGBU. The badge counts runs until you mark them read.</p>
+        </Callout>
+      )}
       <div className="jx-box">
         <div className="jx-row">
           <span className="jx-dot jx-dot--on" aria-hidden="true" />

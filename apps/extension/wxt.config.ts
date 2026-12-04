@@ -36,8 +36,14 @@ export default defineConfig({
     return {
       name: 'JEBI — HEUNGBU',
       description: 'Run, compose and share JEBI cards right in your X timeline (GIWA Sepolia).',
-      // storage: the chosen wallet (MetaMask, OKX Wallet, …) is remembered across tabs and reloads.
-      permissions: ['storage'],
+      permissions: [
+        // storage: the chosen wallet (MetaMask, OKX Wallet, …) is remembered across tabs and reloads,
+        // and the run badge keeps its per-wallet read state (utils/notify).
+        'storage',
+        // alarms: the run badge checks /api/points/runs about every five minutes, on the API host above.
+        'alarms',
+      ],
+      // The toolbar popup (entrypoints/popup) adds `action.default_popup`; WXT writes it from the entrypoint.
       host_permissions: [
         ...new Set([
           'https://x.com/*',

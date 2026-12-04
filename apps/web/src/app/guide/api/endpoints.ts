@@ -361,6 +361,36 @@ export const GROUPS: Group[] = [
         tryIt: `/api/points?account=${ACCOUNT}&limit=2`,
       },
       {
+        id: "points-runs",
+        method: "GET",
+        path: "/api/points/runs",
+        title: "Runs of a creator's cards",
+        summary: "Verified runs of the cards one wallet created, by other wallets, over the last 30 days, oldest first. HEUNGBU's toolbar badge reads this.",
+        params: [
+          { name: "account", type: "query, address", note: "Required. The creator; send it lowercase." },
+          { name: "since", type: "query, ISO time", note: "Runs created at or after this time. Omit it only on the first request for an account: you then get the latest limit runs." },
+          { name: "after", type: "query, cursor", note: "The previous page's next, to page within one poll." },
+          { name: "limit", type: "query, 1–50", note: "Runs per page. Default 50; larger values are clamped to 50." },
+        ],
+        response: `{
+  "account": "0x664bb672e306dc304adae5f0d0663844feb74984",
+  "now": "2026-12-03T10:05:00.000Z",
+  "next": null,
+  "items": [
+    { "id": "0x49e9…914e", "shortId": "7k0q4qqn", "title": "…", "moi": 25, "bonus": 20, "createdAt": "2026-12-03T10:00:00.000Z" }
+  ]
+}`,
+        responseNotes: [
+          "Runs are verified claims by wallets other than the creator. moi may be 0.",
+          "Pass since = the previous newest createdAt minus a margin, and dedupe by id: claims can commit slightly out of order.",
+          "id is the transaction hash. bonus is the creation bonus when this run paid it, else 0. now is server time.",
+        ],
+        errors: [{ status: "400", when: "invalid account / invalid since / invalid after / invalid limit" }],
+        rate: "read",
+        curl: `curl "$BASE/api/points/runs?account=${ACCOUNT.toLowerCase()}"`,
+        tryIt: `/api/points/runs?account=${ACCOUNT.toLowerCase()}`,
+      },
+      {
         id: "leaderboard",
         method: "GET",
         path: "/api/points/leaderboard",

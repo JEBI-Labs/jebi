@@ -24,6 +24,7 @@ export const UI_CSS = `
 .jx-callout a:hover { text-decoration-color: var(--jebi-text); }
 .jx-callout__links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; }
 .jx-callout__links a { display: inline-flex; align-items: center; gap: 4px; }
+.jx-callout__action { margin: 10px 0 0; }
 .jx-callout--warn { background: var(--jebi-warn-bg); box-shadow: none; }
 .jx-callout--warn > .jx-ico, .jx-callout--warn .jx-callout__title { color: var(--jebi-warn); }
 .jx-callout--danger > .jx-ico, .jx-callout--danger .jx-callout__title { color: var(--jebi-danger); }

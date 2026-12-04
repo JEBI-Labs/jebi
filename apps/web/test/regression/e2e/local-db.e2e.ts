@@ -245,3 +245,33 @@ describe('REGRESSION e2e (throwaway database, real handlers, real GIWA reads)', 
     expect(JSON.stringify(r.body)).not.toMatch(/0x[0-9a-fA-F]{64}/);
   });
 });
+
+describe('GET /api/points/runs on PostgreSQL (opt-in)', () => {
+  it('lists runs of the creator’s cards by other wallets, with MOI, the bonus, titles and ascending order', async () => {
+    const runs = (await import('../../../src/app/api/points/runs/route')).GET as Handler;
+    const creator = rnd().address; // checksummed, as a card stores what was posted
+    const lower = creator.toLowerCase();
+    const shortId = `r${Date.now().toString(36)}`.slice(0, 8);
+    await prisma.blink.create({ data: { shortId, template: 'chain', creator, title: 'Runs probe', description: 'd', icon: 'http://localhost:3330/card-icon.png', params: JSON.stringify({ stages: [{ blockId: 'jebi.nft.mint', params: {} }] }) } });
+    const base = Date.now();
+    const claimFor = (executor: string, i: number) => lib.recordClaim(prisma, {
+      txHash: `0x${(base * 10 + i).toString(16).padStart(64, '0')}`, shortId, creator, executor, chainId: 91342, stage: 0, units: 1, free: false, legacyCard: false,
+    }, lib.CONFIG.points, new Date(base - 60_000 + i * 1000));
+    expect((await claimFor(lower, 0)).status).toBe('credited'); // a self-run: never listed
+    for (const [i, e] of [rnd().address, rnd().address, rnd().address].entries()) await claimFor(e, i + 1);
+
+    const first = await get(runs, `/api/points/runs?account=${lower}`);
+    expect(first.status).toBe(200);
+    expect(first.body.items).toHaveLength(3);
+    expect(first.body.items.map((r: { moi: number; bonus: number }) => [r.moi, r.bonus])).toEqual([[25, 20], [5, 0], [5, 0]]);
+    expect(first.body.items[0]).toMatchObject({ shortId, title: 'Runs probe', id: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+    const times = first.body.items.map((r: { createdAt: string }) => r.createdAt);
+    expect([...times].sort()).toEqual(times);
+
+    const since = new Date(Date.parse(times[1]) - 1).toISOString();
+    const later = await get(runs, `/api/points/runs?account=${lower}&since=${encodeURIComponent(since)}`);
+    expect(later.body.items.map((r: { id: string }) => r.id)).toEqual(first.body.items.slice(1).map((r: { id: string }) => r.id));
+    expect((await get(runs, '/api/points/runs?account=nope')).status).toBe(400);
+    expect((await get(runs, `/api/points/runs?account=${lower}&after=zz!`)).status).toBe(400);
+  });
+});
