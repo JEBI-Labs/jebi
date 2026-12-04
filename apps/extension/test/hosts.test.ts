@@ -26,6 +26,15 @@ describe('cardHosts', () => {
   });
 });
 
+describe('production host permissions (the run badge adds none)', () => {
+  it('stays the four JEBI hosts from deploy/env/extension.production.env.example', () => {
+    const hosts = cardHosts('https://jebi.app', 'www.jebi.app,api.jebi.app,jebi-app.onrender.com');
+    expect(hostPermissionPatterns(hosts)).toEqual([
+      'https://jebi.app/*', 'https://www.jebi.app/*', 'https://api.jebi.app/*', 'https://jebi-app.onrender.com/*',
+    ]);
+  });
+});
+
 describe('hostPermissionPatterns', () => {
   it('uses https for public hosts and http for localhost, without ports', () => {
     expect(hostPermissionPatterns(['www.jebi.app', 'jebi.app', 'localhost:3000'])).toEqual([

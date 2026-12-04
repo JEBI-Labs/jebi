@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { browser } from 'wxt/browser';
 import { toHexQuantity, type RpcRead, type TxPayload } from '@jebi/core';
 import { callBridge, onBridgeEvent } from '../../utils/bridge';
-import { isBackgroundError, rpc } from '../../utils/messages';
+import { isBackgroundError, rpc, walletSeen } from '../../utils/messages';
 import { GIWA_ID } from '../../utils/chains';
 import { raceReceipt } from '../../utils/flashblocks';
 import { FLASHBLOCKS_ON, PAYMASTER_SERVICE_URL } from './config';
@@ -36,9 +36,18 @@ let snapshot: WalletSnapshot = { status: 'checking', account: null, chainId: nul
 const listeners = new Set<() => void>();
 let ready: Promise<boolean> = Promise.resolve(false);
 
+let lastSeen: string | null = null;
+
 function set(patch: Partial<WalletSnapshot>) {
   snapshot = { ...snapshot, ...patch };
   listeners.forEach((l) => l());
+  // The run badge follows the wallet connected here (connect, refresh and accountsChanged all land
+  // in set). Once per address per page; the worker ignores a repeat of its current address.
+  const account = snapshot.status === 'connected' ? snapshot.account?.toLowerCase() ?? null : null;
+  if (account && account !== lastSeen) {
+    lastSeen = account;
+    walletSeen(account);
+  }
 }
 
 export const getWallet = () => snapshot;

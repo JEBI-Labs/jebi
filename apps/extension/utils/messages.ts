@@ -18,7 +18,23 @@ export type BackgroundRequest =
   /** Any JEBI API path (`/api/...`). Never throws on non-2xx: the status comes back with the body. */
   | { kind: 'api'; method: 'GET' | 'POST'; path: string; body?: unknown }
   /** A card icon as a data: URL — X's CSP blocks most image hosts but allows data: images. */
-  | { kind: 'icon'; url: string };
+  | { kind: 'icon'; url: string }
+  /** The wallet address the content script sees (run badge). Accepted from x.com top frames only. */
+  | { kind: 'wallet-seen'; account: string }
+  /** Run badge state for the panel's Me tab: whether to show the one-time pin hint. x.com only. */
+  | { kind: 'notify-status' }
+  /** The pin hint was dismissed. x.com only. */
+  | { kind: 'notify-pin-dismiss' };
+
+/** Messages only the toolbar popup may send (the worker checks sender.url). */
+export type PopupRequest =
+  /** Poll now unless the last success is under a minute old or a backoff is running. */
+  | { kind: 'notify-refresh' }
+  | { kind: 'notify-mark-read' }
+  | { kind: 'notify-stop' }
+  | { kind: 'notify-start' };
+
+export interface NotifyStatus { showPinHint: boolean }
 
 export interface ApiResponse<T = unknown> {
   status: number;
@@ -83,3 +99,10 @@ export function apiError(res: ApiResponse<unknown>): string {
 
 /** Card icon as a data: URL, or `{ error }` (the caller falls back to the JEBI mark). */
 export const iconData = (url: string) => send<{ dataUrl: string }>({ kind: 'icon', url });
+
+/** Tells the worker which wallet is connected on x.com (fire and forget; the run badge follows it). */
+export const walletSeen = (account: string) => void send<null>({ kind: 'wallet-seen', account });
+
+export const notifyStatus = () => send<NotifyStatus>({ kind: 'notify-status' });
+
+export const dismissPinHint = () => send<null>({ kind: 'notify-pin-dismiss' });

@@ -1,9 +1,14 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
-import type { BackgroundRequest } from '../utils/messages';
+import type { BackgroundRequest, NotifyStatus, PopupRequest } from '../utils/messages';
 import { GIWA_ID, RPC_URLS } from '../utils/chains';
 import { DEFAULT_API_BASE } from '../utils/hosts';
 import { flashblocksRpc } from '../utils/flashblocks';
+import {
+  ALARM_NAME, badgeState, due, FRESH_MS, isPopup, isXTopFrame, markAllRead, NOTIFY_KEY, POLL_MINUTES, pollAccount, readState,
+  switchAccount, wantsPinHint, type FetchResult, type NotifyState,
+} from '../utils/notify';
+import { BADGE_BG, BADGE_TEXT } from './x.content/theme';
 
 /**
  * Network relay for the content script.
@@ -11,6 +16,10 @@ import { flashblocksRpc } from '../utils/flashblocks';
  * Everything that needs a host permission lives here: the JEBI API, the GIWA and Sepolia RPCs, and
  * unwrapping t.co redirects. Handlers never throw across the message boundary — errors are
  * returned as `{ error }` so the card can render them.
+ *
+ * It also keeps the run badge (docs/extension.md "Run badge"): an alarm every five minutes asks
+ * /api/points/runs for new runs of the current wallet's cards, and the toolbar badge shows the
+ * unread count. State lives in storage (utils/notify), never in worker variables.
  */
 
 const API_BASE = (import.meta.env.WXT_API_BASE || DEFAULT_API_BASE).replace(/\/+$/, '');
@@ -135,12 +144,168 @@ async function handle(request: BackgroundRequest): Promise<unknown> {
   }
 }
 
+// ---- run badge ----------------------------------------------------------------------------
+
+/** chrome.action (MV3) or browser_action (Firefox MV2). */
+type ActionApi = {
+  setBadgeText(d: { text: string }): Promise<void>;
+  setBadgeBackgroundColor(d: { color: string }): Promise<void>;
+  setBadgeTextColor?(d: { color: string }): Promise<void>;
+  setTitle(d: { title: string }): Promise<void>;
+  getUserSettings?(): Promise<{ isOnToolbar?: boolean }>;
+};
+const actionApi = (): ActionApi | undefined =>
+  ((browser as unknown as { action?: ActionApi; browserAction?: ActionApi }).action ??
+    (browser as unknown as { browserAction?: ActionApi }).browserAction);
+
+async function loadNotify(): Promise<NotifyState> {
+  try {
+    return readState((await browser.storage.local.get(NOTIFY_KEY))[NOTIFY_KEY]);
+  } catch {
+    return readState(null);
+  }
+}
+
+/** Every read-modify-write of the state runs in this queue, so two events never interleave. */
+let queue: Promise<unknown> = Promise.resolve();
+function update(fn: (s: NotifyState) => NotifyState | Promise<NotifyState>): Promise<NotifyState> {
+  const run = queue.then(async () => {
+    const next = await fn(await loadNotify());
+    await browser.storage.local.set({ [NOTIFY_KEY]: next });
+    await renderBadge(next);
+    return next;
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function renderBadge(state: NotifyState): Promise<void> {
+  const action = actionApi();
+  if (!action) return;
+  const { text, title } = badgeState(state);
+  try {
+    await action.setBadgeBackgroundColor({ color: BADGE_BG });
+    await action.setBadgeTextColor?.({ color: BADGE_TEXT });
+    await action.setBadgeText({ text });
+    await action.setTitle({ title });
+  } catch {
+    /* badge APIs missing on this browser: nothing to draw */
+  }
+}
+
+/** Chrome may clear alarms on restart and clears them on update: recreate a missing one. */
+async function ensureAlarm(): Promise<void> {
+  try {
+    if (!(await browser.alarms.get(ALARM_NAME))) {
+      await browser.alarms.create(ALARM_NAME, { periodInMinutes: POLL_MINUTES, delayInMinutes: 1 });
+    }
+  } catch {
+    /* alarms unavailable */
+  }
+}
+
+async function fetchRuns(path: string): Promise<FetchResult> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' } });
+  const ra = Number(res.headers.get('retry-after'));
+  return { status: res.status, body: await readJson(res), retryAfter: Number.isFinite(ra) && ra > 0 ? ra : null };
+}
+
+/** Polls the current account when it is due (`minAgeMs`: also skip when it succeeded that recently). */
+function tick(minAgeMs = 0): Promise<NotifyState> {
+  return update(async (state) => {
+    const account = due(state, Date.now(), minAgeMs);
+    if (!account) return state;
+    const acc = await pollAccount(account, state.byAccount[account], fetchRuns, Date.now, Math.random);
+    // The state may not change under us: every write goes through this queue.
+    const byAccount = { ...state.byAccount };
+    if (acc) byAccount[account] = acc;
+    else delete byAccount[account];
+    return { ...state, byAccount, current: acc ? state.current : null };
+  });
+}
+
+async function handleNotify(request: BackgroundRequest | PopupRequest): Promise<unknown> {
+  switch (request.kind) {
+    case 'wallet-seen': {
+      let pollNow = false;
+      await update((s) => {
+        const r = switchAccount(s, request.account, Date.now());
+        pollNow = r.pollNow;
+        return r.state;
+      });
+      if (pollNow) void tick(FRESH_MS);
+      return null;
+    }
+    case 'notify-status': {
+      const state = await loadNotify();
+      let isOnToolbar: boolean | undefined;
+      try {
+        isOnToolbar = (await actionApi()?.getUserSettings?.())?.isOnToolbar;
+      } catch {
+        isOnToolbar = undefined;
+      }
+      return { showPinHint: wantsPinHint(state, isOnToolbar) } satisfies NotifyStatus;
+    }
+    case 'notify-pin-dismiss':
+      await update((s) => ({ ...s, pinHintShown: true }));
+      return null;
+    case 'notify-refresh':
+      await tick(FRESH_MS);
+      return null;
+    case 'notify-mark-read':
+      await update((s) => (s.current && s.byAccount[s.current]
+        ? { ...s, byAccount: { ...s.byAccount, [s.current]: markAllRead(s.byAccount[s.current]) } }
+        : s));
+      return null;
+    case 'notify-stop':
+      await update((s) => ({ ...s, disabled: true }));
+      return null;
+    case 'notify-start': {
+      await update((s) => {
+        const { disabled: _off, ...rest } = s;
+        return rest;
+      });
+      void tick(FRESH_MS);
+      return null;
+    }
+    default:
+      throw new Error('unknown request');
+  }
+}
+
+const X_ONLY = new Set(['wallet-seen', 'notify-status', 'notify-pin-dismiss']);
+const POPUP_ONLY = new Set(['notify-refresh', 'notify-mark-read', 'notify-stop', 'notify-start']);
+
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    handle(message as BackgroundRequest)
+  const popupUrl = (browser.runtime.getURL as (p: string) => string)('/popup.html');
+
+  browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    const kind = (message as { kind?: unknown } | null)?.kind;
+    let work: Promise<unknown>;
+    if (typeof kind === 'string' && X_ONLY.has(kind)) {
+      work = isXTopFrame(sender, browser.runtime.id) ? handleNotify(message as BackgroundRequest) : Promise.reject(new Error('not allowed'));
+    } else if (typeof kind === 'string' && POPUP_ONLY.has(kind)) {
+      work = isPopup(sender, browser.runtime.id, popupUrl) ? handleNotify(message as PopupRequest) : Promise.reject(new Error('not allowed'));
+    } else {
+      work = handle(message as BackgroundRequest);
+    }
+    work
       .then((result) => sendResponse(result ?? null))
       .catch((e: unknown) => sendResponse({ error: e instanceof Error ? e.message : String(e) }));
     // Keeps the message channel open for the async sendResponse above.
     return true;
   });
+
+  browser.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM_NAME) void tick();
+  });
+  const wake = () => {
+    void ensureAlarm();
+    void loadNotify().then(renderBadge);
+  };
+  // Badge text is not kept across browser restarts or updates; alarms may be cleared by either.
+  browser.runtime.onStartup.addListener(wake);
+  browser.runtime.onInstalled.addListener(wake);
+  // A worker woken by a message or the alarm repairs a missing alarm and redraws, too.
+  wake();
 });

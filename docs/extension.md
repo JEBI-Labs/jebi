@@ -1,6 +1,8 @@
 # HEUNGBU — the browser extension
 
-Chrome MV3, built with [WXT](https://wxt.dev), version **1.0.0**. On x.com it does three things:
+Chrome MV3, built with [WXT](https://wxt.dev), version **1.1.0** (in Chrome Web Store review). The
+[run badge](#run-badge) is built on `main` and ships as **1.2.0** once 1.1.0 is approved; the
+version is bumped then, not before. On x.com it does three things:
 
 1. **Cards in the timeline.** It finds JEBI card links (`https://jebi.app/b/{shortId}`) in
    tweets and mounts the live card into the tweet, so a call or chain call runs without leaving
@@ -11,6 +13,9 @@ Chrome MV3, built with [WXT](https://wxt.dev), version **1.0.0**. On x.com it do
    NFT**, **View profile**.
 3. **The launcher.** A round JEBI button at the bottom right, beside X's own buttons, opens a card-sized panel over X's
    right column with four tabs: **Cards**, **Compose**, **Send** and **Me**.
+
+Off x.com, the toolbar icon carries the [run badge](#run-badge) (planned 1.2.0): the number of new
+runs of your cards, and a popup that lists the most recent ones.
 
 ## Install
 
@@ -54,8 +59,9 @@ apps/extension/
 │   │   │                            pending strip), css, fonts (Geist via FontFace), WalletPicker
 │   │   └── panel/                   launcher + panel: Panel, CardsTab, ComposeTab, SendTab, MeTab
 │   ├── keyguard.content.ts          document_start content script: installs the key guard before X's scripts run
+│   ├── popup/                       toolbar popup: runs of your cards (Popup, main, style; index.html)
 │   ├── injected.ts                  page-world script — the only code that touches window.ethereum
-│   └── background.ts                MV3 service worker — every network call
+│   └── background.ts                MV3 service worker — every network call, the run badge alarm
 ├── utils/                           pure logic, unit-tested
 │   ├── detect.ts                    link detection primitives
 │   ├── hosts.ts                     card hosts from the env, host permissions, share text
@@ -69,9 +75,10 @@ apps/extension/
 │   ├── picture.ts                   which picture a timeline card shows (preset thumbnail, fetched upload, icon)
 │   ├── bridge.ts                    content-script half of the wallet bridge
 │   ├── messages.ts                  content-script ↔ background message contract
+│   ├── notify.ts                    run badge state: cursor overlap, per-wallet read state, backoff, sender checks
 │   ├── keyguard.ts                  keeps X's single-key shortcuts from swallowing typing in JEBI inputs
 │   └── moi.ts                       handle → name → address codec
-└── test/                            vitest: detect, hosts, stages, compose, tweet, wallets, select, bridge, moi, sponsor, flashblocks, picture, keyguard
+└── test/                            vitest: detect, hosts, stages, compose, tweet, wallets, select, bridge, moi, sponsor, flashblocks, picture, keyguard, notify, popup
 ```
 
 ## Why three worlds
@@ -91,7 +98,12 @@ From [`wxt.config.ts`](../apps/extension/wxt.config.ts):
 
 - **Name** `JEBI — HEUNGBU`, description *"Run, compose and share JEBI cards right in your X
   timeline (GIWA Sepolia)."*
-- **`permissions: ['storage']`** — only to remember which wallet (MetaMask, OKX Wallet, …) the user chose. Everything else is host-scoped.
+- **`permissions: ['storage', 'alarms']`** — `storage` remembers which wallet (MetaMask, OKX
+  Wallet, …) the user chose and keeps the run badge's per-wallet state; `alarms` wakes the worker
+  about every five minutes to check for new runs. Neither shows an install warning. Everything
+  else is host-scoped. (`alarms` is new in the planned 1.2.0; 1.1.0 has `storage` only.)
+- **`action`** with `default_popup: popup.html` and `default_title: HEUNGBU`, written by WXT from
+  `entrypoints/popup/`. No `tabs`, `notifications` or `commands`.
 - **`host_permissions`** are computed at build time from the same env the content script bakes
   in, so every host whose links are detected is also a host the worker may fetch:
 
@@ -400,6 +412,10 @@ implements it. **Handlers never throw across the message boundary** — every fa
 | `api` | `{ method, path, body? }` | `{ status, ok, body }` | Any `/api/...` path on `API_BASE` (cards, registry, blinks, points, points/claim). Never throws on HTTP errors, so a `409` from the points claim can be retried. Paths outside `/api/` are refused. |
 | `rpc` | `{ method, params, chainId?, fast? }` | the JSON-RPC `result` | GIWA Sepolia by default, Ethereum Sepolia with `chainId: 11155111` (two public RPCs, tried in order). `result` may legitimately be `null` while a transaction is pending. `fast: true` (GIWA only) asks the `WXT_FLASHBLOCKS_RPC` endpoint instead, and errors when the build has none |
 | `icon` | `{ url }` | `{ dataUrl }` | A card icon as a `data:` URL (images only, 512 KB cap) |
+| `wallet-seen` | `{ account }` | `null` | Run badge: the wallet connected on x.com. Accepted only from a content script in an x.com / twitter.com top frame |
+| `notify-status` | — | `{ showPinHint }` | Run badge: whether the Me tab shows the one-time pin hint. x.com only |
+| `notify-pin-dismiss` | — | `null` | The pin hint was dismissed. x.com only |
+| `notify-refresh`, `notify-mark-read`, `notify-stop`, `notify-start` | — | `null` | Popup only (`sender.url` must be the extension's `popup.html`, with no tab) |
 
 `callFetch` surfaces the calls API's own `{ error }` message on a non-2xx, falling back to
 `Request failed ({status})`. RPC-level errors become `body.error.message`.
@@ -427,6 +443,71 @@ from either source decides what the card shows (`utils/flashblocks.ts` `raceRece
 a Flashblocks timeout or error never decides — the canonical wait does). Display only: points are
 still claimed against the server's canonical RPC, with the usual `409` retries. Unset → nothing
 changes and no extra host permission is requested.
+
+## Run badge
+
+Planned for **1.2.0** (design: a toolbar badge that counts new runs of the cards you created).
+State and logic live in [`utils/notify.ts`](../apps/extension/utils/notify.ts) (pure, unit-tested in
+`test/notify.test.ts`); the worker glue is in `background.ts`; the popup is
+[`entrypoints/popup/`](../apps/extension/entrypoints/popup/).
+
+**Which wallet.** `wallet.ts` sends `wallet-seen` whenever the connected account changes (connect,
+the silent refresh on load, and `accountsChanged`). The worker ignores it when it is already the
+current account or notifications are stopped; otherwise that account becomes current and, if its
+last successful check is over a minute old, it is checked at once. Read state is kept **per
+account**, for the three most recently used (LRU), so switching A → B → A loses nothing and
+disconnecting forgets nothing.
+
+**Trust.** The worker accepts `wallet-seen` only from a content script in the top frame of
+`https://x.com` or `https://twitter.com` (`sender.frameId === 0`, `sender.origin`), and popup
+messages only from its own `popup.html`. That proves where a message came from, not that the
+address is real: the content script learns it from page-world `postMessage` events, which any
+script on x.com can forge. The worst case is a badge that counts another address's public runs.
+
+**Polling.** An alarm named `jebi-notify` fires every 5 minutes. Its presence is checked at the top
+level of the worker and in `onStartup` / `onInstalled` (Chrome may clear alarms on restart and
+clears them on update). One tick for the current account:
+
+1. Skip when stopped or while a backoff runs.
+2. `GET /api/points/runs?account=&limit=50` with `since` = newest `createdAt` seen − **120 s**, or
+   `after` when the previous tick stopped mid-way; at most 3 pages per tick.
+3. Runs already in `seen` (tx hashes inside the 120 s window) are dropped; each new one adds 1 to
+   `unread` and goes to the top of the list (30 kept). A brand-new account's first page is stored
+   as read.
+
+Claims can commit out of `createdAt` order (the time is fixed before the ledger lock is taken, and
+instances' clocks differ), so the overlap re-fetch plus dedupe by tx hash is what keeps a late
+commit from being lost. A commit later than 120 s behind the newest run seen would be missed.
+
+**Backoff.** On a failure the next try waits 5 min × 2^failures, capped at 60 min, ±20 % jitter,
+never under 5 min (so a `404` before the endpoint is deployed costs one request per 5 min at most).
+A `429` follows `Retry-After`. A `400` drops that account's entry. Errors never change the badge.
+
+**Badge.** Redrawn after every state write and on `onStartup` / `onInstalled` / worker start (Chrome
+does not keep badge text across restarts or updates): `''` at 0, `1`–`99`, then `99+`, amber on ink
+(`BADGE_BG` / `BADGE_TEXT` in `theme.ts`, plain hex because the badge API takes no CSS colours).
+The title says how many runs are new, asks for a wallet when there is none, and is just *HEUNGBU*
+when stopped.
+
+**Popup.** 360 px wide, dark, built from the theme tokens and the shared kit (`Callout`, skeleton
+rows, the 16 px stroke icons). States: no wallet yet (*Open x.com*), loading, empty, the list
+(*Most recent runs*, each row linking to the card page, `+N MOI` as the API reports it or *No
+MOI*, a *creation bonus* tag when the run paid it), a callout when any shown run paid no MOI, an
+error line that keeps the stale list, and stopped. **Opening the popup marks nothing read**; only
+**Mark all as read** clears the count. **Stop notifications** stays off, whatever wallet connects,
+until **Turn on**.
+
+**Pin hint.** Chrome hides unpinned extensions and cannot pin one by API. When there are unread
+runs, `action.getUserSettings().isOnToolbar` is false and the hint was never dismissed, the Me tab
+shows a one-time callout: *Pin HEUNGBU to see new runs of your cards on the toolbar.*
+
+**Firefox.** The WXT Firefox build is MV2 (`browser_action`); alarms and badge APIs exist there,
+`getUserSettings` does not, so there is no pin hint. Built but untested for this feature.
+
+**Rollout.** The web endpoint ships first (additive). After 1.1.0 is approved: bump
+`apps/extension/package.json` to 1.2.0, rebuild the zip with the production env, and justify
+`alarms` in the store listing (*Checks jebi.app about every five minutes for new verified runs of
+the user's cards, to update the toolbar badge.*). Publish the privacy update first.
 
 ## Running a card
 
@@ -658,7 +739,7 @@ comes back to the same place).
 | **Cards** | Search published cards (debounced, *Load more* via cursor). Each row: icon, title, stage summary (`3 stages · Bridge → Wrap → Buy`), the verified-blocks mark, runs. **Post** and **Copy link** on every row. Clicking a row previews the card in the panel, where it can be run (same runner as the timeline) and posted. | `GET /api/cards?q=&cursor=&limit=20`, `GET /api/calls/{id}` |
 | **Compose** | The site's composer in two steps. **Step 1, the block picker:** blocks from `GET /api/registry` with a server-side search box (`?q=`, the site's matcher), a *Category* select and project chips with counts; each block shows its JebiRegistry record as a muted line when the server reads the on-chain registry (*Verified on chain*, *On chain: proposed*, *On chain, definition differs* or *Not on chain*); the three quick starts (*Tip jar*, *Free mint*, *Bridge, wrap, buy* — or *Mint, then tip* when the registry has no bridge/swap pair); 1–5 stages with reorder/remove. **Step 2, details:** per-stage creator params rendered from `creatorParams` with the site's validation messages (address fields get **Use my wallet**, which connects first if needed), button labels, title, description, a picture chosen from the JEBI preset photographs (`PicturePresets`, the same `@jebi/ui` `PRESETS` and thumbnails as the site; no choice = the call-type photograph), a live preview and *What you earn*. **Publish** asks the connected wallet for the EIP-712 `PublishCard` signature (*Sign to publish. No gas.*, built by `@jebi/core` `cardPublishTypedData`, signed with `eth_signTypedData_v4` through the bridge) and posts the signed body; a refused signature publishes nothing. Then **Post to X** / **Copy link** / *Open card*. API errors of the form `stage N: …` are shown on that stage. Limits: there is no upload here (uploads are same-origin only; the hint says to compose on the site for your own picture); a creator param with a closed option list (the Ammora `curve`) is a plain text field here, not a picker, and the server refuses any value outside the list. *What you earn* states the +20 MOI correctly: it is paid when someone else first runs the card. | `GET /api/registry`, `GET /api/registry?q=`, `POST /api/blinks` |
 | **Send** | ETH on GIWA Sepolia to an address, a `name.jebi` (or bare name) or an `@handle` (lowercase, `_` → `-`), with presets 0.001 / 0.005 / 0.01 / 0.05. Same transfer as *Send MOI*. | `eth_call` to JebiNames |
-| **Me** | Connected account (copy, explorer), network with *Switch to GIWA Sepolia*, MOI points total and the ten most recent events, a link to the site's Points page, connect/disconnect, and *Change wallet* (the picker) when more than one wallet is installed; the status line names the wallet in use. No wallet → install links for MetaMask and OKX Wallet and the setup guide. | `GET /api/points?account=&limit=10` |
+| **Me** | The one-time pin hint for the run badge (see above), when it applies. Connected account (copy, explorer), network with *Switch to GIWA Sepolia*, MOI points total and the ten most recent events, a link to the site's Points page, connect/disconnect, and *Change wallet* (the picker) when more than one wallet is installed; the status line names the wallet in use. No wallet → install links for MetaMask and OKX Wallet and the setup guide. | `GET /api/points?account=&limit=10` |
 
 **Posting.** *Post* first tries the X composer the user was typing in: a capture-phase `focusin`
 listener remembers the last `[data-testid^="tweetTextarea_"]` that had focus, and the text is
