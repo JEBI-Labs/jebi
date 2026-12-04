@@ -140,7 +140,15 @@ export interface Aggregate {
   allCards: Map<string, BlockDetail['allCards']>;
   /** Router runs no registry block explains (a target/selector outside the seed). */
   unmapped: number;
+  /**
+   * Per card: every run counted in its `allCards` figures (so `cardActivity.get(id).length` equals
+   * `cardRuns(agg).get(id)`), with its time and wallet. Cards without a run are absent.
+   */
+  cardActivity: Map<string, CardRun[]>;
 }
+
+/** One counted run of a card: Unix ms and the lowercase wallet that sent it. */
+export interface CardRun { at: number; wallet: string }
 
 export const cardIdOfShortId = (shortId: string): `0x${string}` => keccak256(stringToBytes(shortId));
 
@@ -314,6 +322,8 @@ interface Acc {
   wallets: Set<string>;
   amounts: Amounts;
   byCard: Map<string, number>;
+  /** The runs behind byCard, per card. */
+  cardRuns: Map<string, CardRun[]>;
   router: number;
   ledger: number;
   recent: RunRef[];
@@ -325,8 +335,14 @@ export function aggregate(input: AggregateInput): Aggregate {
   const index = blockIndex(blocks);
   const cardsById = new Map(input.cards.map((c) => [c.shortId, c]));
   const cardsByCardId = new Map(input.cards.map((c) => [c.cardId.toLowerCase(), c]));
-  const acc = new Map<string, Acc>(blocks.map((b) => [b.id, { times: [], wallets: new Set(), amounts: new Amounts(), byCard: new Map(), router: 0, ledger: 0, recent: [] }]));
-  const all: Acc = { times: [], wallets: new Set(), amounts: new Amounts(), byCard: new Map(), router: 0, ledger: 0, recent: [] };
+  const fresh = (): Acc => ({ times: [], wallets: new Set(), amounts: new Amounts(), byCard: new Map(), cardRuns: new Map(), router: 0, ledger: 0, recent: [] });
+  const acc = new Map<string, Acc>(blocks.map((b) => [b.id, fresh()]));
+  const all: Acc = fresh();
+  const countCard = (a: Acc, shortId: string, run: CardRun) => {
+    a.byCard.set(shortId, (a.byCard.get(shortId) ?? 0) + 1);
+    const list = a.cardRuns.get(shortId);
+    if (list) list.push(run); else a.cardRuns.set(shortId, [run]);
+  };
   let unmapped = 0;
 
   const routerTx = new Set<string>();
@@ -340,7 +356,7 @@ export function aggregate(input: AggregateInput): Aggregate {
     if (!a) { unmapped++; continue; }
     a.times.push(r.at); a.wallets.add(r.sender); a.router++;
     addRunAmounts(a.amounts, r, creatorShareBps);
-    if (card) a.byCard.set(card.shortId, (a.byCard.get(card.shortId) ?? 0) + 1);
+    if (card) countCard(a, card.shortId, { at: r.at, wallet: r.sender });
     const m = assetMeta(r.asset);
     a.recent.push({
       txHash: r.txHash, chainId: input.routerChainId, at: new Date(r.at).toISOString(), wallet: r.sender, shortId: card?.shortId ?? null, source: 'router',
@@ -356,7 +372,7 @@ export function aggregate(input: AggregateInput): Aggregate {
     const a = id ? acc.get(id) : undefined;
     if (!a) continue;
     a.times.push(l.at); a.wallets.add(l.executor.toLowerCase()); a.ledger++;
-    a.byCard.set(l.shortId, (a.byCard.get(l.shortId) ?? 0) + 1);
+    countCard(a, l.shortId, { at: l.at, wallet: l.executor.toLowerCase() });
     a.recent.push({ txHash: l.txHash, chainId: l.chainId, at: new Date(l.at).toISOString(), wallet: l.executor.toLowerCase(), shortId: l.shortId, source: 'ledger' });
   }
 
@@ -371,12 +387,18 @@ export function aggregate(input: AggregateInput): Aggregate {
   const top = input.topCards ?? 5;
   const recent = new Map<string, RunRef[]>();
   const allCards = new Map<string, BlockDetail['allCards']>();
+  const cardActivity = new Map<string, CardRun[]>();
   const out: BlockStats[] = blocks.map((b) => {
     const a = acc.get(b.id)!;
     a.recent.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
     recent.set(b.id, a.recent.slice(0, recentLimit));
     const cards = (using.get(b.id) ?? []).map((c) => ({ shortId: c.shortId, title: c.title, runs: a.byCard.get(c.shortId) ?? 0, createdAt: new Date(c.createdAt).toISOString() }));
     allCards.set(b.id, cards);
+    // Exactly the runs `cards` counts: a run reaches a card here only when the card uses the block.
+    for (const c of using.get(b.id) ?? []) {
+      const runs = a.cardRuns.get(c.shortId);
+      if (runs?.length) cardActivity.set(c.shortId, (cardActivity.get(c.shortId) ?? []).concat(runs));
+    }
     const last = a.recent[0];
     return {
       id: b.id,
@@ -412,6 +434,7 @@ export function aggregate(input: AggregateInput): Aggregate {
     recent,
     allCards,
     unmapped,
+    cardActivity,
   };
 }
 
@@ -473,6 +496,109 @@ export function creatorEarnings(account: string, runs: readonly RouterRun[], car
     cards: [...per.values()]
       .sort((a, b) => b.runs - a.runs)
       .map((e) => ({ shortId: e.card?.shortId ?? null, title: e.card?.title ?? null, runs: e.runs, earned: list(e.amounts) })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Creator dashboard
+// ---------------------------------------------------------------------------
+
+export type EarnedAmount = CreatorEarnings['earned'][number];
+
+export interface CreatorCardRow {
+  shortId: string;
+  title: string;
+  /** ISO time. */
+  createdAt: string;
+  /** The unified count: equals cardRuns(agg).get(shortId) ?? 0. */
+  runs: number;
+  last7d: number;
+  /** Distinct wallets that ran the card, the creator excluded. */
+  runners: number;
+  lastRunAt: string | null;
+  /** MOI credited to the creator for this card (creator_execute + card_create). */
+  moi: number;
+  earned: EarnedAmount[];
+}
+
+export interface CreatorCards {
+  account: string;
+  totals: { cards: number; runs: number; last7d: number; runners: number; moi: number; earned: EarnedAmount[] };
+  trend: Trend;
+  cards: CreatorCardRow[];
+}
+
+export interface CreatorCardsInput {
+  account: string;
+  agg: Pick<Aggregate, 'cardActivity'>;
+  cards: readonly StatsCard[];
+  /** creatorEarnings(account, …) over the same router runs. */
+  earnings: Pick<CreatorEarnings, 'earned' | 'cards'>;
+  /** The account's creator MOI, summed per card (shortId null for an event with no card). */
+  moi: readonly { shortId: string | null; points: number }[];
+  now: number;
+}
+
+/**
+ * How the cards `account` published are doing: per card and in total, runs (the same count every
+ * other surface shows, from aggregate's cardActivity), runs in the last 7 days, runners (wallets
+ * other than the creator), the last run, creator MOI and the creator's share of the commission.
+ * Sorted by runs, then newest; cards without a run are listed with zeros.
+ */
+export function creatorCards(input: CreatorCardsInput): CreatorCards {
+  const me = input.account.toLowerCase();
+  const { now } = input;
+  const inWeek = (t: number) => t > now - 7 * DAY_MS && t <= now;
+  const moiOf = new Map<string, number>();
+  let moiTotal = 0;
+  for (const m of input.moi) {
+    moiTotal += m.points;
+    if (m.shortId) moiOf.set(m.shortId, (moiOf.get(m.shortId) ?? 0) + m.points);
+  }
+  const earnedOf = new Map(input.earnings.cards.filter((c) => c.shortId).map((c) => [c.shortId!, c.earned]));
+  const allTimes: number[] = [];
+  const allRunners = new Set<string>();
+  let last7d = 0;
+  const rows = input.cards
+    .filter((c) => c.creator.toLowerCase() === me)
+    .map((c): CreatorCardRow => {
+      const runs = input.agg.cardActivity.get(c.shortId) ?? [];
+      const runners = new Set<string>();
+      let last = -Infinity;
+      let week = 0;
+      for (const r of runs) {
+        allTimes.push(r.at);
+        if (r.wallet !== me) { runners.add(r.wallet); allRunners.add(r.wallet); }
+        if (r.at > last) last = r.at;
+        if (inWeek(r.at)) week++;
+      }
+      last7d += week;
+      return {
+        shortId: c.shortId,
+        title: c.title,
+        createdAt: new Date(c.createdAt).toISOString(),
+        runs: runs.length,
+        last7d: week,
+        runners: runners.size,
+        lastRunAt: runs.length ? new Date(last).toISOString() : null,
+        moi: moiOf.get(c.shortId) ?? 0,
+        earned: earnedOf.get(c.shortId) ?? [],
+      };
+    })
+    // ISO times of the same format sort as strings.
+    .sort((a, b) => b.runs - a.runs || b.createdAt.localeCompare(a.createdAt) || a.shortId.localeCompare(b.shortId));
+  return {
+    account: me,
+    totals: {
+      cards: rows.length,
+      runs: rows.reduce((n, r) => n + r.runs, 0),
+      last7d,
+      runners: allRunners.size,
+      moi: moiTotal,
+      earned: input.earnings.earned,
+    },
+    trend: trendOf(allTimes, now),
+    cards: rows,
   };
 }
 

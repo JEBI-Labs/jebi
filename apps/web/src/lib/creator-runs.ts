@@ -21,7 +21,7 @@ export const RUNS_PAGE = 50;
 
 export interface RunCursor { createdAt: Date; txHash: string }
 
-export interface ClaimRow { txHash: string; shortId: string; createdAt: Date }
+export interface ClaimRow { txHash: string; shortId: string; createdAt: Date; chainId?: number }
 
 export interface RunsDeps {
   /** shortIds of the cards whose stored creator is any of `variants`. */
@@ -50,6 +50,8 @@ export interface RunItem {
   /** The card_create bonus paid on this run, else 0. */
   bonus: number;
   createdAt: string;
+  /** The chain the transaction is on (for the explorer link), when the ledger row says. */
+  chainId?: number;
 }
 
 export interface RunsPage {
@@ -132,6 +134,7 @@ export async function creatorRuns(
       moi: (execMoi.get(r.txHash) ?? 0) + bonus,
       bonus,
       createdAt: r.createdAt.toISOString(),
+      ...(r.chainId !== undefined ? { chainId: r.chainId } : {}),
     };
   });
   const last = page[page.length - 1];
