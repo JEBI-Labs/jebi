@@ -911,16 +911,16 @@ html.scroll-locked { overflow: hidden; }
 /* After the balances, the rule sits where a row divider would: the last row's own padding is the gap. */
 .points-earnings .row-list + .points-card-foot { margin-top: 0; }
 .points-earnings .row-list { margin-top: 4px; }
-.points-earned { display: grid; gap: 6px; font-size: 13px; }
+.points-earned { display: grid; gap: 10px; font-size: 13px; }
 .points-earned li { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
-.points-earned .points-earned-total { flex-wrap: wrap; align-items: baseline; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--line); color: var(--text); }
-/* The label keeps one line; the amounts wrap one asset at a time, right-aligned. */
+.points-earned .points-earned-total { padding-bottom: 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); color: var(--text); }
+/* Every row reads the same way: its label or card title on one line, the figures below it,
+   left-aligned, one asset at a time when they wrap. */
+.points-earned .points-earned-total, .points-earned .points-earned-card { flex-direction: column; align-items: flex-start; gap: 2px; }
 .points-earned-total > .meta { white-space: nowrap; }
-.points-earned-amounts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 14px; margin-left: auto; }
+.points-earned-card > .truncate { max-width: 100%; }
+.points-earned-amounts { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .points-earned-amounts > span { white-space: nowrap; }
-/* A card's row: its title keeps at least ~9rem before the figures wrap below it. */
-.points-earned .points-earned-card { flex-wrap: wrap; align-items: baseline; }
-.points-earned-card > .truncate { flex: 1 1 9rem; }
 .points-earned-more { align-self: flex-start; margin-left: -12px; height: 32px; color: var(--text-muted); }
 .points-access { align-items: center; }
 .points-access > svg { margin-top: 0; }
@@ -983,7 +983,6 @@ html.scroll-locked { overflow: hidden; }
   .points-earned li { flex-direction: column; gap: 2px; }
   .points-earned li > .truncate { white-space: normal; }
   .points-earned li > .num { font-size: 12px; }
-  .points-earned-amounts { margin-left: 0; justify-content: flex-start; }
   .points-mission { grid-template-columns: 32px minmax(0, 1fr); }
   .points-mission-end { grid-column: 2; justify-content: space-between; }
 }
