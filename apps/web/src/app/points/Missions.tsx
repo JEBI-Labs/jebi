@@ -147,7 +147,7 @@ function MissionRow({ item, locked }: { item: Mission; locked: boolean }) {
         {target > 1 && <progress aria-label={title} className="moi-meter mt-2 max-w-56" value={counted ? Math.min(progress!, target) : 0} max={target} />}
       </div>
       <div className="points-mission-end">
-        {target > 1 && <span className="num text-[13px] text-text-muted">{counted ? `${Math.min(progress!, target)}/${target}` : "–"}</span>}
+        {target > 1 && counted && <span className="num text-[13px] text-text-muted">{`${Math.min(progress!, target)}/${target}`}</span>}
         {locked ? null : complete ? <span className="flex items-center gap-1 text-[13px] text-success"><Icon name="check" size={14} />Completed</span>
           : <Link className="btn btn-quiet btn-sm" href={href}>{action}<Icon name="arrow-right" size={13} /></Link>}
       </div>
