@@ -335,6 +335,45 @@ describe('wallet and X identity', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('holds MOI back until the linked X account is 30 days old', async () => {
+    const [young, old, creator] = Array.from({ length: 3 }, wallet);
+    const DAY = 86_400_000;
+    const linkedAt = new Date(Date.now() - 60_000);
+    const bind = (owner: Wallet, xCreatedAt: Date | null) => prisma.walletXIdentity.create({ data: {
+      account: owner.address.toLowerCase(), xUserId: `age-${randomBytes(8).toString('hex')}`, linkedAt, xCreatedAt,
+    } });
+    vi.stubEnv('JEBI_REQUIRE_X_LINK', 'true');
+    vi.stubEnv('JEBI_X_CLIENT_ID', 'test-client');
+    vi.stubEnv('JEBI_X_CLIENT_SECRET', 'test-secret');
+    try {
+      // The runner's X account is ten days old: linked, but nothing is credited or recorded.
+      const created = new Date(linkedAt.getTime() - 10 * DAY);
+      await bind(young, created);
+      await bind(creator, new Date(linkedAt.getTime() - 400 * DAY));
+      const early = execution(young, creator);
+      await expect(recordClaim(prisma, early, limits)).rejects.toMatchObject({ status: 403, message: expect.stringContaining(new Date(created.getTime() + 30 * DAY).toISOString().slice(0, 10)) });
+      expect(await prisma.pointClaim.count({ where: { txHash: early.txHash } })).toBe(0);
+      expect((await program(young)).xEarnsFrom).toBe(new Date(created.getTime() + 30 * DAY).toISOString());
+
+      // Once the account turns 30 days old, a run mined after that moment earns; the earlier one never does.
+      await prisma.walletXIdentity.update({ where: { account: young.address.toLowerCase() }, data: { xCreatedAt: new Date(linkedAt.getTime() - 30 * DAY) } });
+      expect((await recordClaim(prisma, execution(young, creator), limits)).credits.map(({ reason, points }) => [reason, points])).toEqual([
+        [POINT_REASONS.execute, 10], [POINT_REASONS.creatorExecute, 5],
+      ]);
+      expect((await program(young)).xEarnsFrom).toBeNull();
+
+      // An old runner on a card whose creator's X account is new: the runner earns, the creator does not.
+      const newCreator = wallet();
+      await bind(old, null);
+      await bind(newCreator, new Date(linkedAt.getTime() - 3 * DAY));
+      expect((await recordClaim(prisma, execution(old, newCreator), limits)).credits.map(({ reason, points }) => [reason, points])).toEqual([
+        [POINT_REASONS.execute, 10],
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe('MOI rank sharing', () => {

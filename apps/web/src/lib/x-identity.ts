@@ -5,11 +5,34 @@ import { CONFIG } from './server-config';
 import { HttpError } from './http';
 import { prisma } from './db';
 import { type Tx } from './reservation';
+import { X_MIN_ACCOUNT_AGE_DAYS } from './moi-program';
+
+export { X_MIN_ACCOUNT_AGE_DAYS };
 
 export const X_LINK_SECONDS = 600;
 export const X_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const X_LINK_CALLBACK = '/api/identity/x/callback';
 export const X_LINK_REQUIRED = 'Link X on the Points page before earning MOI.';
+const DAY_MS = 86_400_000;
+const SNOWFLAKE_EPOCH_MS = 1288834974657n;
+
+/**
+ * When an X account was created, from its id alone: X ids are snowflakes, whose bits above the low
+ * 22 are milliseconds since the X epoch (2010-11-04). Ids from before X moved users to snowflakes
+ * are small sequence numbers with no time in them: null, and such an account is years old.
+ */
+export function xAccountCreatedAt(userId: string): Date | null {
+  if (!/^[1-9]\d{15,31}$/.test(userId)) return null;
+  const ms = Number((BigInt(userId) >> 22n) + SNOWFLAKE_EPOCH_MS);
+  return Number.isFinite(ms) && ms <= 8.64e15 ? new Date(ms) : null;
+}
+
+/** From when a linked wallet earns: since it linked X, and not before the X account is old enough. */
+export function earnsFrom(identity: { linkedAt: Date; xCreatedAt: Date | null }): Date {
+  const mature = identity.xCreatedAt ? identity.xCreatedAt.getTime() + X_MIN_ACCOUNT_AGE_DAYS * DAY_MS : 0;
+  return new Date(Math.max(identity.linkedAt.getTime(), mature));
+}
+export const xTooNew = (earns: Date) => `X accounts newer than ${X_MIN_ACCOUNT_AGE_DAYS} days do not earn MOI yet. Yours starts earning on ${earns.toISOString().slice(0, 10)} (UTC).`;
 
 export const pointsRequireX = () => process.env.JEBI_REQUIRE_X_LINK === 'true' && !!xOAuthConfig();
 
@@ -36,7 +59,7 @@ export function xWalletMessage(account: string, key: string) {
 }
 
 export function linkedAt(db: Pick<Tx, 'walletXIdentity'>, account: string) {
-  return db.walletXIdentity.findUnique({ where: { account }, select: { linkedAt: true } });
+  return db.walletXIdentity.findUnique({ where: { account }, select: { linkedAt: true, xCreatedAt: true } });
 }
 
 export async function beginXFlow(account: string, invite?: string) {
@@ -106,7 +129,7 @@ export async function xUserId(code: string, codeVerifier: string, oauth: NonNull
 
 export async function bindXIdentity(account: string, userId: string): Promise<boolean> {
   try {
-    await prisma.walletXIdentity.create({ data: { account, xUserId: userId } });
+    await prisma.walletXIdentity.create({ data: { account, xUserId: userId, xCreatedAt: xAccountCreatedAt(userId) } });
     return true;
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;

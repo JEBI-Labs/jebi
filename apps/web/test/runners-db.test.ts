@@ -22,7 +22,8 @@ const cleanup = async () => {
 };
 const run = (i: number, executor: string, createdAt: Date, executorPoints = 10) =>
   prisma.pointClaim.create({ data: { txHash: `0x${tag}tx${i}`, shortId, executor, chainId: 91342, executorPoints, createdAt } });
-const link = (account: string, xUserId: string, linkedAt: Date) => prisma.walletXIdentity.create({ data: { account, xUserId: `${tag}${xUserId}`, linkedAt } });
+const link = (account: string, xUserId: string, linkedAt: Date, xCreatedAt: Date | null = null) =>
+  prisma.walletXIdentity.create({ data: { account, xUserId: `${tag}${xUserId}`, linkedAt, xCreatedAt } });
 
 beforeAll(async () => {
   try {
@@ -33,16 +34,19 @@ beforeAll(async () => {
   }
   await cleanup();
   await prisma.blink.create({ data: { shortId, template: 'mint', creator, title: 'Runner test', description: '', icon: 'https://example.invalid/i.jpg', params: '{}' } });
-  // Six wallets ran the card. 1 and 2 linked X before their runs. 3 linked X after its run.
-  // 4, 5 and 6 never linked (a wallet cluster). The creator's own run and a zero-point run never count.
-  await link(wallet(1), 'x1', ago(60));
+  // Seven wallets ran the card. 1 and 2 linked X before their runs (1 with an old X account, 2 with
+  // one of unknown age). 3 linked X after its run. 4, 5 and 6 never linked (a wallet cluster). 7
+  // linked before its run, but its X account is ten days old. The creator's own run and a
+  // zero-point run never count.
+  await link(wallet(1), 'x1', ago(60), ago(400 * 24 * 60));
   await link(wallet(2), 'x2', ago(60));
   await link(wallet(3), 'x3', ago(5));
   await link(creator, 'xc', ago(60));
-  for (const i of [1, 2, 3, 4, 5, 6]) await run(i, wallet(i), ago(30));
-  await run(7, wallet(1), ago(20)); // the same runner again
-  await run(8, creator, ago(20));
-  await run(9, wallet(2), ago(10), 0);
+  await link(wallet(7), 'x7', ago(60), ago(10 * 24 * 60));
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) await run(i, wallet(i), ago(30));
+  await run(8, wallet(1), ago(20)); // the same runner again
+  await run(9, creator, ago(20));
+  await run(10, wallet(2), ago(10), 0);
 });
 afterAll(async () => {
   if (reachable) await cleanup();
@@ -52,9 +56,9 @@ afterAll(async () => {
 describe('card runners', () => {
   it('counts wallets when X is not required', async (ctx) => {
     if (!reachable) return ctx.skip();
-    expect(await readCardUserCount(shortId, false)).toBe(6);
+    expect(await readCardUserCount(shortId, false)).toBe(7);
   });
-  it('counts only X accounts linked before the run when X is required', async (ctx) => {
+  it('counts only X accounts linked before the run, and old enough at the run, when X is required', async (ctx) => {
     if (!reachable) return ctx.skip();
     expect(await readCardUserCount(shortId, true)).toBe(2);
   });
@@ -64,7 +68,7 @@ describe('card runners', () => {
     // for ours among whatever else the database holds.
     const byWallet = (await readCardSpotlight([], false)).find((c) => c.shortId === shortId);
     const byX = (await readCardSpotlight([], true)).find((c) => c.shortId === shortId);
-    if (byWallet) expect(byWallet).toMatchObject({ cardUsers: 6, newUsers: 6 });
+    if (byWallet) expect(byWallet).toMatchObject({ cardUsers: 7, newUsers: 7 });
     if (byX) expect(byX).toMatchObject({ cardUsers: 2, newUsers: 2 });
     expect((await readCardSpotlight([shortId], true)).some((c) => c.shortId === shortId)).toBe(false);
   });

@@ -46,6 +46,8 @@ At cutoff, JEBI awards the ranked edition to up to 1,000 eligible wallets. The c
 
 First Flight recognizes the first credited run. Card Maker recognizes the first creator credit. The season snapshot awards the highest applicable Genesis Top 10 or Top 100 badge. Community Pick recognizes individual cards with five distinct credited external runners. Explore highlights the three cards with the most first-time runners per card in the current UTC week. While points require a linked X account, a runner is an X account, not a wallet: a run counts only if it was claimed after its wallet linked X, and wallets are grouped by the X account behind them. Runs from before the requirement therefore do not count toward Community Pick or the spotlight. Without the requirement a runner is a wallet.
 
+**X account age.** While points require a linked X account, the X account itself must be at least 30 days old (`X_MIN_ACCOUNT_AGE_DAYS`). A wallet earns from the later of the moment it linked X and the moment its X account turns 30 days old; a run mined before that earns nothing, for the runner, for the creator's credit (the creator's own account must be old enough too) and for the inviter bonus, and is not credited afterwards. The age is read from the X user id, which is a snowflake carrying its creation time (`WalletXIdentity.xCreatedAt`); ids from before snowflake user ids have no time and count as old. The same date decides who is a runner for Community Pick and the spotlight. /points shows a linked wallet the date it starts earning.
+
 ### Closing operations
 
 Use the existing team `JEBI_ADMIN_TOKEN` from an authenticated shell. Close only when the team is ready to issue awards.
