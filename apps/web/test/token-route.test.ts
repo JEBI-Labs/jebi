@@ -121,11 +121,26 @@ function mockClient(receipt: unknown, tx?: unknown): ReceiptClient {
   };
 }
 
-const routeTokenInput = (cardShortId: string, target: string = PARTNER_ADDRESSES.saeLaunchpad) =>
+const SAE_BUY = parseAbi(['function buy(address token, uint256 amountIn, uint256 minTokensOut) payable']);
+/** routeToken(launchpad, buy(token, …), tETH, …, sweep = [token]): what the card builds for the SAE buy. */
+const routeTokenInput = (cardShortId: string, target: string = PARTNER_ADDRESSES.saeLaunchpad, token: string = SDOG) =>
   encodeFunctionData({
     abi: JEBI_ROUTER_V2_ABI, functionName: 'routeToken',
-    args: [target as `0x${string}`, '0x', PARTNER_ADDRESSES.saeTestEth, 1n, [SDOG], CREATOR, cardIdOf(cardShortId), 100],
+    args: [
+      target as `0x${string}`, encodeFunctionData({ abi: SAE_BUY, functionName: 'buy', args: [token as `0x${string}`, 10n, 1n] }),
+      PARTNER_ADDRESSES.saeTestEth, 10n, [token as `0x${string}`], CREATOR, cardIdOf(cardShortId), 100,
+    ],
   });
+const pad = (a: string) => `0x${a.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
+const word = (v: bigint) => v.toString(16).padStart(64, '0');
+/** The SAE launchpad's Trade(token, trader, isBuy = true, …, tokens) and the bought token's Transfer (see points.ts). */
+const saeTrade = (token: string, trader: string, tokens = 100n) => ({
+  address: PARTNER_ADDRESSES.saeLaunchpad, topics: ['0x99d46e351c0f7df6082a7ea291c5780a48b20cf5f1cad750964c8098a7ee580a', pad(token), pad(trader)],
+  data: `0x${word(1n)}${word(0n)}${word(10n)}${word(tokens)}${word(1n)}${word(1n)}`,
+});
+const transfer = (token: string, from: string, to: string, value = 100n) => ({
+  address: token, topics: ['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', pad(from), pad(to)], data: `0x${word(value)}`,
+});
 
 describe('token routing — points claim', () => {
   const ok = { status: 'success', from: ACCT, to: V2.address };
@@ -134,11 +149,13 @@ describe('token routing — points claim', () => {
     sender: ACCT, target, creator: CREATOR, cardId: cardIdOf(shortId), selector: SAE_BUY_SELECTOR, tokenIn: PARTNER_ADDRESSES.saeTestEth,
     spent, fee: 1n, creatorCut: 0n, ethSpent: 0n, ethFee: 0n,
   });
-  it('accepts the router as `to` when its TokenCallRouted event binds the tx to the card (cardId, target, selector, tokenIn, spent > 0)', async () => {
-    const res = await verifyExecution({
-      blink: sae, txHash: TX, stage: 1, routerV2: V2, clientFor: () => mockClient({ ...ok, logs: [tokenEv('tok12345')] }),
+  it('accepts the router as `to` when its TokenCallRouted event binds the tx to the card (cardId, target, selector, tokenIn, spent > 0) and the routed buy is the card\'s token', async () => {
+    const run = (input: `0x${string}`) => verifyExecution({
+      blink: sae, txHash: TX, stage: 1, routerV2: V2, clientFor: () => mockClient({ ...ok, logs: [tokenEv('tok12345')] }, { input, to: V2.address, from: ACCT, value: 0n }),
     });
-    expect(res).toMatchObject({ stage: 1, routed: true, executor: ACCT.toLowerCase() });
+    await expect(run(routeTokenInput('tok12345'))).resolves.toMatchObject({ stage: 1, routed: true, executor: ACCT.toLowerCase() });
+    // The event names no token: a buy of another launchpad token is refused on the calldata.
+    await expect(run(routeTokenInput('tok12345', undefined, CREATOR))).rejects.toThrow(/sweeps other tokens/);
   });
 
   it('rejects a routeToken event for another card, another target, or nothing spent', async () => {
@@ -153,9 +170,11 @@ describe('token routing — points claim', () => {
     })).rejects.toBeInstanceOf(PointsError);
   });
 
-  it('batch: a TokenCallRouted log from the router evidences the stage', async () => {
-    const receipt = { status: 'success', from: ACCT, to: ACCT, logs: [tokenEv('tok12345')] };
-    const res = await verifyBatchExecution({ blink: sae, txHash: TX, stages: [1], routerV2: V2, clientFor: () => mockClient(receipt) });
+  it('batch: a TokenCallRouted log from the router plus the launchpad buy of the card\'s token swept to the executor evidences the stage', async () => {
+    const run = (logs: unknown[]) => verifyBatchExecution({ blink: sae, txHash: TX, stages: [1], routerV2: V2, clientFor: () => mockClient({ status: 'success', from: ACCT, to: ACCT, logs }) });
+    const res = await run([tokenEv('tok12345'), saeTrade(SDOG, V2.address), transfer(SDOG, V2.address, ACCT)]);
     expect(res.stages).toEqual([{ stage: 1, credited: true }]);
+    await expect(run([tokenEv('tok12345')])).rejects.toThrow(/no claimed stage/);
+    await expect(run([tokenEv('tok12345'), saeTrade(CREATOR, V2.address), transfer(CREATOR, V2.address, ACCT)])).rejects.toThrow(/no claimed stage/);
   });
 });

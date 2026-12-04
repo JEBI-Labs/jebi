@@ -49,6 +49,28 @@ const routerLog = (eventName: 'CallRouted' | 'Paid' | 'TokenCallRouted', args: R
 const pad = (a: string) => `0x${a.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
+const SAE_TOKEN = '0x1234567890123456789012345678901234567890';
+const OTHER_TOKEN = '0x9dfc7ee2fb3c999c41afbacda1adc37654197ea5'; // a real SAE launchpad token
+const SAE_ABI = parseAbi(['function buy(address token, uint256 amountIn, uint256 minTokensOut) payable']);
+const SAE_BUY_SELECTOR = '0xa59ac6dd';
+const ROUTE_TOKEN = parseAbi(['function routeToken(address target, bytes data, address tokenIn, uint256 amountIn, address[] sweep, address creator, bytes32 cardId, uint16 maxFeeBps) payable returns (bytes)']);
+/** JebiRouter.routeToken(launchpad, buy(token, …), tETH, …, sweep = [token]) as the card builds it, with overrides. */
+const saeRouted = (token: string, o: { target?: string; tokenIn?: string; sweep?: string[]; min?: bigint } = {}) => encodeFunctionData({
+  abi: ROUTE_TOKEN, functionName: 'routeToken',
+  args: [
+    (o.target ?? PARTNER_ADDRESSES.saeLaunchpad) as Hex, encodeFunctionData({ abi: SAE_ABI, functionName: 'buy', args: [token as Hex, 10n ** 15n, o.min ?? 990n] }),
+    (o.tokenIn ?? PARTNER_ADDRESSES.saeTestEth) as Hex, 10n ** 15n, (o.sweep ?? [token]) as Hex[], ATTACKER as Hex, cardIdOf('sae00001'), 100,
+  ],
+});
+// The SAE launchpad's Trade(address indexed token, address indexed trader, bool isBuy, bool, uint256 tETH, uint256 tokens, uint256, uint256):
+// topic0 and layout read from real buys on GIWA Sepolia (e.g. 0xa2f977dd…) and a simulated sell (isBuy = false).
+const SAE_TRADE = '0x99d46e351c0f7df6082a7ea291c5780a48b20cf5f1cad750964c8098a7ee580a';
+const saeTrade = (token: string, trader: string, isBuy = true, tokens = 100n): Log => ({
+  address: PARTNER_ADDRESSES.saeLaunchpad.toLowerCase(), topics: [SAE_TRADE, pad(token), pad(trader)],
+  data: encodeAbiParameters([{ type: 'bool' }, { type: 'bool' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [isBuy, false, 10n ** 15n, tokens, 1n, 1n]),
+});
+const erc20Transfer = (token: string, from: string, to: string, value = 100n): Log => ({ address: token.toLowerCase(), topics: [TRANSFER, pad(from), pad(to)], data: encodeAbiParameters([{ type: 'uint256' }], [value]) });
+
 const Q = [{ arg: 'minimumAmountOut', expected: 1000n * 10n ** 18n, minimum: 990n * 10n ** 18n, slippageBps: 100, token: '0x1234567890123456789012345678901234567890' as `0x${string}`, symbol: 'NXM', decimals: 18 }];
 
 describe('REGRESSION MOI points (web audit M-1…M-4, V2-04)', () => {
@@ -114,15 +136,55 @@ describe('REGRESSION MOI points (web audit M-1…M-4, V2-04)', () => {
     await expect(verifyExecution({ blink: tip, txHash: TX, router: ROUTER, clientFor: () => client({ from: ATTACKER, to: ROUTER.address, logs: [paid(0n)] }) })).rejects.toThrow(PointsError);
     await expect(verifyExecution({ blink: tip, txHash: TX, router: ROUTER, clientFor: () => client({ from: ATTACKER, to: ROUTER.address, logs: [paid(1n)] }) })).resolves.toMatchObject({ free: false });
     // Token-routed: TokenCallRouted with the block's tokenIn and spent > 0.
-    const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: '0x1234567890123456789012345678901234567890' } }], 'sae00001');
+    const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: SAE_TOKEN } }], 'sae00001');
     const tok = (spent: bigint, tokenIn: string = PARTNER_ADDRESSES.saeTestEth) => routerLog('TokenCallRouted', {
       sender: VICTIM, target: PARTNER_ADDRESSES.saeLaunchpad, creator: ATTACKER, cardId: cardIdOf('sae00001'), selector: decodeSelector('function buy(address token, uint256 amountIn, uint256 minTokensOut) payable'),
       tokenIn, spent, fee: 0n, creatorCut: 0n, ethSpent: 0n, ethFee: 0n,
     });
-    const runSae = (logs: Log[]) => verifyExecution({ blink: sae, txHash: TX, router: ROUTER, clientFor: () => client({ from: VICTIM, to: ROUTER.address, logs }) });
+    // The router event names no token, so the forwarded routeToken calldata is checked too.
+    const runSae = (logs: Log[], input: Hex = saeRouted(SAE_TOKEN)) => verifyExecution({ blink: sae, txHash: TX, router: ROUTER, clientFor: () => client({ from: VICTIM, to: ROUTER.address, input, logs }) });
     await expect(runSae([tok(0n)])).rejects.toThrow(PointsError);
     await expect(runSae([tok(5n, WETH)])).rejects.toThrow(PointsError);
     await expect(runSae([tok(5n)])).resolves.toMatchObject({ routed: true });
+  });
+
+  it('M-2 / V2-04: a routed SAE launchpad buy of ANOTHER token is refused (the router event names no token; the routeToken calldata and sweep must be the card’s)', async () => {
+    const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: SAE_TOKEN } }], 'sae00001');
+    const ev = routerLog('TokenCallRouted', {
+      sender: VICTIM, target: PARTNER_ADDRESSES.saeLaunchpad, creator: ATTACKER, cardId: cardIdOf('sae00001'), selector: SAE_BUY_SELECTOR,
+      tokenIn: PARTNER_ADDRESSES.saeTestEth, spent: 5n, fee: 0n, creatorCut: 0n, ethSpent: 0n, ethFee: 0n,
+    });
+    const run = (input: Hex) => verifyExecution({ blink: sae, txHash: TX, router: ROUTER, clientFor: () => client({ from: VICTIM, to: ROUTER.address, input, logs: [ev] }) });
+    await expect(run(saeRouted(SAE_TOKEN))).resolves.toMatchObject({ routed: true, executor: VICTIM, free: false });
+    // Another token bought and swept: the card's own event, but not the card's buy.
+    await expect(run(saeRouted(OTHER_TOKEN))).rejects.toThrow(/sweeps other tokens/);
+    await expect(run(saeRouted(OTHER_TOKEN, { sweep: [SAE_TOKEN] }))).rejects.toThrow(/token does not match the card/);
+    await expect(run(saeRouted(SAE_TOKEN, { sweep: [OTHER_TOKEN] }))).rejects.toThrow(/sweeps other tokens/);
+    await expect(run(saeRouted(SAE_TOKEN, { sweep: [] }))).rejects.toThrow(/sweeps other tokens/);
+    await expect(run(saeRouted(SAE_TOKEN, { tokenIn: WETH }))).rejects.toThrow(/spends another token/);
+    await expect(run(saeRouted(SAE_TOKEN, { target: PARTNER_ADDRESSES.giwaterEarnUsd }))).rejects.toThrow(/another contract/);
+    await expect(run(saeRouted(SAE_TOKEN, { min: 0n }))).rejects.toThrow(/minTokensOut must be positive/);
+    await expect(run('0x')).rejects.toThrow(/does not decode/);
+  });
+
+  it('M-3: a batched routed SAE buy needs the launchpad Trade for the card’s token (trader = router) and that token swept to the executor', async () => {
+    const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: SAE_TOKEN } }], 'sae00001');
+    const ev = routerLog('TokenCallRouted', {
+      sender: VICTIM, target: PARTNER_ADDRESSES.saeLaunchpad, creator: ATTACKER, cardId: cardIdOf('sae00001'), selector: SAE_BUY_SELECTOR,
+      tokenIn: PARTNER_ADDRESSES.saeTestEth, spent: 5n, fee: 0n, creatorCut: 0n, ethSpent: 0n, ethFee: 0n,
+    });
+    const R = ROUTER.address;
+    const run = (logs: Log[]) => verifyBatchExecution({ blink: sae, txHash: TX, stages: [0], router: ROUTER, clientFor: () => client({ from: VICTIM, to: VICTIM, logs }) });
+    const good = [ev, saeTrade(SAE_TOKEN, R), erc20Transfer(SAE_TOKEN, R, VICTIM)];
+    expect((await run(good)).stages).toEqual([{ stage: 0, credited: true }]);
+    await expect(run([ev])).rejects.toThrow(/no claimed stage/); // the router event alone
+    await expect(run([ev, saeTrade(OTHER_TOKEN, R), erc20Transfer(OTHER_TOKEN, R, VICTIM)])).rejects.toThrow(/no claimed stage/); // another token
+    await expect(run([ev, saeTrade(OTHER_TOKEN, R), erc20Transfer(SAE_TOKEN, R, VICTIM)])).rejects.toThrow(/no claimed stage/); // another token bought
+    await expect(run([ev, saeTrade(SAE_TOKEN, R, false), erc20Transfer(SAE_TOKEN, R, VICTIM)])).rejects.toThrow(/no claimed stage/); // a sell
+    await expect(run([ev, saeTrade(SAE_TOKEN, R, true, 10n), erc20Transfer(SAE_TOKEN, R, VICTIM, 100n)])).rejects.toThrow(/no claimed stage/); // more than bought
+    await expect(run([ev, saeTrade(SAE_TOKEN, VICTIM), erc20Transfer(SAE_TOKEN, R, VICTIM)])).rejects.toThrow(/no claimed stage/); // not the router's trade
+    await expect(run([ev, saeTrade(SAE_TOKEN, R), erc20Transfer(SAE_TOKEN, R, ATTACKER)])).rejects.toThrow(/no claimed stage/); // paid to someone else
+    await expect(run([ev, { ...saeTrade(SAE_TOKEN, R), address: ATTACKER }, erc20Transfer(SAE_TOKEN, R, VICTIM)])).rejects.toThrow(/no claimed stage/); // look-alike launchpad
   });
 
   it('M-3: batch claims credit only strictly evidenced stages — five "ETH transfer" stages with Approval logs earn nothing', async () => {
@@ -146,7 +208,6 @@ describe('REGRESSION MOI points (web audit M-1…M-4, V2-04)', () => {
   });
 
   it('a direct quoted buy (SAE, Ammora) is credited with any minimum > 0; another target or function is still refused', async () => {
-    const SAE_TOKEN = '0x1234567890123456789012345678901234567890';
     const sae = chainCard([{ blockId: 'sae.launchpad.buy', params: { token: SAE_TOKEN } }], 'saed0001');
     const SAE_BUY = parseAbi(['function buy(address token, uint256 amountIn, uint256 minTokensOut) payable']);
     const saeBuy = (token: string, min = 990n) => encodeFunctionData({ abi: SAE_BUY, functionName: 'buy', args: [token as Hex, 10n ** 18n, min] });
