@@ -454,9 +454,12 @@ State and logic live in [`utils/notify.ts`](../apps/extension/utils/notify.ts) (
 **Which wallet.** `wallet.ts` sends `wallet-seen` whenever the connected account changes (connect,
 the silent refresh on load, and `accountsChanged`). The worker ignores it when it is already the
 current account or notifications are stopped; otherwise that account becomes current and, if its
-last successful check is over a minute old, it is checked at once. Read state is kept **per
-account**, for the three most recently used (LRU), so switching A → B → A loses nothing and
-disconnecting forgets nothing.
+last successful check is over a minute old **and no account was fetched in the last minute**, it is
+checked at once. Read state is kept **per account**, for three accounts, so switching A → B → A
+loses nothing and disconnecting forgets nothing. Because the address can be forged (below), at
+most **3 switches per minute** are accepted (more are ignored, so the current account stays), and
+eviction drops accounts never checked, then accounts with nothing unread, before the oldest: a
+storm of fake addresses cannot poll without limit or wipe the real account's unread runs.
 
 **Trust.** The worker accepts `wallet-seen` only from a content script in the top frame of
 `https://x.com` or `https://twitter.com` (`sender.frameId === 0`, `sender.origin`), and popup
@@ -475,13 +478,20 @@ clears them on update). One tick for the current account:
    `unread` and goes to the top of the list (30 kept). A brand-new account's first page is stored
    as read.
 
+The poll slot is claimed inside the storage queue (`lastPollAt`), the fetch runs outside it with a
+10 s timeout (`AbortSignal.timeout`), and the result is merged back in the queue, so a slow server
+never blocks Mark all as read or Stop; a Mark all as read during a fetch keeps only that fetch's
+new runs unread.
+
 Claims can commit out of `createdAt` order (the time is fixed before the ledger lock is taken, and
 instances' clocks differ), so the overlap re-fetch plus dedupe by tx hash is what keeps a late
 commit from being lost. A commit later than 120 s behind the newest run seen would be missed.
 
 **Backoff.** On a failure the next try waits 5 min × 2^failures, capped at 60 min, ±20 % jitter,
 never under 5 min (so a `404` before the endpoint is deployed costs one request per 5 min at most).
-A `429` follows `Retry-After`. A `400` drops that account's entry. Errors never change the badge.
+A `429` or `503` follows `Retry-After` plus up to 20 % jitter. A `400` with `invalid account` drops
+that account's entry; any other `400` clears the paging cursor and backs off. Errors never change
+the badge. State writes that change nothing are skipped.
 
 **Badge.** Redrawn after every state write and on `onStartup` / `onInstalled` / worker start (Chrome
 does not keep badge text across restarts or updates): `''` at 0, `1`–`99`, then `99+`, amber on ink
@@ -490,9 +500,10 @@ The title says how many runs are new, asks for a wallet when there is none, and 
 when stopped.
 
 **Popup.** 360 px wide, dark, built from the theme tokens and the shared kit (`Callout`, skeleton
-rows, the 16 px stroke icons). States: no wallet yet (*Open x.com*), loading, empty, the list
+rows, the 16 px stroke icons). States: no wallet yet (*Open x.com*), loading, empty (*No runs of your cards in the last 30
+days.*), the list
 (*Most recent runs*, each row linking to the card page, `+N MOI` as the API reports it or *No
-MOI*, a *creation bonus* tag when the run paid it), a callout when any shown run paid no MOI, an
+MOI*, a *creation bonus* tag when the run paid it), a callout above the list when any shown run paid no MOI, an
 error line that keeps the stale list, and stopped. **Opening the popup marks nothing read**; only
 **Mark all as read** clears the count. **Stop notifications** stays off, whatever wallet connects,
 until **Turn on**.

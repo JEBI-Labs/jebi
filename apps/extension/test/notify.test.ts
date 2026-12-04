@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyPage, badgeState, badgeText, due, emptyState, freshAccount, isPopup, isXTopFrame, markAllRead, MAX_ITEMS, nextDelay,
+  applyPage, badgeState, badgeText, due, emptyState, freshAccount, isPopup, isXTopFrame, markAllRead, MAX_ITEMS, mayPollNow, mergePoll, nextDelay,
   OVERLAP_MS, pollAccount, readState, runsPath, sinceFor, switchAccount, validateRuns, wantsPinHint,
   type AccountState, type FetchResult, type NotifyState, type RunItem, type RunsPage,
 } from '../utils/notify';
@@ -154,11 +154,12 @@ describe('per-account state', () => {
 
   it('keeps at most three accounts and evicts the least recently used', () => {
     let s = emptyState();
-    s = switchAccount(s, A, T0 + 1).state;
-    s = switchAccount(s, B, T0 + 2).state;
-    s = switchAccount(s, C, T0 + 3).state;
-    s = switchAccount(s, A, T0 + 4).state;
-    s = switchAccount(s, D, T0 + 5).state;
+    const step = 25_000; // under the switch cap
+    s = switchAccount(s, A, T0 + 1 * step).state;
+    s = switchAccount(s, B, T0 + 2 * step).state;
+    s = switchAccount(s, C, T0 + 3 * step).state;
+    s = switchAccount(s, A, T0 + 4 * step).state;
+    s = switchAccount(s, D, T0 + 5 * step).state;
     expect(Object.keys(s.byAccount).sort()).toEqual([A, C, D].sort());
     expect(s.current).toBe(D);
   });
@@ -177,6 +178,62 @@ describe('per-account state', () => {
     expect(readState('garbage')).toEqual(emptyState());
     expect(readState({ current: A, byAccount: { [A]: { unread: 2 } } }).byAccount[A].unread).toBe(2);
     expect(readState({ current: A, byAccount: {} }).current).toBeNull();
+  });
+});
+
+describe('forged-address storms', () => {
+  const addr = (i: number) => `0x${(0xe0 + i).toString(16).repeat(20)}`;
+  it('accepts at most three switches a minute, keeps the current account and never polls in a burst', () => {
+    let s = switchAccount(emptyState(), A, T0).state;
+    s.byAccount[A] = { ...s.byAccount[A], unread: 7, lastOkAt: T0, lastSeenAt: iso(0) };
+    s.lastPollAt = T0;
+    let polls = 0;
+    let accepted = 0;
+    for (let i = 0; i < 20; i++) {
+      const r = switchAccount(s, addr(i), T0 + 1000 + i * 100);
+      if (r.changed) accepted++;
+      if (r.pollNow) polls++;
+      s = r.state;
+    }
+    expect(accepted).toBe(2); // the first switch to A counts toward the window too
+    expect(polls).toBe(0); // an account was fetched under a minute ago
+    expect(Object.keys(s.byAccount)).toHaveLength(3);
+    expect(s.byAccount[A].unread).toBe(7);
+  });
+
+  it('a slow storm over many minutes still keeps the account with unread runs', () => {
+    let s = switchAccount(emptyState(), A, T0).state;
+    s.byAccount[A] = { ...s.byAccount[A], unread: 7, lastOkAt: T0 };
+    for (let i = 0; i < 30; i++) s = switchAccount(s, addr(i), T0 + 61_000 * (i + 1)).state;
+    expect(s.byAccount[A].unread).toBe(7);
+    expect(Object.keys(s.byAccount)).toHaveLength(3);
+  });
+
+  it('immediate polls wait a minute after any fetch, whatever the account', () => {
+    const s: NotifyState = { ...switchAccount(emptyState(), B, T0).state, lastPollAt: T0 };
+    expect(mayPollNow(s, T0 + 30_000)).toBe(false);
+    expect(due(s, T0 + 30_000, true)).toBeNull();
+    expect(due(s, T0 + 30_000)).toBe(B); // the alarm tick is not throttled
+    expect(due(s, T0 + 61_000, true)).toBe(B);
+  });
+});
+
+describe('mergePoll (fetch outside the queue)', () => {
+  it('keeps a Mark all as read that happened during the fetch, counting only the new runs', () => {
+    let before = applyPage(freshAccount(T0), page([], 0), T0).acc;
+    before = applyPage(before, page([run(1, 10)], 20), T0).acc; // 1 unread
+    const after = applyPage(before, page([run(2, 30)], 40), T0).acc; // 2 unread
+    const now: NotifyState = { current: A, byAccount: { [A]: markAllRead(before) } };
+    const merged = mergePoll(now, A, before, after).byAccount[A];
+    expect(merged.unread).toBe(1);
+    expect(merged.items.map((i) => [i.id, i.new])).toEqual([[hash(2), true], [hash(1), false]]);
+  });
+  it('drops the result for an evicted account, and removes the entry on invalid account', () => {
+    const before = freshAccount(T0);
+    const s: NotifyState = { current: B, byAccount: { [B]: freshAccount(T0) } };
+    expect(mergePoll(s, A, before, before)).toBe(s);
+    const dropped = mergePoll({ current: A, byAccount: { [A]: before } }, A, before, null);
+    expect(dropped).toEqual({ current: null, byAccount: {} });
   });
 });
 
@@ -209,7 +266,12 @@ describe('backoff', () => {
   it('follows Retry-After on a 429', async () => {
     const acc = (await pollAccount(A, freshAccount(T0), async () => ({ status: 429, body: { error: 'slow' }, retryAfter: 42 }), clock(0), half))!;
     expect(acc.failures).toBe(1);
-    expect(acc.nextAt).toBe(T0 + 42_000);
+    expect(acc.nextAt).toBe(T0 + 46_200); // 42 s plus 10 % (rand 0.5 of the 20 % jitter)
+  });
+
+  it('honours Retry-After on a 503 too', async () => {
+    const acc = (await pollAccount(A, freshAccount(T0), async () => ({ status: 503, body: null, retryAfter: 600 }), clock(0), () => 0))!;
+    expect(acc.nextAt).toBe(T0 + 600_000);
   });
 
   it('a 404 (endpoint not deployed) never retries faster than every five minutes', async () => {
@@ -231,6 +293,11 @@ describe('backoff', () => {
     expect(ok.failures).toBe(0);
     expect(ok.lastErrorAt).toBe(0);
     expect(await pollAccount(A, acc, async () => ({ status: 400, body: { error: 'invalid account' }, retryAfter: null }), clock(0), half)).toBeNull();
+    // Any other 400 (a stale cursor) keeps the entry, clears `after` and backs off.
+    const stale = (await pollAccount(A, { ...acc, after: 'old' }, async () => ({ status: 400, body: { error: 'invalid after' }, retryAfter: null }), clock(0), half))!;
+    expect(stale.after).toBeUndefined();
+    expect(stale.failures).toBe(1);
+    expect(stale.unread).toBe(1);
   });
 
   it('a malformed body counts as a failure', async () => {

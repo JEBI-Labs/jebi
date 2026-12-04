@@ -40,6 +40,7 @@ body { font: 400 14px/20px var(--jebi-font); color: var(--jebi-text); -webkit-fo
 .jp-row__open { flex: none; color: var(--jebi-faint); transition: color var(--jebi-dur-fast) var(--jebi-ease); }
 .jp-row:hover .jp-row__open { color: var(--jebi-text); }
 .jp-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--jebi-amber); }
+.jp-dot--off { background: transparent; }
 .jp-moi { font: 500 12px var(--jebi-mono); font-variant-numeric: tabular-nums; color: var(--jebi-amber); }
 .jp-row__meta .jp-ellipsis { flex: 0 1 auto; }
 .jp-tag { flex: none; padding: 0 6px; border-radius: 6px; font: 500 11.5px/18px var(--jebi-font);

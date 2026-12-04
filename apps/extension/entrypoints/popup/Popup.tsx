@@ -60,7 +60,8 @@ function Row({ item, now, apiBase }: { item: RunItem; now: number; apiBase: stri
       <a className="jp-row" href={cardLink(apiBase, item.shortId)} target="_blank" rel="noopener noreferrer" data-testid="run-row">
         <span className="jp-row__main">
           <span className="jp-row__title">
-            {item.new && <span className="jp-dot" role="img" aria-label="Unread" />}
+            {/* Every row keeps the dot's slot, so titles align whether or not a run is unread. */}
+            {item.new ? <span className="jp-dot" role="img" aria-label="Unread" /> : <span className="jp-dot jp-dot--off" aria-hidden="true" />}
             <span className="jp-ellipsis">{item.title || 'Untitled card'}</span>
             <time className="jp-time" dateTime={item.createdAt}>{relativeTime(item.createdAt, now)}</time>
           </span>
@@ -145,7 +146,12 @@ export function Popup({ state, now, apiBase, onMarkRead, onStop, onStart }: Popu
         )}
         {loading && <Skeleton />}
         {!loading && acc.items.length === 0 && !failed && (
-          <p className="jp-empty">No one has run your cards yet. Share a card on X to get your first run.</p>
+          <p className="jp-empty">No runs of your cards in the last 30 days.</p>
+        )}
+        {zeroMoi && (
+          <Callout testId="zero-moi" links={[{ label: 'Points page', href: `${apiBase.replace(/\/+$/, '')}/points` }]}>
+            Some runs paid you no MOI: your wallet had not linked X when they ran, or a daily limit was reached. Link X on the Points page.
+          </Callout>
         )}
         {acc.items.length > 0 && (
           <>
@@ -158,11 +164,6 @@ export function Popup({ state, now, apiBase, onMarkRead, onStop, onStart }: Popu
             </ul>
             <p className="jp-note">Opening this list does not mark runs as read.</p>
           </>
-        )}
-        {zeroMoi && (
-          <Callout testId="zero-moi" links={[{ label: 'Points page', href: `${apiBase.replace(/\/+$/, '')}/points` }]}>
-            Some runs paid you no MOI: your wallet had not linked X when they ran, or a daily limit was reached. Link X on the Points page.
-          </Callout>
         )}
       </div>
       <footer className="jp-foot">

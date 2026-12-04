@@ -16,7 +16,7 @@ import { addressVariants } from './cards';
 
 /** Older runs are not news: every query is floored at now − 30 days. */
 export const RUNS_WINDOW_MS = 30 * 86_400_000;
-/** Fixed page size. */
+/** Page size: the default and the maximum. */
 export const RUNS_PAGE = 50;
 
 export interface RunCursor { createdAt: Date; txHash: string }
@@ -85,9 +85,10 @@ export function parseSince(raw: string): Date | null {
 
 export async function creatorRuns(
   deps: RunsDeps,
-  args: { account: string; since?: Date; after?: RunCursor; now: Date },
+  args: { account: string; since?: Date; after?: RunCursor; now: Date; limit?: number },
 ): Promise<RunsPage> {
   const lower = args.account.toLowerCase();
+  const size = Math.min(Math.max(Math.floor(args.limit ?? RUNS_PAGE), 1), RUNS_PAGE);
   const floor = new Date(args.now.getTime() - RUNS_WINDOW_MS);
   const from = args.since && args.since > floor ? args.since : floor;
   const empty: RunsPage = { account: lower, now: args.now.toISOString(), next: null, items: [] };
@@ -95,13 +96,13 @@ export async function creatorRuns(
   const ids = await deps.cardIds(addressVariants(args.account));
   if (!ids.length) return empty;
 
-  // No since and no after: the account is new to the client, which wants the latest page only.
+  // No since and no after: the account is new to the client, which wants the latest `size` runs only.
   const latest = !args.since && !args.after;
   const rows = await deps.claims({
-    ids, notExecutor: lower, from, after: args.after, take: latest ? RUNS_PAGE : RUNS_PAGE + 1, desc: latest,
+    ids, notExecutor: lower, from, after: args.after, take: latest ? size : size + 1, desc: latest,
   });
-  const more = !latest && rows.length > RUNS_PAGE;
-  const page = (latest ? [...rows].reverse() : rows.slice(0, RUNS_PAGE)).filter((r) => HASH_RE.test(r.txHash));
+  const more = !latest && rows.length > size;
+  const page = (latest ? [...rows].reverse() : rows.slice(0, size)).filter((r) => HASH_RE.test(r.txHash));
   if (!page.length) return empty;
 
   const pageIds = [...new Set(page.map((r) => r.shortId))];
@@ -120,7 +121,10 @@ export async function creatorRuns(
   const titles = new Map(titleRows.map((t) => [t.shortId, t.title]));
 
   const items = page.map((r): RunItem => {
-    const bonus = bonusAt.get(`${r.shortId}@${r.createdAt.getTime()}`) ?? 0;
+    // One bonus per card: a key matches its first run only, even if another claim shared the millisecond.
+    const key = `${r.shortId}@${r.createdAt.getTime()}`;
+    const bonus = bonusAt.get(key) ?? 0;
+    bonusAt.delete(key);
     return {
       id: r.txHash,
       shortId: r.shortId,

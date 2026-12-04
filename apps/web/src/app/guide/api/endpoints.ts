@@ -368,9 +368,9 @@ export const GROUPS: Group[] = [
         summary: "Verified runs of the cards one wallet created, by other wallets, over the last 30 days, oldest first. HEUNGBU's toolbar badge reads this.",
         params: [
           { name: "account", type: "query, address", note: "Required. The creator; send it lowercase." },
-          { name: "since", type: "query, ISO time", note: "Runs created at or after this time. Omit it only on the first request for an account: you then get the latest 50." },
+          { name: "since", type: "query, ISO time", note: "Runs created at or after this time. Omit it only on the first request for an account: you then get the latest limit runs." },
           { name: "after", type: "query, cursor", note: "The previous page's next, to page within one poll." },
-          { name: "limit", type: "query", note: "Fixed at 50; larger values are clamped." },
+          { name: "limit", type: "query, 1–50", note: "Runs per page. Default 50; larger values are clamped to 50." },
         ],
         response: `{
   "account": "0x664bb672e306dc304adae5f0d0663844feb74984",

@@ -60,7 +60,7 @@ describe('Popup states', () => {
 
   it('empty', () => {
     render(withAccount({}));
-    expect(host.textContent).toContain('No one has run your cards yet. Share a card on X to get your first run.');
+    expect(host.textContent).toContain('No runs of your cards in the last 30 days.');
     expect(button('Mark all as read').disabled).toBe(true);
   });
 

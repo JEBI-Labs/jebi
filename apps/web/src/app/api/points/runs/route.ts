@@ -45,7 +45,7 @@ const deps: RunsDeps = {
 };
 
 /**
- * GET /api/points/runs?account=0x…&since=ISO&after=cursor — verified runs of the account's cards by
+ * GET /api/points/runs?account=0x…&since=ISO&after=cursor&limit=1–50 — verified runs of the account's cards by
  * other wallets, ascending, 30 days at most (lib/creator-runs.ts). Read-only, no caching promise.
  */
 export async function GET(req: NextRequest) {
@@ -54,8 +54,9 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const account = sp.get('account')?.trim() ?? '';
     if (!ACCOUNT_RE.test(account)) return fail('invalid account');
+    let limit: number;
     try {
-      parseLimit(sp.get('limit'), RUNS_PAGE, RUNS_PAGE);
+      limit = parseLimit(sp.get('limit'), RUNS_PAGE, RUNS_PAGE);
     } catch (e) {
       return fail((e as Error).message);
     }
@@ -73,7 +74,7 @@ export async function GET(req: NextRequest) {
       if (!c) return fail('invalid after');
       after = c;
     }
-    return json(await creatorRuns(deps, { account, since, after, now: new Date() }));
+    return json(await creatorRuns(deps, { account, since, after, limit, now: new Date() }));
   } catch (e) {
     return errorReply(e, 'points-runs');
   }

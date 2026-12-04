@@ -79,17 +79,14 @@ export function MeTab() {
   return (
     <div data-testid="me-tab">
       {pinHint && (
-        <div className="jx-box" data-testid="pin-hint">
-          <Callout title="Pin HEUNGBU to see new runs of your cards on the toolbar.">
-            <p>Open the puzzle-piece menu next to the address bar and pin HEUNGBU. The badge counts runs until you mark them read.</p>
-          </Callout>
-          <div className="jx-row" style={{ marginTop: 8, justifyContent: 'flex-end' }}>
-            <button type="button" className="jx-btn jx-btn--sm jx-btn--ghost" onClick={() => {
-              setPinHint(false);
-              void dismissPinHint();
-            }}>Got it</button>
-          </div>
-        </div>
+        <Callout testId="pin-hint" title="Pin HEUNGBU to see new runs of your cards on the toolbar." action={
+          <button type="button" className="jx-btn jx-btn--sm" onClick={() => {
+            setPinHint(false);
+            void dismissPinHint();
+          }}>Got it</button>
+        }>
+          <p>Open the puzzle-piece menu next to the address bar and pin HEUNGBU. The badge counts runs until you mark them read.</p>
+        </Callout>
       )}
       <div className="jx-box">
         <div className="jx-row">

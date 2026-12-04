@@ -5,8 +5,8 @@ import { GIWA_ID, RPC_URLS } from '../utils/chains';
 import { DEFAULT_API_BASE } from '../utils/hosts';
 import { flashblocksRpc } from '../utils/flashblocks';
 import {
-  ALARM_NAME, badgeState, due, FRESH_MS, isPopup, isXTopFrame, markAllRead, NOTIFY_KEY, POLL_MINUTES, pollAccount, readState,
-  switchAccount, wantsPinHint, type FetchResult, type NotifyState,
+  ALARM_NAME, badgeState, due, isPopup, isXTopFrame, markAllRead, mergePoll, NOTIFY_KEY, POLL_MINUTES, pollAccount, readState,
+  switchAccount, wantsPinHint, type AccountState, type FetchResult, type NotifyState,
 } from '../utils/notify';
 import { BADGE_BG, BADGE_TEXT } from './x.content/theme';
 
@@ -166,11 +166,16 @@ async function loadNotify(): Promise<NotifyState> {
   }
 }
 
-/** Every read-modify-write of the state runs in this queue, so two events never interleave. */
+/**
+ * Every read-modify-write of the state runs in this queue, so two events never interleave. `fn` is
+ * synchronous: no network inside the queue. Nothing is written (or redrawn) when nothing changed.
+ */
 let queue: Promise<unknown> = Promise.resolve();
-function update(fn: (s: NotifyState) => NotifyState | Promise<NotifyState>): Promise<NotifyState> {
+function update(fn: (s: NotifyState) => NotifyState): Promise<NotifyState> {
   const run = queue.then(async () => {
-    const next = await fn(await loadNotify());
+    const prev = await loadNotify();
+    const next = fn(prev);
+    if (JSON.stringify(next) === JSON.stringify(prev)) return next;
     await browser.storage.local.set({ [NOTIFY_KEY]: next });
     await renderBadge(next);
     return next;
@@ -204,24 +209,49 @@ async function ensureAlarm(): Promise<void> {
   }
 }
 
+const FETCH_TIMEOUT_MS = 10_000;
+
 async function fetchRuns(path: string): Promise<FetchResult> {
-  const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' } });
+  const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   const ra = Number(res.headers.get('retry-after'));
   return { status: res.status, body: await readJson(res), retryAfter: Number.isFinite(ra) && ra > 0 ? ra : null };
 }
 
-/** Polls the current account when it is due (`minAgeMs`: also skip when it succeeded that recently). */
-function tick(minAgeMs = 0): Promise<NotifyState> {
-  return update(async (state) => {
-    const account = due(state, Date.now(), minAgeMs);
-    if (!account) return state;
-    const acc = await pollAccount(account, state.byAccount[account], fetchRuns, Date.now, Math.random);
-    // The state may not change under us: every write goes through this queue.
-    const byAccount = { ...state.byAccount };
-    if (acc) byAccount[account] = acc;
-    else delete byAccount[account];
-    return { ...state, byAccount, current: acc ? state.current : null };
-  });
+/** One poll at a time per worker (a lock only; all state is in storage). */
+let polling = false;
+
+/**
+ * Polls the current account when it is due (`immediate`: wallet-seen, popup open, Turn on, which
+ * also wait FRESH_MS after any fetch). The slot is claimed in the queue (lastPollAt), the fetch runs
+ * outside it, and the result is merged back in the queue.
+ */
+async function tick(immediate = false): Promise<void> {
+  let account: string | null = null;
+  let before: AccountState | undefined;
+  // The lock is taken inside the queue, and only when a poll is due: a skipped tick blocks nothing.
+  try {
+    await update((s) => {
+      if (polling) return s;
+      const now = Date.now();
+      account = due(s, now, immediate);
+      if (!account) return s;
+      polling = true;
+      before = s.byAccount[account];
+      return { ...s, lastPollAt: now };
+    });
+  } catch {
+    if (before) polling = false; // storage failed after the claim
+    return;
+  }
+  if (!account || !before) return;
+  const acc = account as string;
+  const start = before;
+  try {
+    const after = await pollAccount(acc, start, fetchRuns, Date.now, Math.random);
+    await update((s) => mergePoll(s, acc, start, after));
+  } finally {
+    polling = false;
+  }
 }
 
 async function handleNotify(request: BackgroundRequest | PopupRequest): Promise<unknown> {
@@ -233,7 +263,7 @@ async function handleNotify(request: BackgroundRequest | PopupRequest): Promise<
         pollNow = r.pollNow;
         return r.state;
       });
-      if (pollNow) void tick(FRESH_MS);
+      if (pollNow) void tick(true);
       return null;
     }
     case 'notify-status': {
@@ -250,7 +280,7 @@ async function handleNotify(request: BackgroundRequest | PopupRequest): Promise<
       await update((s) => ({ ...s, pinHintShown: true }));
       return null;
     case 'notify-refresh':
-      await tick(FRESH_MS);
+      await tick(true);
       return null;
     case 'notify-mark-read':
       await update((s) => (s.current && s.byAccount[s.current]
@@ -265,7 +295,7 @@ async function handleNotify(request: BackgroundRequest | PopupRequest): Promise<
         const { disabled: _off, ...rest } = s;
         return rest;
       });
-      void tick(FRESH_MS);
+      void tick(true);
       return null;
     }
     default:

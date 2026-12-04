@@ -178,6 +178,47 @@ describe('creatorRuns: cursor and window', () => {
   });
 });
 
+describe('creatorRuns: limit and bonus matching', () => {
+  const cards = [{ shortId: 'aaaa1111', creator: CREATOR, title: 'A' }];
+  it('honours a smaller limit for paging and for the latest page, and clamps above 50', async () => {
+    const claims: Claim[] = Array.from({ length: 25 }, (_, i) => ({ txHash: hash(i + 1), shortId: 'aaaa1111', executor: RUNNER, createdAt: at(i) }));
+    const db = fakeDb(cards, claims, []);
+    const p1 = await creatorRuns(db, { account: CREATOR, since: at(0), now: NOW, limit: 10 });
+    expect(p1.items).toHaveLength(10);
+    expect(p1.next).not.toBeNull();
+    const p2 = await creatorRuns(db, { account: CREATOR, since: at(0), after: decodeCursor(p1.next!)!, now: NOW, limit: 10 });
+    expect(p2.items[0].id).toBe(hash(11));
+    const latest = await creatorRuns(db, { account: CREATOR, now: NOW, limit: 3 });
+    expect(latest.items.map((i) => i.id)).toEqual([hash(23), hash(24), hash(25)]);
+    expect((await creatorRuns(db, { account: CREATOR, since: at(0), now: NOW, limit: 500 })).items).toHaveLength(25);
+  });
+
+  it('pays the bonus to one run only, even when two claims share its millisecond', async () => {
+    const claims: Claim[] = [
+      { txHash: hash(1), shortId: 'aaaa1111', executor: RUNNER, createdAt: at(5) },
+      { txHash: hash(2), shortId: 'aaaa1111', executor: OTHER_CREATOR, createdAt: at(5) },
+    ];
+    const page = await creatorRuns(fakeDb(cards, claims, [credit(hash(1), 'aaaa1111', at(5)), bonus('aaaa1111', at(5))]), { account: CREATOR, since: at(0), now: NOW });
+    expect(page.items.map((i) => i.bonus)).toEqual([20, 0]);
+  });
+});
+
+describe('GET /api/points/runs validation (no database reached)', () => {
+  it('refuses a bad account, limit, since or after with 400', async () => {
+    process.env.JEBI_RATE_LIMIT = 'false';
+    const { GET } = await import('../src/app/api/points/runs/route');
+    const { NextRequest } = await import('next/server');
+    const call = async (qs: string) => {
+      const res = await GET(new NextRequest(`http://localhost/api/points/runs?${qs}`));
+      return { status: res.status, body: await res.json(), cors: res.headers.get('access-control-allow-origin') };
+    };
+    expect(await call('account=nope')).toEqual({ status: 400, body: { error: 'invalid account' }, cors: '*' });
+    expect((await call(`account=${CREATOR}&limit=abc`)).body.error).toBe('invalid limit');
+    expect((await call(`account=${CREATOR}&since=yesterday`)).body.error).toBe('invalid since');
+    expect((await call(`account=${CREATOR}&after=zz!`)).body.error).toBe('invalid after');
+  });
+});
+
 describe('cursor codec and since', () => {
   it('round-trips and rejects junk', () => {
     const c = { createdAt: at(5), txHash: hash(9) };

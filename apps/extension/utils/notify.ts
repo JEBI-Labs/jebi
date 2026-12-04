@@ -22,6 +22,9 @@ export const FRESH_MS = 60_000;
 /** Pages followed per tick; the rest resumes from `after` on the next tick. */
 export const MAX_PAGES = 3;
 export const PAGE_LIMIT = 50;
+/** At most this many account switches per SWITCH_WINDOW_MS; more are ignored (forged-address storms). */
+export const MAX_SWITCHES = 3;
+export const SWITCH_WINDOW_MS = 60_000;
 const BASE_DELAY_MS = POLL_MINUTES * 60_000;
 const MAX_DELAY_MS = 60 * 60_000;
 
@@ -61,6 +64,10 @@ export interface NotifyState {
   disabled?: true;
   current: string | null;
   pinHintShown?: true;
+  /** Last time any account was fetched (ms): immediate polls wait FRESH_MS after it, whatever the account. */
+  lastPollAt?: number;
+  /** Times of recent account switches (ms), for the switch cap. */
+  switches?: number[];
   byAccount: Record<string, AccountState>;
 }
 
@@ -97,28 +104,48 @@ export function readState(raw: unknown): NotifyState {
     }
   }
   const current = normalizeAccount(r.current);
+  const switches = Array.isArray(r.switches) ? r.switches.filter((t): t is number => typeof t === 'number').slice(-MAX_SWITCHES) : [];
   return {
     ...(r.disabled === true && { disabled: true as const }),
     ...(r.pinHintShown === true && { pinHintShown: true as const }),
+    ...(typeof r.lastPollAt === 'number' && { lastPollAt: r.lastPollAt }),
+    ...(switches.length && { switches }),
     current: current && byAccount[current] ? current : null,
     byAccount,
   };
 }
 
+/** Whether an immediate poll (wallet-seen, popup open, Turn on) may run: no fetch of any account in FRESH_MS. */
+export function mayPollNow(state: NotifyState, now: number): boolean {
+  return !state.lastPollAt || now - state.lastPollAt > FRESH_MS;
+}
+
+/** Eviction order: entries with nothing to lose go first (never checked, then no unread), then the oldest. */
+function keepScore(a: AccountState): number {
+  return (a.unread > 0 ? 2 : 0) + (a.lastOkAt > 0 ? 1 : 0);
+}
+
 /**
- * A wallet address reported by x.com. No-op when it is the current one or notifications are
- * stopped. Otherwise it becomes current (created fresh if new), the LRU is touched and trimmed to
- * MAX_ACCOUNTS, and `pollNow` says whether to poll at once (last success older than FRESH_MS).
+ * A wallet address reported by x.com. No-op when it is the current one, notifications are
+ * stopped, or MAX_SWITCHES switches already happened in the last minute (the address comes from
+ * forgeable page events, so a storm of them must not poll or evict without limit). Otherwise it
+ * becomes current (created fresh if new) and the store is trimmed to MAX_ACCOUNTS, evicting
+ * accounts with unread runs last. `pollNow`: its last success is over FRESH_MS old and no account
+ * was fetched in FRESH_MS.
  */
 export function switchAccount(state: NotifyState, raw: unknown, now: number): { state: NotifyState; changed: boolean; pollNow: boolean } {
   const account = normalizeAccount(raw);
   if (!account || state.disabled || account === state.current) return { state, changed: false, pollNow: false };
+  const recent = (state.switches ?? []).filter((t) => now - t < SWITCH_WINDOW_MS);
+  if (recent.length >= MAX_SWITCHES) return { state, changed: false, pollNow: false };
   const byAccount = { ...state.byAccount };
   const entry = { ...(byAccount[account] ?? freshAccount(now)), touchedAt: now };
   byAccount[account] = entry;
-  const keys = Object.keys(byAccount).sort((a, b) => byAccount[b].touchedAt - byAccount[a].touchedAt);
-  for (const k of keys.slice(MAX_ACCOUNTS)) delete byAccount[k];
-  return { state: { ...state, current: account, byAccount }, changed: true, pollNow: now - entry.lastOkAt > FRESH_MS };
+  const others = Object.keys(byAccount).filter((k) => k !== account)
+    .sort((a, b) => keepScore(byAccount[b]) - keepScore(byAccount[a]) || byAccount[b].touchedAt - byAccount[a].touchedAt);
+  for (const k of others.slice(MAX_ACCOUNTS - 1)) delete byAccount[k];
+  const next = { ...state, current: account, byAccount, switches: [...recent, now] };
+  return { state: next, changed: true, pollNow: now - entry.lastOkAt > FRESH_MS && mayPollNow(state, now) };
 }
 
 /** The query for the next request: resume `after`, else `since` = lastSeenAt − overlap, else none (first). */
@@ -219,9 +246,11 @@ export function badgeState(state: NotifyState): { text: string; title: string } 
  * Retry-After wins when it is given.
  */
 export function nextDelay(failures: number, retryAfterSec: number | null, rand: number): number {
-  if (retryAfterSec !== null && Number.isFinite(retryAfterSec) && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, MAX_DELAY_MS);
+  const r = Math.min(1, Math.max(0, rand));
+  // Retry-After plus up to 20 % (never earlier than the server asked), so clients do not return together.
+  if (retryAfterSec !== null && Number.isFinite(retryAfterSec) && retryAfterSec > 0) return Math.round(Math.min(retryAfterSec * 1000 * (1 + 0.2 * r), MAX_DELAY_MS));
   const base = Math.min(BASE_DELAY_MS * 2 ** Math.max(0, failures), MAX_DELAY_MS);
-  const jittered = base * (0.8 + 0.4 * Math.min(1, Math.max(0, rand)));
+  const jittered = base * (0.8 + 0.4 * r);
   return Math.round(Math.max(BASE_DELAY_MS, jittered));
 }
 
@@ -229,13 +258,36 @@ export function onFailure(acc: AccountState, retryAfterSec: number | null, now: 
   return { ...acc, failures: acc.failures + 1, nextAt: now + nextDelay(acc.failures, retryAfterSec, rand), lastErrorAt: now };
 }
 
-/** Whether the current account may be polled now (`minAgeMs`: also skip when the last success is that fresh). */
-export function due(state: NotifyState, now: number, minAgeMs = 0): string | null {
+/**
+ * Whether the current account may be polled now. `immediate` (wallet-seen, popup open, Turn on):
+ * also skip when its last success is under FRESH_MS old or any account was fetched in FRESH_MS.
+ */
+export function due(state: NotifyState, now: number, immediate = false): string | null {
   if (state.disabled || !state.current) return null;
   const acc = state.byAccount[state.current];
   if (!acc || now < acc.nextAt) return null;
-  if (minAgeMs && acc.lastOkAt && now - acc.lastOkAt <= minAgeMs) return null;
+  if (immediate && ((acc.lastOkAt && now - acc.lastOkAt <= FRESH_MS) || !mayPollNow(state, now))) return null;
   return state.current;
+}
+
+/**
+ * Folds a finished poll of `account` into the state as it is now. The fetch ran outside the
+ * storage queue, so the entry may have changed meanwhile: gone (evicted) → the result is dropped;
+ * marked read → only the runs this poll added stay unread. `after === null`: drop the entry.
+ */
+export function mergePoll(state: NotifyState, account: string, before: AccountState, after: AccountState | null): NotifyState {
+  const cur = state.byAccount[account];
+  if (!cur) return state;
+  const byAccount = { ...state.byAccount };
+  if (!after) {
+    delete byAccount[account];
+    return { ...state, byAccount, current: state.current === account ? null : state.current };
+  }
+  const added = Math.max(0, after.unread - before.unread);
+  const readNow = new Set(cur.items.filter((i) => !i.new).map((i) => i.id));
+  const items = after.items.map((i) => (i.new && readNow.has(i.id) ? { ...i, new: false } : i));
+  byAccount[account] = { ...after, touchedAt: cur.touchedAt, unread: cur.unread + added, items };
+  return { ...state, byAccount };
 }
 
 export interface FetchResult { status: number; body: unknown; retryAfter: number | null }
@@ -243,7 +295,7 @@ export type FetchRuns = (path: string) => Promise<FetchResult>;
 
 /**
  * One poll of `account`: up to MAX_PAGES pages, folded into its state. Returns the new state of
- * that account, or null when the server refused the address (400) and the entry should go.
+ * that account, or null when the server refused the address (400 invalid account) and the entry should go.
  * Errors never touch the unread count or items, only the backoff.
  */
 export async function pollAccount(account: string, start: AccountState, fetchRuns: FetchRuns, now: () => number, rand: () => number): Promise<AccountState | null> {
@@ -255,9 +307,14 @@ export async function pollAccount(account: string, start: AccountState, fetchRun
     } catch {
       return onFailure(acc, null, now(), rand());
     }
-    if (res.status === 400) return null;
+    if (res.status === 400) {
+      // Only a refused address drops the entry; any other 400 (a stale cursor) restarts from since.
+      if ((res.body as { error?: unknown } | null)?.error === 'invalid account') return null;
+      const { after: _stale, ...rest } = acc;
+      return onFailure(rest, null, now(), rand());
+    }
     const page = res.status === 200 ? validateRuns(res.body) : null;
-    if (!page) return onFailure(acc, res.status === 429 ? res.retryAfter : null, now(), rand());
+    if (!page) return onFailure(acc, res.status === 429 || res.status === 503 ? res.retryAfter : null, now(), rand());
     acc = applyPage(acc, page, now()).acc;
     if (!page.next) break;
   }
