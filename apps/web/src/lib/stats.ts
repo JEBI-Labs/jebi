@@ -555,7 +555,9 @@ export function creatorCards(input: CreatorCardsInput): CreatorCards {
     moiTotal += m.points;
     if (m.shortId) moiOf.set(m.shortId, (moiOf.get(m.shortId) ?? 0) + m.points);
   }
-  const earnedOf = new Map(input.earnings.cards.filter((c) => c.shortId).map((c) => [c.shortId!, c.earned]));
+  // A zero entry (an asset seen with no creator cut yet) is not "earned": the row shows none.
+  const nonZero = (list: EarnedAmount[]) => list.filter((e) => e.amount !== '0');
+  const earnedOf = new Map(input.earnings.cards.filter((c) => c.shortId).map((c) => [c.shortId!, nonZero(c.earned)]));
   const allTimes: number[] = [];
   const allRunners = new Set<string>();
   let last7d = 0;
@@ -595,7 +597,7 @@ export function creatorCards(input: CreatorCardsInput): CreatorCards {
       last7d,
       runners: allRunners.size,
       moi: moiTotal,
-      earned: input.earnings.earned,
+      earned: nonZero(input.earnings.earned),
     },
     trend: trendOf(allTimes, now),
     cards: rows,

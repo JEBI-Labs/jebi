@@ -195,10 +195,10 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                     <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-none" />
                   </div>
                   <dl className="dash-figs mt-3">
-                    <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} /></dd></div>
-                    <div><dt className="label">7 days</dt><dd className="num text-text-muted">{fmtInt(c.last7d)}</dd></div>
-                    <div><dt className="label">Runners</dt><dd className="num text-text-muted">{fmtInt(c.runners)}</dd></div>
-                    <div><dt className="label">MOI</dt><dd className="num text-amber-text">{fmtInt(c.moi)}</dd></div>
+                    <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
+                    <div><dt className="label">7 days</dt><dd className="num text-text-muted"><CountUp value={c.last7d} from={0} /></dd></div>
+                    <div><dt className="label">Runners</dt><dd className="num text-text-muted"><CountUp value={c.runners} from={0} /></dd></div>
+                    <div><dt className="label">MOI</dt><dd className="num text-amber-text"><CountUp value={c.moi} from={0} /></dd></div>
                   </dl>
                   <p className="meta mt-2">
                     {c.earned.length > 0 && <span><span className="num">{earnedText(c.earned)}</span> earned</span>}
@@ -227,10 +227,10 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                 <tbody>
                   {d.cards.map((c, i) => (
                     <tr key={c.shortId} className="dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
-                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link inline-flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
-                      <td className="num perf-fig"><CountUp value={c.runs} /></td>
-                      <td className="num perf-fig text-text-muted">{fmtInt(c.last7d)}</td>
-                      <td className="num perf-fig text-text-muted">{fmtInt(c.runners)}</td>
+                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
+                      <td className="num perf-fig"><CountUp value={c.runs} from={0} /></td>
+                      <td className="num perf-fig text-text-muted"><CountUp value={c.last7d} from={0} /></td>
+                      <td className="num perf-fig text-text-muted"><CountUp value={c.runners} from={0} /></td>
                       <td className="perf-amt">
                         {c.earned.length ? (
                           <span className="flex flex-col gap-0.5">
@@ -238,7 +238,7 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                           </span>
                         ) : <span className="text-text-subtle">—</span>}
                       </td>
-                      <td className="num perf-fig text-amber-text">{fmtInt(c.moi)}</td>
+                      <td className="num perf-fig text-amber-text"><CountUp value={c.moi} from={0} /></td>
                       <td className="perf-when"><LastRun c={c} now={now} /></td>
                       <td className="dash-share"><CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" /></td>
                     </tr>
