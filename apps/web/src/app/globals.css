@@ -1296,6 +1296,12 @@ html.scroll-locked { overflow: hidden; }
 /* Entrance: each part rises in once, staggered by --i; polling never replays it (rows are keyed). */
 .dash-in { animation: dash-rise 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
 @keyframes dash-rise { from { opacity: 0; transform: translateY(6px); } }
+/* Table rows: animating a <tr> is fragile (some engines drop its paint); the cells fade instead. */
+.dash-table tr.dash-in { animation: none; }
+.dash-table tr.dash-in > td { animation: dash-fade 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes dash-fade { from { opacity: 0; } }
+/* Recent runs: the time and transaction stay on one line, ellipsised on the narrowest phones. */
+.dash-run .meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .dash-tiles .stat { animation: dash-rise 420ms var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
 /* The chart's bars grow from the baseline, one day after another. */
 .dash-trend .spark-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: dash-bar 480ms var(--ease) both; animation-delay: calc(120ms + var(--i, 0) * 16ms); }
@@ -1318,7 +1324,7 @@ html.scroll-locked { overflow: hidden; }
 .dash-pager-skel { width: 36px; height: 36px; border-radius: 10px; }
 @media (max-width: 820px) { .dash-pager-skel { width: 44px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) {
-  .dash-in, .dash-tiles .stat, .dash-trend .spark-bar, .dash-new, .dash-swap { animation: none; }
+  .dash-in, .dash-tiles .stat, .dash-trend .spark-bar, .dash-new, .dash-swap, .dash-table tr.dash-in > td { animation: none; }
 }
 .dash-pair { display: grid; gap: 20px; align-items: stretch; }
 /* Wide screens: the chart beside the most-run card, recent runs beside the earnings. Side by side,
