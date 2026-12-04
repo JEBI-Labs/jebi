@@ -82,7 +82,7 @@ contract is [protocol.md](./protocol.md).
 | `GET /api/registry?q=&category=&project=` | `api/registry/route.ts` | Blocks with creator/user params and `onchain` | — |
 | `GET /api/registry/{slug}` | `api/registry/[id]/route.ts` | One block's canonical JSON and `specHash` | — |
 | `POST /api/points/claim` | `api/points/claim/route.ts` | Verify a run, credit MOI | — |
-| `GET /api/points?account=` · `GET /api/points/leaderboard` | `api/points/**` | Points reads | — |
+| `GET /api/points?account=` · `GET /api/points/leaderboard` · `GET /api/points/runs?account=` | `api/points/**` | Points reads; `runs` lists verified runs of a creator's cards (HEUNGBU's run badge) | — |
 | `GET /api/sponsor/eligibility` · `POST /api/sponsor` | `api/sponsor/**` | Relayer-sponsored calls | `JEBI_RELAYER_KEY` unset |
 | `POST /api/paymaster` | `api/paymaster/route.ts` | ERC-7677 paymaster (JSON-RPC) | `JEBI_PAYMASTER` or `JEBI_PAYMASTER_SIGNER_KEY` unset |
 | `POST /api/bundler` | `api/bundler/route.ts` | Restricted private bundler (JSON-RPC) | as above, or no relayer key, or `JEBI_BUNDLER=false` |
