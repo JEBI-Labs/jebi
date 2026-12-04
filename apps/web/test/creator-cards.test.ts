@@ -151,3 +151,20 @@ describe('GET /api/stats/creators/{account}/cards', () => {
     });
   });
 });
+
+describe('creatorCards earned amounts', () => {
+  it('drops zero entries, so a card with no creator cut shows none', async () => {
+    const { creatorCards } = await import('../src/lib/stats');
+    const out = creatorCards({
+      account: '0xaa', now: Date.now(), moi: [],
+      agg: { cardActivity: new Map() },
+      cards: [{ shortId: 'zero0001', title: 'Zero', creator: '0xaa', createdAt: 0, cardId: '0x00', stages: [] }],
+      earnings: {
+        earned: [{ asset: 'eth', symbol: 'ETH', decimals: 18, amount: '0' }, { asset: '0xweth', symbol: 'WETH', decimals: 18, amount: '5' }],
+        cards: [{ shortId: 'zero0001', title: 'Zero', runs: 1, earned: [{ asset: 'eth', symbol: 'ETH', decimals: 18, amount: '0' }] }],
+      },
+    });
+    expect(out.cards[0].earned).toEqual([]);
+    expect(out.totals.earned.map((e) => e.symbol)).toEqual(['WETH']);
+  });
+});

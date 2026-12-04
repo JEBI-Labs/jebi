@@ -227,7 +227,7 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                 <tbody>
                   {d.cards.map((c, i) => (
                     <tr key={c.shortId} className="dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
-                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link inline-flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
+                      <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
                       <td className="num perf-fig"><CountUp value={c.runs} /></td>
                       <td className="num perf-fig text-text-muted">{fmtInt(c.last7d)}</td>
                       <td className="num perf-fig text-text-muted">{fmtInt(c.runners)}</td>
