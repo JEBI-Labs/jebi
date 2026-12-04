@@ -161,14 +161,14 @@ const state = fakeDb(table);
 const stats = { allCards: new Map([['jebi.nft.mint', [{ shortId: 'runs0001', title: '', runs: 3, createdAt: '' }]]]) };
 vi.mock('@/lib/db', () => ({ prisma: state.db }));
 vi.mock('@/lib/onchain-registry', () => ({ registryRecords: async () => undefined }));
-vi.mock('@/lib/stats-source', () => ({ statsSnapshot: async () => ({ agg: stats }) }));
+vi.mock('@/lib/stats-source', () => ({ statsSnapshotWithin: async () => ({ agg: stats }) }));
 process.env.JEBI_RATE_LIMIT = 'false';
 const { GET } = await import('../src/app/api/cards/route');
 const { CONFIG } = await import('../src/lib/server-config');
 const { heroCache } = await import('../src/lib/featured');
 const get = async (qs: string) => {
   const res = await GET(new NextRequest(`http://localhost:3000/api/cards?${qs}`));
-  return { res, body: await res.json() as Record<string, unknown> & { items: { shortId: string; stages: unknown[] }[]; nextCursor: string | null } };
+  return { res, body: await res.json() as Record<string, unknown> & { items: { shortId: string; stages: unknown[]; executions: number }[]; nextCursor: string | null } };
 };
 
 describe('GET /api/cards', () => {
@@ -182,6 +182,16 @@ describe('GET /api/cards', () => {
     expect(Object.keys(body).sort()).toEqual(['items', 'nextCursor']);
     expect(res.headers.get('cache-control')).toBeNull();
     expect(state.calls[0]).toMatchObject({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 3 });
+  });
+
+  it('one run count on every list: the dashboard\'s, in the default listing and in the hero', async () => {
+    const runsOf = (items: { shortId: string; executions: number }[]) => Object.fromEntries(items.map((i) => [i.shortId, i.executions]));
+    const list = runsOf((await get('limit=20')).body.items);
+    const hero = runsOf((await get('featured=1&limit=12')).body.items);
+    expect(list.runs0001).toBe(3);
+    expect(hero.runs0001).toBe(3);
+    expect(list.newest01).toBe(0);
+    for (const id of Object.keys(hero)) expect(hero[id]).toBe(list[id]);
   });
 
   it('featured=1: official first, then by runs, then newest; broken skipped; same item shape', async () => {

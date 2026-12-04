@@ -7,35 +7,11 @@ import { CONFIG, baseUrl, insensitive, router, routerV2 } from '@/lib/server-con
 import { registryRecords } from '@/lib/onchain-registry';
 import { heroCache, heroRows } from '@/lib/featured';
 import { safeStageSummaries } from '@/lib/call-logic';
-import { statsSnapshot } from '@/lib/stats-source';
-import { cardRuns } from '@/lib/stats';
+import { cardRunCounts } from '@/lib/card-runs';
 
 const bad = (error: string) => fail(error);
 
 export const OPTIONS = options;
-
-/** Confirmed executions (one PointClaim per verified transaction) of the given cards. */
-async function executionCounts(shortIds: string[]): Promise<Map<string, number>> {
-  if (!shortIds.length) return new Map();
-  const counts = await prisma.pointClaim.groupBy({ by: ['shortId'], where: { shortId: { in: shortIds } }, _count: { _all: true } });
-  return new Map(counts.map((c) => [c.shortId as string, c._count._all]));
-}
-
-/** How long the hero waits for the stats snapshot (a cold one scans the router's logs). */
-const STATS_WAIT_MS = 2500;
-
-/**
- * Runs per card as the dashboard counts them (stats snapshot: router events + verified ledger runs,
- * cached 30 s). When the snapshot is not ready in time or fails, the verified ledger alone.
- */
-async function heroRuns(): Promise<Map<string, number>> {
-  try {
-    const snap = await Promise.race([statsSnapshot(), new Promise<null>((r) => setTimeout(() => r(null), STATS_WAIT_MS))]);
-    if (snap) return cardRuns(snap.agg);
-  } catch { /* fall through to the ledger */ }
-  const rows = await prisma.pointClaim.groupBy({ by: ['shortId'], _count: { _all: true } });
-  return new Map(rows.map((c) => [c.shortId as string, c._count._all]));
-}
 
 /**
  * GET /api/cards?featured=1&limit= — the home page hero's cards (lib/featured.ts): JEBI_FEATURED_CARDS
@@ -46,11 +22,10 @@ async function heroRuns(): Promise<Map<string, number>> {
 async function featured(limit: number) {
   try {
     const body = await heroCache.get(String(limit), async () => {
-      const [onchain, runs] = await Promise.all([registryRecords(), heroRuns()]);
+      const [onchain, runs] = await Promise.all([registryRecords(), cardRunCounts()]);
       const opts = { baseUrl, router, routerV2, onchain };
       const rows = await heroRows(prisma, CONFIG.featured, runs, limit, (r) => safeStageSummaries(r, opts).length > 0);
-      const byId = await executionCounts(rows.map((r) => r.shortId));
-      return { items: rows.map((r) => toCardListItem(r, byId.get(r.shortId) ?? 0, opts)), nextCursor: null };
+      return { items: rows.map((r) => toCardListItem(r, runs.get(r.shortId) ?? 0, opts)), nextCursor: null };
     });
     return json(body, 200, { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=60' });
   } catch (e) {
@@ -95,15 +70,8 @@ export async function GET(req: NextRequest) {
     ...(cursor ? { cursor: { shortId: cursor }, skip: 1 } : {}),
   });
   const page = rows.slice(0, limit);
-  // Confirmed executions: one PointClaim per verified transaction.
-  const counts = page.length
-    ? await prisma.pointClaim.groupBy({
-      by: ['shortId'],
-      where: { shortId: { in: page.map((r) => r.shortId) } },
-      _count: { _all: true },
-    })
-    : [];
-  const byId = new Map(counts.map((c) => [c.shortId, c._count._all]));
+  // Runs as every surface counts them (lib/card-runs.ts).
+  const byId = page.length ? await cardRunCounts() : new Map<string, number>();
   const onchain = await registryRecords();
   return json({
     items: page.map((r) => toCardListItem(r, byId.get(r.shortId) ?? 0, { baseUrl, router, routerV2, onchain })),

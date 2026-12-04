@@ -18,7 +18,7 @@ export interface CardListItem {
   template: string;
   stages: StageSummary[];
   createdAt: string;
-  /** Confirmed executions credited through /api/points/claim. */
+  /** Runs of the card, as every surface counts them (lib/card-runs.ts). */
   executions: number;
 }
 

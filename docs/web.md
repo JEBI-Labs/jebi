@@ -99,7 +99,7 @@ Apply migrations with `prisma migrate deploy`.
 | --- | --- | --- |
 | `Blink` | One card (historical name) | `shortId` (unique, 8 chars), `template` (`chain` for every new card; legacy values read only), `creator` (lowercase for new cards), `title`, `description`, `icon` (absolute URL), `params` (JSON string; `chain`: `{ stages: [{ blockId, params, label? }] }`), `contentHash` (unique), `signature`, `signedAt`, `legacy` (true = created before signatures were required: runs, but no creator trust mark). |
 | `PointEvent` | MOI ledger, one row per credit | `reason` `execute` / `creator_execute` / `card_create`; unique `(txHash, account, reason)`; a partial unique index allows one `card_create` per card. |
-| `PointClaim` | One row per credited transaction | Primary key `txHash`: one transaction credits exactly one card. `executions` in listings counts these rows. |
+| `PointClaim` | One row per credited transaction | Primary key `txHash`: one transaction credits exactly one card. `executions` in listings is the card's run count (`lib/card-runs.ts`): router events plus these rows when their transaction emitted no router event, the same number the card page and the dashboard show. |
 | `SponsoredCall` | One sponsorship request | Unique `(account, nonce)`, `txHash`, `userOpHash`; `kind` `relay` or `userop`; failed attempts stay and count toward caps. |
 | `RelayerTx` | The relayer key's transactions, one per nonce | Single-writer nonce manager, receipt reconciliation, fee bumps, `stuck` state. |
 | `UploadedImage` | Uploaded card pictures | Bytes in the database (the host has no persistent disk); `bytes` cleared and `removedAt` set on takedown. See [images.md](./images.md). |
