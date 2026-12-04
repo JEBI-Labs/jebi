@@ -76,6 +76,35 @@ export function CountUp({ value, className, from: start0 }: { value: number; cla
   return <span className={className}>{shown.toLocaleString("en-US")}</span>;
 }
 
+/**
+ * A formatted decimal amount ("0.0001039") counted up from zero when it first appears, ending on
+ * exactly the given text; later changes show at once. Reduced motion shows it as is.
+ */
+export function CountUpAmount({ text, className }: { text: string; className?: string }) {
+  const [shown, setShown] = useState(text);
+  const done = useRef(false);
+  useEffect(() => {
+    const target = Number(text.replace(/,/g, ""));
+    const places = text.includes(".") ? text.split(".")[1].length : 0;
+    if (done.current || !Number.isFinite(target) || target === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      done.current = true;
+      setShown(text);
+      return;
+    }
+    done.current = true;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / 900);
+      setShown(p < 1 ? (target * (1 - Math.pow(1 - p, 4))).toFixed(places) : text);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [text]);
+  return <span className={className}>{shown}</span>;
+}
+
 /** Skeleton in the exact shape of the call card, so nothing jumps when the card arrives. */
 export function CardSkeleton({ fill, label = "Loading card" }: { fill?: boolean; label?: string }) {
   return (

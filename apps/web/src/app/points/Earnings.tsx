@@ -8,7 +8,7 @@ import { useAccount, useConfig, useReadContracts, useSendTransaction, useSwitchC
 import { waitForTransactionReceipt } from "wagmi/actions";
 import { CHAIN_ID, JEBI_ROUTER_ABI } from "@jebi/core";
 import { Icon } from "../_components/ui/Icon";
-import { RowsSkeleton } from "../_components/ui/bits";
+import { CountUpAmount, RowsSkeleton } from "../_components/ui/bits";
 import { useToast } from "../_components/ui/Toast";
 import { useWalletUI } from "../_components/wallet";
 import { isUserRejection, shortMessage } from "../_lib/errors";
@@ -112,12 +112,12 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
           <ul className="points-earned" data-testid="per-card" aria-labelledby="lifetime">
             <li id="lifetime" className="points-earned-total">
               <span className="meta">Earned so far{d.runs ? `, ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}</span>
-              <span className="num shrink-0">{d.earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(" · ")}</span>
+              <span className="points-earned-amounts num">{d.earned.map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} <span className="text-text-subtle">{e.symbol}</span></span>)}</span>
             </li>
             {(showAll ? d.cards : d.cards.slice(0, TOP_CARDS)).map((c) => (
-              <li key={c.shortId ?? "none"}>
+              <li key={c.shortId ?? "none"} className="points-earned-card">
                 <span className="min-w-0 truncate">{c.shortId ? <Link className="link" href={`/b/${c.shortId}`}>{c.title}</Link> : <span className="text-text-muted">Runs without a JEBI card</span>}</span>
-                <span className="num shrink-0 text-text-muted">{c.runs} {c.runs === 1 ? "run" : "runs"} · {c.earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(", ")}</span>
+                <span className="points-earned-amounts num text-text-muted"><span>{c.runs} {c.runs === 1 ? "run" : "runs"}</span>{c.earned.map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} {e.symbol}</span>)}</span>
               </li>
             ))}
             {d.cards.length > TOP_CARDS && (
@@ -185,7 +185,7 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
     <li className="py-3">
       <div className="flex items-center justify-between gap-4">
         <span className="min-w-0">
-          <span className="num block text-[24px] leading-tight">{formatAmount(c.amount, c.decimals)} <span className="text-[14px] text-text-subtle">{c.symbol}</span></span>
+          <span className="num block text-[24px] leading-tight"><CountUpAmount text={formatAmount(c.amount, c.decimals)} /> <span className="text-[14px] text-text-subtle">{c.symbol}</span></span>
           {txHash && (
             <span className="meta mt-0.5 block">
               <span>{s.phase === "done" ? <span className="ok">Withdrawn</span> : s.phase === "pending" ? "Waiting for GIWA Sepolia" : "Transaction"}</span>
