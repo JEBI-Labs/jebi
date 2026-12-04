@@ -908,6 +908,8 @@ html.scroll-locked { overflow: hidden; }
 .points-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 .points-activity .row-list, .points-activity .rows-skeleton { margin-bottom: 12px; }
 .points-earnings .points-card-foot { margin-top: 16px; border-top: 1px solid var(--line); }
+/* After the balances, the rule sits where a row divider would: the last row's own padding is the gap. */
+.points-earnings .row-list + .points-card-foot { margin-top: 0; }
 .points-earnings .row-list { margin-top: 4px; }
 .points-earned { display: grid; gap: 6px; font-size: 13px; }
 .points-earned li { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
