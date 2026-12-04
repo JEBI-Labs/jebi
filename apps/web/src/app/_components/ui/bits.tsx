@@ -94,11 +94,11 @@ export function CardSkeleton({ fill, label = "Loading card" }: { fill?: boolean;
   );
 }
 
-export function RowsSkeleton({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
+export function RowsSkeleton({ rows = 4, label = "Loading", rowClass = "py-3" }: { rows?: number; label?: string; rowClass?: string }) {
   return (
     <div role="status" aria-label={label} className="row-list">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center justify-between gap-4 py-3">
+        <div key={i} className={`flex items-center justify-between gap-4 ${rowClass}`}>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="skeleton h-4" style={{ width: `${48 + ((i * 17) % 30)}%` }} />
             <div className="skeleton h-3 w-1/3" />

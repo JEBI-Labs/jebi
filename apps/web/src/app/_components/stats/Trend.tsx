@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { trendDays, type Trend } from "../../_lib/stats-client";
 
 /**
@@ -36,10 +36,28 @@ export function TrendChart({ trend }: { trend: Trend }) {
   const days = trendDays(trend);
   const n = trend.counts.length;
   const max = Math.max(1, ...trend.counts);
-  const W = 560, H = 140, pad = 4;
+  // Drawn in CSS pixels (the plot's measured width), so bars keep their width and corners.
+  const plot = useRef<SVGSVGElement>(null);
+  const [W, setW] = useState(560);
+  useLayoutEffect(() => {
+    const el = plot.current;
+    if (!el) return;
+    const read = () => { const w = el.getBoundingClientRect().width; if (w > 0) setW(w); };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = 140, pad = 4;
   const slot = W / n;
   // Thin bars centred in their day's slot; the whole slot is the hover target.
   const bw = Math.min(18, slot * 0.6);
+  /** A bar with rounded top corners and a square foot on the baseline. */
+  const bar = (x: number, h: number) => {
+    const r = Math.min(3, bw / 2, h);
+    const y = H + pad - h;
+    return `M${x},${H + pad}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${H + pad}Z`;
+  };
   const shown = hover ?? n - 1;
   return (
     <figure className="trend" aria-labelledby={`${id}-cap`}>
@@ -49,7 +67,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
       </figcaption>
       <div className="trend-plot mt-3">
         <span className="trend-max num" aria-hidden="true">{max}</span>
-        <svg viewBox={`0 0 ${W} ${H + pad}`} preserveAspectRatio="none" className="trend-svg" aria-hidden="true" onMouseLeave={() => setHover(null)}>
+        <svg ref={plot} viewBox={`0 0 ${W} ${H + pad}`} preserveAspectRatio="none" className="trend-svg" aria-hidden="true" onMouseLeave={() => setHover(null)}>
           <line x1="0" x2={W} y1={pad} y2={pad} className="trend-grid" />
           <line x1="0" x2={W} y1={H + pad - 0.5} y2={H + pad - 0.5} className="spark-base" />
           {trend.counts.map((c, i) => {
@@ -57,7 +75,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
             return (
               <g key={i} onMouseEnter={() => setHover(i)} style={{ "--i": i } as React.CSSProperties}>
                 <rect x={i * slot} y={0} width={slot} height={H + pad} fill="transparent" />
-                <rect x={i * slot + (slot - bw) / 2} y={H + pad - h} width={bw} height={h} rx="3" className={`spark-bar${i === shown ? " spark-today" : ""}`} />
+                {h > 0 && <path d={bar(i * slot + (slot - bw) / 2, h)} className={`spark-bar${i === shown ? " spark-today" : ""}`} />}
               </g>
             );
           })}

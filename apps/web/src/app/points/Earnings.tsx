@@ -59,7 +59,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
         <p className="text-[14px] text-text-muted">Earn a share each time someone runs a card you published.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn btn-light btn-sm" onClick={onConnect}>Connect wallet</button>
-          <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
+          <Link className="btn btn-quiet btn-sm btn-touch" href="/compose">Compose a card</Link>
         </div>
       </div>
     );
@@ -106,7 +106,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
         {d.earned.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[14px] text-text-muted">No commission yet. Cards that send ETH or spend tokens earn it when someone runs them.</p>
-            <Link className="btn btn-quiet btn-sm" href="/compose">Compose a card</Link>
+            <Link className="btn btn-quiet btn-sm btn-touch" href="/compose">Compose a card</Link>
           </div>
         ) : (
           <ul className="points-earned" data-testid="per-card" aria-labelledby="lifetime">

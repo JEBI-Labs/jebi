@@ -23,6 +23,8 @@ type CreatorCardsStats = CreatorCards & { source: StatsSource };
 /** Recent runs: the latest this many are read, and shown a page at a time. */
 const RECENT = 50;
 const RUNS_PER_PAGE = 5;
+/** One recent-run row's height (two lines and py-2.5): a short last page keeps the panel's height. */
+const RUN_ROW_PX = 59;
 
 const earnedText = (earned: EarnedAmount[]) => earned.map((e) => `${formatAmount(e.amount, e.decimals)} ${e.symbol}`).join(", ");
 
@@ -71,7 +73,7 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
       </header>
 
       {!mounted && !viewAccount ? (
-        <PageSkeleton />
+        <ConnectSkeleton />
       ) : !address ? (
         <section className="dash-in mt-10 grid max-w-xl justify-items-start gap-4" style={{ "--i": 2 } as React.CSSProperties} aria-label="Connect a wallet">
           <p className="text-[15px] leading-6 text-text-muted">
@@ -90,7 +92,7 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
           <Overview stats={stats} />
           <CardsSection stats={stats} />
           <div className="dash-pair mt-12">
-            <section aria-labelledby="earnings-title" className="panel points-card points-earnings dash-in" style={{ "--i": 0 } as React.CSSProperties} id="earnings">
+            <section aria-labelledby="earnings-title" className="panel points-card points-earnings" id="earnings">
               <div className="points-card-head"><h2 id="earnings-title" className="h-item">Creator earnings</h2></div>
               <Earnings account={address} canWithdraw={own} onConnect={connect} />
             </section>
@@ -162,7 +164,7 @@ function CardsSection({ stats }: { stats: StatsQuery }) {
               {d.cards.map((c, i) => (
                 <li key={c.shortId} className="dash-row dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                   <div className="flex items-start justify-between gap-3">
-                    <Link href={`/b/${c.shortId}`} className="perf-link dash-title min-w-0 pt-2.5">{c.title}</Link>
+                    <Link href={`/b/${c.shortId}`} className="perf-link dash-title min-w-0 py-2.5">{c.title}</Link>
                     <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-none" />
                   </div>
                   <dl className="dash-figs mt-3">
@@ -242,16 +244,19 @@ function RecentRuns({ account }: { account: string }) {
   const all = runs.data ? [...runs.data.items].reverse() : [];
   const fresh = useFreshIds(runs.data ? all.map((r) => r.id) : undefined);
   const [page, setPage] = useState(0);
+  // After the first page change, rows swap quickly instead of replaying the staggered entrance.
+  const [paged, setPaged] = useState(false);
+  const go = (to: number) => { if (to < 0 || to >= pages) return; setPaged(true); setPage(to); };
   const pages = Math.max(1, Math.ceil(all.length / RUNS_PER_PAGE));
   const at = Math.min(page, pages - 1);
   const items = all.slice(at * RUNS_PER_PAGE, (at + 1) * RUNS_PER_PAGE);
   return (
-    <section aria-labelledby="recent-runs" className="panel points-card dash-in" style={{ "--i": 1 } as React.CSSProperties}>
+    <section aria-labelledby="recent-runs" className="panel points-card">
       <div className="points-card-head">
         <h2 id="recent-runs" className="h-item">Recent runs</h2>
         <span className="meta">By other wallets</span>
       </div>
-      {runs.isLoading ? <RowsSkeleton rows={RUNS_PER_PAGE} label="Loading recent runs" />
+      {runs.isLoading ? <RowsSkeleton rows={RUNS_PER_PAGE} rowClass="min-h-[59px] py-2.5" label="Loading recent runs" />
         : runs.isError ? (
           <div className="callout callout-danger items-center" role="alert">
             <Icon name="alert" /><span className="flex-1">Recent runs could not be loaded.</span>
@@ -260,9 +265,9 @@ function RecentRuns({ account }: { account: string }) {
         ) : items.length === 0 ? (
           <p className="text-[14px] text-text-muted">No runs by other wallets in the last 30 days.</p>
         ) : (
-          <ul key={at} className="row-list" data-testid="recent-runs">
+          <ul key={at} className="row-list" style={pages > 1 ? { minHeight: RUNS_PER_PAGE * RUN_ROW_PX } : undefined} data-testid="recent-runs">
             {items.map((r, i) => (
-              <li key={r.id} className={`dash-run flex items-center justify-between gap-4 py-2.5 text-[14px] ${fresh.has(r.id) ? "dash-new" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+              <li key={r.id} className={`dash-run flex items-center justify-between gap-4 py-2.5 text-[14px] ${fresh.has(r.id) ? "dash-new" : paged ? "dash-swap" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                 <span className="min-w-0">
                   <Link className="link block truncate" href={`/b/${r.shortId}`}>{r.title || r.shortId}</Link>
                   <span className="meta block">
@@ -275,23 +280,26 @@ function RecentRuns({ account }: { account: string }) {
             ))}
           </ul>
         )}
-      <div className="points-card-foot dash-runs-foot">
+      {(runs.isLoading || all.length > 0) && <div className="points-card-foot dash-runs-foot">
         <p className="meta">Runs verified for points in the last 30 days{all.length >= RECENT ? `, latest ${RECENT}` : ""}.</p>
+        {runs.isLoading && (
+          <div className="dash-pager" aria-hidden="true"><div className="skeleton mr-1.5 h-3 w-16" /><div className="skeleton dash-pager-skel" /><div className="skeleton dash-pager-skel" /></div>
+        )}
         {pages > 1 && (
           <nav className="dash-pager" aria-label="Recent runs pages">
             <span className="meta num" aria-live="polite">{at * RUNS_PER_PAGE + 1}–{Math.min(all.length, (at + 1) * RUNS_PER_PAGE)} of {all.length}</span>
-            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => setPage(at - 1)} disabled={at === 0} aria-label="Newer runs"><Icon name="arrow-left" size={14} /></button>
-            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => setPage(at + 1)} disabled={at >= pages - 1} aria-label="Older runs"><Icon name="arrow-right" size={14} /></button>
+            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => go(at - 1)} aria-disabled={at === 0} aria-label="Newer runs"><Icon name="arrow-left" size={14} /></button>
+            <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => go(at + 1)} aria-disabled={at >= pages - 1} aria-label="Older runs"><Icon name="arrow-right" size={14} /></button>
           </nav>
         )}
-      </div>
+      </div>}
     </section>
   );
 }
 
 /**
- * Ids that appeared after the first load, kept for a few seconds: a run that lands while the page
- * is open is marked, the ones already there on arrival are not.
+ * Ids that appeared after the first load: a run that lands while the page is open is marked (its
+ * wash settles to transparent and stays settled), the ones already there on arrival are not.
  */
 function useFreshIds(ids: string[] | undefined): Set<string> {
   const seen = useRef<Set<string> | null>(null);
@@ -302,22 +310,21 @@ function useFreshIds(ids: string[] | undefined): Set<string> {
     if (!seen.current) { seen.current = new Set(ids); return; }
     const added = ids.filter((id) => !seen.current!.has(id));
     for (const id of ids) seen.current.add(id);
-    if (!added.length) return;
-    setFresh(new Set(added));
-    const t = setTimeout(() => setFresh(new Set()), 4000);
-    return () => clearTimeout(t);
+    if (added.length) setFresh((prev) => new Set([...prev, ...added]));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the ids' content
   }, [key]);
   return fresh;
 }
 
-/** Before the wallet is known: the page's own shape, so nothing jumps when it fills in. */
-function PageSkeleton() {
+/**
+ * Before the wallet is known. Most visitors without ?account land on the connect prompt, so the
+ * placeholder has its size: two lines of text and the two buttons.
+ */
+function ConnectSkeleton() {
   return (
-    <div className="mt-10" aria-busy="true">
-      <TotalsSkeleton />
-      <div className="mt-10"><TrendSkeleton /></div>
-      <div className="mt-12"><div className="skeleton h-7 w-40" /><CardsSkeleton /></div>
+    <div className="mt-10 grid max-w-xl justify-items-start gap-4" role="status" aria-label="Loading">
+      <div className="grid w-full gap-2"><div className="flex h-6 items-center"><div className="skeleton h-4 w-full" /></div><div className="flex h-6 items-center"><div className="skeleton h-4 w-3/4" /></div><div className="flex h-6 items-center"><div className="skeleton h-4 w-2/5" /></div></div>
+      <div className="flex gap-2"><div className="skeleton h-11 w-[150px] rounded-[10px] min-[821px]:h-9" /><div className="skeleton h-11 w-[132px] rounded-[10px] min-[821px]:h-9" /></div>
     </div>
   );
 }
@@ -327,11 +334,11 @@ function TrendSkeleton() {
   const heights = [18, 0, 30, 0, 22, 0, 0, 40, 26, 0, 48, 34, 0, 62];
   return (
     <div className="panel panel-pad" role="status" aria-label="Loading runs per day">
-      <div className="flex items-center justify-between gap-4"><div className="skeleton h-3 w-44" /><div className="skeleton h-3 w-24" /></div>
+      <div className="flex h-[19.5px] items-center justify-between gap-4"><div className="skeleton h-3 w-44" /><div className="skeleton h-3 w-24" /></div>
       <div className="dash-skel-bars mt-3" aria-hidden="true">
-        {heights.map((h, i) => <span key={i} className="skeleton" style={{ height: `${Math.max(h, 4)}%`, opacity: h ? 1 : 0.5 }} />)}
+        {heights.map((h, i) => <span key={i} className="skeleton" style={{ height: `${Math.max(h, 3)}%`, opacity: h ? 1 : 0.5 }} />)}
       </div>
-      <div className="mt-2 flex justify-between"><div className="skeleton h-3 w-12" /><div className="skeleton h-3 w-10" /></div>
+      <div className="mt-2 flex h-[18px] items-center justify-between"><div className="skeleton h-3 w-12" /><div className="skeleton h-3 w-10" /></div>
     </div>
   );
 }
@@ -344,9 +351,9 @@ function CardsSkeleton() {
       <ul className="row-list dash-rows mt-4" aria-hidden="true">
         {rows.map((i) => (
           <li key={i} className="dash-row">
-            <div className="flex items-center justify-between gap-3"><div className="skeleton h-5" style={{ width: `${52 + ((i * 17) % 28)}%` }} /><div className="skeleton h-11 w-24 rounded-[10px]" /></div>
-            <div className="dash-figs mt-3">{[0, 1, 2, 3].map((k) => <div key={k}><div className="skeleton h-3 w-10" /><div className="skeleton mt-2 h-5 w-8" /></div>)}</div>
-            <div className="skeleton mt-3 h-3 w-24" />
+            <div className="flex items-start justify-between gap-3"><div className="flex h-11 flex-1 items-center"><div className="skeleton h-5" style={{ width: `${52 + ((i * 17) % 28)}%` }} /></div><div className="skeleton h-11 w-[90px] flex-none rounded-[10px]" /></div>
+            <div className="dash-figs mt-3">{[0, 1, 2, 3].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="flex h-[25px] items-center"><div className="skeleton h-5 w-8" /></div></div>)}</div>
+            <div className="mt-2 flex h-[19.5px] items-center"><div className="skeleton h-3 w-24" /></div>
           </li>
         ))}
       </ul>
@@ -355,7 +362,7 @@ function CardsSkeleton() {
         {rows.map((i) => (
           <div key={i} className="dash-skel-row">
             <div className="skeleton h-4" style={{ width: `${22 + ((i * 13) % 18)}%` }} />
-            <div className="ml-auto flex items-center gap-8">{[0, 1, 2, 3, 4].map((k) => <div key={k} className="skeleton h-4 w-8" />)}<div className="skeleton h-4 w-14" /><div className="skeleton h-9 w-20 rounded-[10px]" /></div>
+            <div className="ml-auto flex items-center gap-8">{[0, 1, 2, 3, 4].map((k) => <div key={k} className="skeleton h-4 w-8" />)}<div className="skeleton h-4 w-14" /><div className="skeleton h-9 w-[90px] rounded-[10px]" /></div>
           </div>
         ))}
       </div>
