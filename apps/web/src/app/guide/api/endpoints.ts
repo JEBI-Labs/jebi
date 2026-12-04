@@ -377,7 +377,7 @@ export const GROUPS: Group[] = [
   "now": "2026-12-03T10:05:00.000Z",
   "next": null,
   "items": [
-    { "id": "0x49e9…914e", "shortId": "7k0q4qqn", "title": "…", "moi": 25, "bonus": 20, "createdAt": "2026-12-03T10:00:00.000Z" }
+    { "id": "0x49e9…914e", "shortId": "7k0q4qqn", "title": "…", "moi": 25, "bonus": 20, "createdAt": "2026-12-03T10:00:00.000Z", "chainId": 91342 }
   ]
 }`,
         responseNotes: [
@@ -764,6 +764,39 @@ content-security-policy: default-src 'none'`,
         errors: [{ status: "400", when: "invalid account" }, { status: "429", when: "too many requests" }],
         rate: "read",
         curl: `curl $BASE/api/stats/creators/${ACCOUNT}`,
+      },
+      {
+        id: "stats-creator-cards",
+        method: "GET",
+        path: "/api/stats/creators/{account}/cards",
+        title: "A creator's cards",
+        summary: "How the cards an account published are doing, in total and per card: runs (the same count the card page shows), runs in the last 7 days, runners, the last run, the MOI credited to the creator and their share of the commission. The /dashboard page reads it.",
+        params: [{ name: "account", type: "path", note: "The creator's wallet address." }],
+        response: `{
+  "source": { "asOf": "2026-12-04T10:12:03.114Z", "…": "…" },
+  "account": "0x664bb672e306dc304adae5f0d0663844feb74984",
+  "totals": {
+    "cards": 3, "runs": 41, "last7d": 10, "runners": 17, "moi": 205,
+    "earned": [{ "asset": "eth", "symbol": "ETH", "decimals": 18, "amount": "70000000000" }]
+  },
+  "trend": { "start": "2026-11-21", "counts": [0, 2, 1, 0, 4, 3, 0, 1, 2, 0, 3, 1, 2, 1] },
+  "cards": [
+    {
+      "shortId": "j9xgrykz", "title": "Tip (proof)", "createdAt": "2026-11-20T08:01:44.000Z",
+      "runs": 30, "last7d": 6, "runners": 12, "lastRunAt": "2026-12-04T09:58:10.000Z", "moi": 165,
+      "earned": [{ "asset": "eth", "symbol": "ETH", "decimals": 18, "amount": "70000000000" }]
+    },
+    "…"
+  ]
+}`,
+        responseNotes: [
+          "A run is a JebiRouter event, or a verified run (transaction checked for points) whose transaction emitted no router event; never both. runners counts distinct wallets other than the creator.",
+          "moi is creator_execute plus card_create MOI from the points ledger. earned is lifetime, withdrawn or not. trend is runs per UTC day, oldest first.",
+          "cards is sorted by runs, then newest; cards without a run are listed with zeros.",
+        ],
+        errors: [{ status: "400", when: "invalid account" }, { status: "429", when: "too many requests" }],
+        rate: "read",
+        curl: `curl $BASE/api/stats/creators/${ACCOUNT}/cards`,
       },
     ],
   },

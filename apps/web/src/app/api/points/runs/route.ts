@@ -28,7 +28,7 @@ const deps: RunsDeps = {
       },
       orderBy: [{ createdAt: order }, { txHash: order }],
       take,
-      select: { txHash: true, shortId: true, createdAt: true },
+      select: { txHash: true, shortId: true, createdAt: true, chainId: true },
     });
   },
   creatorEvents: (account, txHashes) =>

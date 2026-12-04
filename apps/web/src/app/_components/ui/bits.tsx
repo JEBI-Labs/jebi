@@ -48,10 +48,13 @@ export function Address({ value, align = "start", href }: { value: string; align
   );
 }
 
-/** Counts from the previous value to the new one when a figure changes. */
-export function CountUp({ value, className }: { value: number; className?: string }) {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
+/**
+ * Counts from the previous value to the new one when a figure changes. `from` sets where the very
+ * first count starts (e.g. 0 to count a figure up as it arrives); by default it shows the value as is.
+ */
+export function CountUp({ value, className, from: start0 }: { value: number; className?: string; from?: number }) {
+  const [shown, setShown] = useState(start0 ?? value);
+  const from = useRef(start0 ?? value);
   useEffect(() => {
     const start = from.current;
     if (start === value) return;
@@ -91,11 +94,11 @@ export function CardSkeleton({ fill, label = "Loading card" }: { fill?: boolean;
   );
 }
 
-export function RowsSkeleton({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
+export function RowsSkeleton({ rows = 4, label = "Loading", rowClass = "py-3" }: { rows?: number; label?: string; rowClass?: string }) {
   return (
     <div role="status" aria-label={label} className="row-list">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center justify-between gap-4 py-3">
+        <div key={i} className={`flex items-center justify-between gap-4 ${rowClass}`}>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="skeleton h-4" style={{ width: `${48 + ((i * 17) % 30)}%` }} />
             <div className="skeleton h-3 w-1/3" />

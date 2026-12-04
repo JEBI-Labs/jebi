@@ -1,9 +1,10 @@
 /**
- * Response shapes of GET /api/stats, /api/stats/blocks, /api/stats/blocks/{id} and
- * /api/stats/creators/{account}, built from a stats snapshot (lib/stats-source.ts).
+ * Response shapes of GET /api/stats, /api/stats/blocks, /api/stats/blocks/{id},
+ * /api/stats/creators/{account} and /api/stats/creators/{account}/cards, built from a stats
+ * snapshot (lib/stats-source.ts).
  */
 import { blockRegistry, blockSelector, onchainInfo, type BlockDef, type OnchainBlockInfo } from '@jebi/core';
-import { blockIndex, creatorEarnings, type BlockDetail, type BlockStats } from './stats';
+import { blockIndex, creatorCards, creatorEarnings, type BlockDetail, type BlockStats } from './stats';
 import { sourceOf, type Snapshot } from './stats-source';
 import { router } from './server-config';
 import { registryRecords } from './onchain-registry';
@@ -105,6 +106,16 @@ export function creatorBody(s: Snapshot, account: string) {
     ...earnings,
     tokens: [...tokens].map((t) => ({ address: t, ...s.assetMeta(t) })).sort((a, b) => a.symbol.localeCompare(b.symbol)),
   };
+}
+
+/**
+ * How the cards `account` published are doing (the creator dashboard): runs, runners, creator MOI
+ * and commission share, per card and in total. `moi` is the account's creator MOI per card, read
+ * from the points ledger by the route.
+ */
+export function creatorCardsBody(s: Snapshot, account: string, moi: readonly { shortId: string | null; points: number }[], now = Date.now()) {
+  const earnings = creatorEarnings(account, s.routerRuns, s.cards, s.assetMeta, s.creatorShareBps);
+  return { source: sourceOf(s), ...creatorCards({ account, agg: s.agg, cards: s.cards, earnings, moi, now }) };
 }
 
 /** Browsers and proxies may reuse an answer briefly; the server rebuilds its snapshot every 30 s. */

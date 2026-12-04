@@ -15,6 +15,12 @@ const NAV = [
   { href: "/guide", label: "Docs", match: ["/guide"] },
 ];
 
+/**
+ * Menu and footer only: with a connected wallet (address + MOI) one more link no longer fits the
+ * desktop header at 821–900 px.
+ */
+const DASHBOARD = { href: "/dashboard", label: "Dashboard", match: ["/dashboard"] };
+
 export function SiteHeader() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -42,7 +48,7 @@ export function SiteHeader() {
       </nav>
       <Dialog open={open} onClose={() => setOpen(false)} title="Menu" labelledBy="menu-title">
         <ul className="row-list mt-4">
-          {[...NAV.slice(0, 3), { href: "/registry/performance", label: "Block performance", match: [] as string[] }, ...NAV.slice(3)].map((item) => (
+          {[...NAV.slice(0, 3), { href: "/registry/performance", label: "Block performance", match: [] as string[] }, NAV[3], DASHBOARD, ...NAV.slice(4)].map((item) => (
             <li key={item.href}>
               <Link href={item.href} onClick={() => setOpen(false)} className="flex h-14 items-center justify-between text-[17px] text-text" aria-current={pathname === item.href ? "page" : undefined}>
                 {item.label}
