@@ -35,14 +35,12 @@ export function SiteHeader() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo/jebi-lockup-dark.svg" alt="JEBI" width={72} height={26} />
         </Link>
-        {NAV.map((item) => (
-          <Link key={item.href} href={item.href} className="nav-link" aria-current={isActive(item.match) ? "page" : undefined}>
+        {/* Cards, Compose, Blocks, Points, Dashboard (wide screens), Docs last. */}
+        {[...NAV.slice(0, 4), DASHBOARD, ...NAV.slice(4)].map((item) => (
+          <Link key={item.href} href={item.href} className={item === DASHBOARD ? "nav-link nav-wide" : "nav-link"} aria-current={isActive(item.match) ? "page" : undefined}>
             {item.label}
           </Link>
         ))}
-        <Link href={DASHBOARD.href} className="nav-link nav-wide" aria-current={isActive(DASHBOARD.match) ? "page" : undefined}>
-          {DASHBOARD.label}
-        </Link>
         <span className="ml-auto" />
         <WalletButton />
         <button type="button" className="btn btn-quiet btn-icon nav-toggle" style={{ borderRadius: 10 }} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
