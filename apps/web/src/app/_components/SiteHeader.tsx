@@ -16,8 +16,9 @@ const NAV = [
 ];
 
 /**
- * Menu and footer only: with a connected wallet (address + MOI) one more link no longer fits the
- * desktop header at 821–900 px.
+ * In the desktop header from 1024 px only (.nav-wide): with a connected wallet (address + MOI) one
+ * more link does not fit at 821–900 px. Narrower screens have it in the menu; every page has it in
+ * the footer.
  */
 const DASHBOARD = { href: "/dashboard", label: "Dashboard", match: ["/dashboard"] };
 
@@ -39,6 +40,9 @@ export function SiteHeader() {
             {item.label}
           </Link>
         ))}
+        <Link href={DASHBOARD.href} className="nav-link nav-wide" aria-current={isActive(DASHBOARD.match) ? "page" : undefined}>
+          {DASHBOARD.label}
+        </Link>
         <span className="ml-auto" />
         <WalletButton />
         <button type="button" className="btn btn-quiet btn-icon nav-toggle" style={{ borderRadius: 10 }} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
