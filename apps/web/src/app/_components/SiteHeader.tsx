@@ -16,8 +16,9 @@ const NAV = [
 ];
 
 /**
- * Menu and footer only: with a connected wallet (address + MOI) one more link no longer fits the
- * desktop header at 821–900 px.
+ * In the desktop header from 1024 px only (.nav-wide): with a connected wallet (address + MOI) one
+ * more link does not fit at 821–900 px. Narrower screens have it in the menu; every page has it in
+ * the footer.
  */
 const DASHBOARD = { href: "/dashboard", label: "Dashboard", match: ["/dashboard"] };
 
@@ -34,8 +35,9 @@ export function SiteHeader() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo/jebi-lockup-dark.svg" alt="JEBI" width={72} height={26} />
         </Link>
-        {NAV.map((item) => (
-          <Link key={item.href} href={item.href} className="nav-link" aria-current={isActive(item.match) ? "page" : undefined}>
+        {/* Cards, Compose, Blocks, Points, Dashboard (wide screens), Docs last. */}
+        {[...NAV.slice(0, 4), DASHBOARD, ...NAV.slice(4)].map((item) => (
+          <Link key={item.href} href={item.href} className={item === DASHBOARD ? "nav-link nav-wide" : "nav-link"} aria-current={isActive(item.match) ? "page" : undefined}>
             {item.label}
           </Link>
         ))}
