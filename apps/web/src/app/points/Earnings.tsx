@@ -86,6 +86,8 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
   // Only assets with something to withdraw: one Withdraw button per asset that holds a balance.
   const shown = claimable?.filter((c) => c.amount > 0n);
 
+  // An asset the router saw with no creator cut yet is not "earned": it is not listed.
+  const earned = d.earned.filter(nonZero);
   return (
     <div className="points-earnings-body flex flex-1 flex-col">
       <h3 id="claimable" className="text-[13px] text-text-muted">Ready to withdraw</h3>
@@ -103,7 +105,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
         </div>
       )}
       <div className="points-card-foot">
-        {d.earned.length === 0 ? (
+        {earned.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[14px] text-text-muted">No commission yet. Cards that send ETH or spend tokens earn it when someone runs them.</p>
             <Link className="btn btn-quiet btn-sm btn-touch" href="/compose">Compose a card</Link>
@@ -112,12 +114,12 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
           <ul className="points-earned" data-testid="per-card" aria-labelledby="lifetime">
             <li id="lifetime" className="points-earned-total">
               <span className="meta">Earned so far{d.runs ? `, ${d.runs} ${d.runs === 1 ? "run" : "runs"}` : ""}</span>
-              <span className="points-earned-amounts num">{d.earned.map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} <span className="text-text-subtle">{e.symbol}</span></span>)}</span>
+              <span className="points-earned-amounts num">{earned.map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} <span className="text-text-subtle">{e.symbol}</span></span>)}</span>
             </li>
             {(showAll ? d.cards : d.cards.slice(0, TOP_CARDS)).map((c) => (
               <li key={c.shortId ?? "none"} className="points-earned-card">
                 <span className="min-w-0 truncate">{c.shortId ? <Link className="link" href={`/b/${c.shortId}`}>{c.title}</Link> : <span className="text-text-muted">Runs without a JEBI card</span>}</span>
-                <span className="points-earned-amounts num text-text-muted"><span>{c.runs} {c.runs === 1 ? "run" : "runs"}</span>{c.earned.map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} {e.symbol}</span>)}</span>
+                <span className="points-earned-amounts num text-text-muted"><span>{c.runs} {c.runs === 1 ? "run" : "runs"}</span>{c.earned.filter(nonZero).map((e) => <span key={e.asset}>{formatAmount(e.amount, e.decimals)} {e.symbol}</span>)}</span>
               </li>
             ))}
             {d.cards.length > TOP_CARDS && (
@@ -202,4 +204,9 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
       {s.phase === "error" && <p className="mt-2 text-[13px] text-danger" role="alert">{s.message}</p>}
     </li>
   );
+}
+
+/** Lifetime amounts are decimal strings in raw units; "0" means nothing earned in that asset. */
+function nonZero(e: { amount: string }) {
+  return e.amount !== "0";
 }
