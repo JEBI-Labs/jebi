@@ -15,24 +15,31 @@ const CURVE_ABI = parseAbi(['function quoteToken() view returns (address)', 'fun
 
 export interface SiteCurve { curve: Address; label: string; createdBlock: number }
 
+const MAX_CATALOG_AGE_MS = 45 * 60_000;
+
 /** The site's offered curves; [] (with the reason) when the site has no live catalog or cannot be read. */
-export async function fetchOfferedCurves(siteUrl: string): Promise<{ curves: SiteCurve[]; note?: string }> {
+export async function fetchOfferedCurves(siteUrl: string, now = Date.now()): Promise<{ curves: SiteCurve[]; note?: string }> {
   const url = `${siteUrl.replace(/\/$/, '')}/api/ammora/curves`;
-  let body: { source?: string; curves?: unknown };
+  let body: { source?: string; refreshedAt?: string; curves?: unknown } | null;
   try {
-    const res = await fetch(url, { headers: { accept: 'application/json' } });
+    const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return { curves: [], note: `${url} answered ${res.status}` };
     body = await res.json();
-  } catch (e) {
-    return { curves: [], note: `${url} could not be read (${(e as Error).message})` };
+  } catch {
+    return { curves: [], note: 'The Ammora catalog could not be read' };
   }
-  if (body.source !== 'live') return { curves: [], note: `${url} has no live catalog yet (source ${String(body.source)})` };
-  if (!Array.isArray(body.curves)) return { curves: [], note: `${url}: unexpected reply` };
+  if (body?.source !== 'live') return { curves: [], note: 'The Ammora live catalog is not available yet' };
+  const refreshedAt = Date.parse(body.refreshedAt ?? '');
+  if (!Number.isFinite(refreshedAt) || refreshedAt > now + 60_000 || now - refreshedAt > MAX_CATALOG_AGE_MS) {
+    return { curves: [], note: 'The Ammora live catalog timestamp is missing or stale' };
+  }
+  if (!Array.isArray(body.curves)) return { curves: [], note: 'The Ammora catalog response has no curve list' };
   const curves: SiteCurve[] = [];
   for (const c of body.curves as { curve?: unknown; label?: unknown; createdBlock?: unknown }[]) {
-    if (typeof c?.curve !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(c.curve) || !Number.isInteger(c.createdBlock)) continue;
-    curves.push({ curve: getAddress(c.curve), label: typeof c.label === 'string' ? c.label.slice(0, 60) : '', createdBlock: c.createdBlock as number });
+    if (typeof c?.curve !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(c.curve) || typeof c.createdBlock !== 'number' || !Number.isSafeInteger(c.createdBlock) || c.createdBlock < 1) continue;
+    curves.push({ curve: getAddress(c.curve), label: typeof c.label === 'string' ? c.label.slice(0, 60) : '', createdBlock: c.createdBlock });
   }
+  if (curves.length !== body.curves.length) return { curves: [], note: 'The Ammora catalog contains invalid curves' };
   return { curves };
 }
 

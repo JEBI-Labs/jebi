@@ -1,7 +1,6 @@
 /**
  * Ammora curves + tAMM staking: the on-chain half of the change, run by the contracts' admin
- * (owner of JebiRouter and JebiRegistry, 0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30) with its own
- * key. Run it BEFORE the matching web change is merged: the live site offers the new curves as soon
+ * (owner of JebiRouter and JebiRegistry) with its own key. Run it BEFORE the matching web change is merged: the live site offers the new curves as soon
  * as it deploys, and an unlisted curve would fail on the router.
  *
  *   # dry run (default): no key needed, sends nothing, prints the state and the planned transactions
@@ -34,8 +33,7 @@ import {
 
 const RPC = process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/';
 const EXECUTE = process.argv.includes('--execute');
-/** The new admin (owner of the router and the registry since the ownership transfer). */
-const EXPECTED_ADMIN = '0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30';
+const EXPECTED_ADMIN = JEBI_DEPLOYMENTS.admin;
 /** Ammora's ALCSegmentedPoolV4 implementation: every curve is an EIP-1167 clone of it. */
 const CURVE_IMPLEMENTATION = '0x014133029714f185D976549Dd4Ea2d6Aca9EC031';
 /** Ammora's ARLCompoundingPoolV4 implementation (verified): the tAMM pool is a clone of it. */

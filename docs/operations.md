@@ -40,7 +40,7 @@ Signing keys are managed by the operator outside the repository:
 
 | Key | Address | Where it is used |
 | --- | --- | --- |
-| `JEBI_ADMIN_KEY` | `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` | Owner of router, registry, names, and paymaster. Used by `configure` and other owner operations. |
+| `JEBI_ADMIN_KEY` | `0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9` | Owner of router, registry, names, and paymaster. Used by `configure` and other owner operations. |
 | Treasury wallet | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Receives the router treasury share. |
 | `JEBI_PAYMASTER_SIGNER_KEY` | `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Web service secret (signs paymaster data). |
 | `JEBI_RELAYER_KEY` | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | Web service secret (sponsored calls, private bundler). |
@@ -228,6 +228,46 @@ band leaves `ok`. Reading it also reconciles up to ten pending relayer transacti
 Costs on GIWA Sepolia today: a sponsored JebiNFT mint ≈ 0.0000002 ETH of relayer gas; a sponsored
 UserOperation ≈ 0.0000002 ETH from the paymaster deposit plus the bundler's own gas.
 
+## Ammora router monitoring
+
+The public [GitHub Actions audit](../.github/workflows/ammora-router.yml) reads live catalog and
+on-chain allowlist state without credentials. The separate
+[Render cron blueprint](../deploy/ammora-router.render.yaml) runs the same check every 15 minutes
+and has its own failure notifications. The job fails for unreadable or stale catalogs and for
+eligible curves awaiting approval. RPC requests have bounded retries and the next scheduled run
+checks the latest catalog again.
+
+```sh
+JEBI_SITE_URL=https://jebi.app pnpm --filter @jebi/contracts configure --ammora-live-only --dry-run
+```
+
+For approvals, review the pending addresses and run the same command with the administrator key
+available locally and without `--dry-run`. Only newly discovered WETH curves that pass the on-chain
+factory, clone and trading checks are sent to `setCalls`. While a curve awaits approval its card
+runs directly. The deployed router grants approval authority only to its owner. An unattended
+signer needs a separately reviewed, restricted authority before it can replace this operator step.
+Keep administrator credentials and private RPC credentials out of public repository workflows.
+
+## Genesis season rehearsal
+
+Use Node.js 22, the installed workspace dependencies, and the PostgreSQL tools `initdb`,
+`pg_ctl`, and `createdb` on PATH.
+
+```sh
+pnpm --filter web test:genesis-rehearsal
+```
+
+The command starts a temporary loopback-only PostgreSQL database, applies the migrations and
+runs the normal rewards handlers with synthetic participants and a test randomness pulse. It
+verifies the closing snapshot, the public draw proof, 1,000 rank awards, 100 non-overlapping draw
+awards, and repeated or concurrent finalization. The database is stopped after the run.
+
+The production season stays open until the operator chooses its cutoff. At that point, an
+authenticated `POST /api/points/rewards` with `{"action":"close"}` freezes the roster. A
+`202` response includes the committed drand round. Repeat the same request after the round is
+available to finalize and verify the winners via `GET /api/points/rewards/draw`. The awards
+are stored in PostgreSQL.
+
 ## Sponsorship policy
 
 Relayer calls (`apps/web/src/lib/sponsor.ts`) and paymaster signatures (`apps/web/src/lib/userop.ts`,
@@ -313,16 +353,16 @@ only "internal error"). No key, signature or request body is ever logged.
   admin key. Rotate immediately if the signer key may have leaked.
 - **Admin** (`JEBI_ADMIN_KEY`): every owned contract is Ownable2Step. From the old admin call
   `transferOwnership(newAdmin)` on JebiRouter, JebiRegistry, JebiNames and the VerifyingPaymaster, then
-  from the new admin `acceptOwnership()` on each; check `owner()`. Move the treasury with
-  `JebiRouter.setTreasury(new)` and withdraw the old treasury's balances (`withdraw`, `withdrawToken`).
-  Update `roles` in the manifest. `renounceOwnership` is disabled on JebiRouter, JebiRegistry and
+  from the new admin `acceptOwnership()` on each; check `owner()` and `pendingOwner()`.
+  Pass the current treasury as `NEW_TREASURY` if the payout wallet stays the same. A treasury
+  migration is a separate signed change. Update the verified addresses in the manifest. `renounceOwnership` is disabled on JebiRouter, JebiRegistry and
   JebiNames, but **not on the VerifyingPaymaster** (the vendored eth-infinitism `BasePaymaster`, plain
   Ownable2Step): never call it there. Without an owner nobody can `withdrawTo` the EntryPoint deposit or
   `unlockStake`/`withdrawStake`, so the deposit would be locked for good.
 
-The 2026-11-29 keys were generated for this setup and written only to the operator hand-off file
-`secrets/jebi-ops-v2.env` (mode 600, outside the repository); no key is in any committed file, log or
-document. The previous session's `jebi-ops.env` (old relayer and signer) is superseded.
+Store current operator keys in an approved credential manager. After a suspected leak, revoke
+or rotate the affected credentials, review owner transactions and remove affected execution logs
+and artifacts. A credential embedded in a private RPC URL also needs revocation at its provider.
 
 ## Pre-launch checklist
 

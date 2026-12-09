@@ -160,7 +160,8 @@ quoteReserve, routed }] }` (`progress` in percent, amounts in wei of WETH; `sour
 null figures before the first catalog load). `pnpm --filter @jebi/contracts configure` reads it
 (`JEBI_SITE_URL`, default `JEBI_URI_BASE`) and opens the router (`setCalls`) for each offered
 curve not allowed yet, after checking it on chain: the factory's `LaunchCreated` log at
-`createdBlock`, an EIP-1167 clone of the curve implementation `0x0141…C031`, quoted in WETH, trading.
+`createdBlock`, an EIP-1167 clone of the curve implementation `0x0141…C031`, quoted in WETH, trading. The scheduled
+[router audit](operations.md#ammora-router-monitoring) checks for pending approvals without a key.
 
 ### Units
 

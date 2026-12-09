@@ -13,7 +13,8 @@ owner can do, and the proof that it works. Build, test and deploy instructions a
 
 All compiled with solc 0.8.28, `evmVersion: cancun`, optimizer on (200 runs), no viaIR,
 OpenZeppelin 5.6.1. Ownership of JebiRouter, JebiRegistry, JebiNames, and VerifyingPaymaster
-was transferred to `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` on 2026-12-01 (KST). The router treasury is
+was transferred to `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` on 2026-12-01 and to
+`0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9` on 2026-12-09 (KST). The router treasury is
 `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d`.
 
 | Contract | Address | Deploy tx | Source |
@@ -39,7 +40,7 @@ OpenZeppelin 5.6.1's `utils/Bytes.sol` contains the text `concat(`; they were ve
 
 | Role | Address | Key |
 | --- | --- | --- |
-| Admin (owner of router, registry, names, paymaster) | `0x33bE20bAb24296974b1632d4DFFA9F8d7435dC30` | `JEBI_ADMIN_KEY`, provided by the operator for owner actions |
+| Admin (owner of router, registry, names, paymaster) | `0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9` | `JEBI_ADMIN_KEY`, provided by the operator for owner actions |
 | Router treasury | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Wallet that receives the treasury share |
 | Paymaster `verifyingSigner` | `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | `JEBI_PAYMASTER_SIGNER_KEY` (web service secret) |
 | Relayer (sponsored calls, private bundler) | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | `JEBI_RELAYER_KEY` (web service secret) |

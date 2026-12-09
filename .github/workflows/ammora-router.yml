@@ -1,44 +1,33 @@
-# Opens JebiRouter for the Ammora curves the site offers from its live catalog, so their buys carry
-# the commission (docs/registry.md, "Live options"). Runs only that step of the configure script:
-# registry and names changes stay a manual `configure` run.
-#
-# Secrets: JEBI_ADMIN_KEY (the router owner's key), GIWA_RPC (optional: a private RPC; the public
-# one rate-limits).
-name: Ammora router allowlist
+# Audit only. Contract-owner credentials belong outside this public repository.
+name: Ammora router audit
 
 on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Print what would be sent, send nothing
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ammora-router
+  group: ammora-router-audit
   cancel-in-progress: false
 
 jobs:
-  open:
+  audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Open the router for offered curves
+      - run: pnpm install --frozen-lockfile --filter @jebi/core...
+      - name: Check live Ammora router approvals
         env:
-          JEBI_ADMIN_KEY: ${{ secrets.JEBI_ADMIN_KEY }}
-          GIWA_RPC: ${{ secrets.GIWA_RPC || 'https://sepolia-rpc.giwa.io/' }}
           JEBI_SITE_URL: https://jebi.app
-          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: pnpm --filter @jebi/contracts configure --ammora-live-only $DRY_RUN
+        run: pnpm --filter @jebi/contracts configure --ammora-live-only --dry-run --fail-on-pending
