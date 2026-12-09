@@ -1,8 +1,9 @@
 # HEUNGBU — the browser extension
 
-Chrome MV3, built with [WXT](https://wxt.dev), version **1.1.0** (in Chrome Web Store review). The
-[run badge](#run-badge) is built on `main` and ships as **1.2.0** once 1.1.0 is approved; the
-version is bumped then, not before. On x.com it does three things:
+HEUNGBU uses Chrome MV3 and [WXT](https://wxt.dev). The
+[Chrome Web Store](https://chromewebstore.google.com/detail/hdkekfiimllmafcpnabckbdbcelcmpie)
+published **1.1.0** on December 9, 2026. The **1.2.0** build adds the [run badge](#run-badge)
+and includes the shared card fee and picture updates. On X, HEUNGBU provides the following features.
 
 1. **Cards in the timeline.** It finds JEBI card links (`https://jebi.app/b/{shortId}`) in
    tweets and mounts the live card into the tweet, so a call or chain call runs without leaving
@@ -14,7 +15,7 @@ version is bumped then, not before. On x.com it does three things:
 3. **The launcher.** A round JEBI button at the bottom right, beside X's own buttons, opens a card-sized panel over X's
    right column with four tabs: **Cards**, **Compose**, **Send** and **Me**.
 
-Off x.com, the toolbar icon carries the [run badge](#run-badge) (planned 1.2.0): the number of new
+Off x.com, the toolbar icon carries the [run badge](#run-badge) (1.2.0): the number of new
 runs of your cards, and a popup that lists the most recent ones.
 
 ## Install
@@ -101,7 +102,7 @@ From [`wxt.config.ts`](../apps/extension/wxt.config.ts):
 - **`permissions: ['storage', 'alarms']`** — `storage` remembers which wallet (MetaMask, OKX
   Wallet, …) the user chose and keeps the run badge's per-wallet state; `alarms` wakes the worker
   about every five minutes to check for new runs. Neither shows an install warning. Everything
-  else is host-scoped. (`alarms` is new in the planned 1.2.0; 1.1.0 has `storage` only.)
+  else is host-scoped. (`alarms` is new in 1.2.0; 1.1.0 has `storage` only.)
 - **`action`** with `default_popup: popup.html` and `default_title: HEUNGBU`, written by WXT from
   `entrypoints/popup/`. No `tabs`, `notifications` or `commands`.
 - **`host_permissions`** are computed at build time from the same env the content script bakes
@@ -446,7 +447,7 @@ changes and no extra host permission is requested.
 
 ## Run badge
 
-Planned for **1.2.0** (design: a toolbar badge that counts new runs of the cards you created).
+Introduced in **1.2.0**, the toolbar badge counts new runs of the cards you created.
 State and logic live in [`utils/notify.ts`](../apps/extension/utils/notify.ts) (pure, unit-tested in
 `test/notify.test.ts`); the worker glue is in `background.ts`; the popup is
 [`entrypoints/popup/`](../apps/extension/entrypoints/popup/).
@@ -515,10 +516,11 @@ shows a one-time callout: *Pin HEUNGBU to see new runs of your cards on the tool
 **Firefox.** The WXT Firefox build is MV2 (`browser_action`); alarms and badge APIs exist there,
 `getUserSettings` does not, so there is no pin hint. Built but untested for this feature.
 
-**Rollout.** The web endpoint ships first (additive). After 1.1.0 is approved: bump
-`apps/extension/package.json` to 1.2.0, rebuild the zip with the production env, and justify
-`alarms` in the store listing (*Checks jebi.app about every five minutes for new verified runs of
-the user's cards, to update the toolbar badge.*). Publish the privacy update first.
+**Release.** Build the ZIP with the production environment and confirm that its manifest has
+version 1.2.0, the `alarms` permission, and a toolbar popup. Test the badge and the popup on X
+with a connected test wallet. The store justification for `alarms` is that HEUNGBU checks JEBI
+about every five minutes for new verified runs of the user's cards and updates the toolbar badge.
+Keep the [privacy policy](extension-privacy.md) linked in the store listing.
 
 ## Running a card
 

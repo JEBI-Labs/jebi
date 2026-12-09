@@ -1,0 +1,15 @@
+# Standalone, opt-in blueprint. Sync only when provisioning the monitoring job.
+services:
+  - type: cron
+    name: jebi-ammora-router-audit
+    runtime: node
+    region: singapore
+    branch: main
+    schedule: '*/15 * * * *'
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false --filter @jebi/core...
+    startCommand: pnpm --filter @jebi/contracts configure --ammora-live-only --dry-run --fail-on-pending
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: JEBI_SITE_URL
+        value: https://jebi.app
