@@ -9,7 +9,7 @@ import { CHAIN_ID_HEX } from "@jebi/core";
 import { FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, chainName, shortAddress } from "../_lib/site";
 import { isUserRejection } from "../_lib/errors";
 import { useMounted } from "../_lib/hooks";
-import { DISCOVERY_WINDOW_MS, isMobileBrowser, metamaskDappLink, okxDappLink, walletAvailability, type WalletAvailability } from "../_lib/open-in-wallet";
+import { DISCOVERY_WINDOW_MS, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDappLink, walletAvailability, withConnectIntent, type WalletAvailability } from "../_lib/open-in-wallet";
 import { Dialog } from "./ui/Dialog";
 import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
@@ -98,6 +98,7 @@ export function useWalletProvider(): () => Promise<Eip1193 | null> {
 
 export function WalletUIProvider({ children }: { children: React.ReactNode }) {
   const { connectAsync } = useConnect();
+  const { status: accountStatus } = useAccount();
   const wallets = useDetectedWallets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
@@ -164,6 +165,20 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
       waiting.current = resolve;
     });
   }, [connectWith, mobile, settle, wallets]);
+
+  // Arrived from "Open in a wallet app" (the #jebi-connect mark): once the wallet has had its
+  // chance to announce itself and any earlier session has reconnected, ask it to connect. One try
+  // per page load; the mark is removed first so a reload or a shared link never asks again.
+  const autoConnectDone = useRef(false);
+  useEffect(() => {
+    if (autoConnectDone.current || !discoveryDone || accountStatus === "reconnecting" || accountStatus === "connecting") return;
+    autoConnectDone.current = true;
+    if (!hasConnectIntent(window.location.hash)) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (accountStatus === "connected" || !wallets.length) return;
+    // Outside the effect body: connecting updates the provider's own state.
+    queueMicrotask(() => void connectWallet());
+  }, [accountStatus, connectWallet, discoveryDone, wallets.length]);
 
   const openPicker = useCallback(() => {
     setConnectError(null);
@@ -301,14 +316,16 @@ function WalletPicker({
  */
 function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () => void }) {
   const href = url ?? "";
+  // The wallet's browser opens the card and connects right away (see the provider's auto-connect).
+  const target = href ? withConnectIntent(href) : "";
   return (
     <Dialog open={!!url} onClose={onClose} title="Open in a wallet app" labelledBy="open-in-wallet-title">
       <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="open-in-wallet-lede">
-        This browser has no wallet. Open the card in your wallet app&apos;s browser to run it.
+        This browser has no wallet. Pick your wallet app: it opens this card in its own browser and asks to connect.
       </p>
       <ul className="row-list mt-4" data-testid="open-in-wallet-list">
         <li>
-          <a className="wallet-row" href={href ? metamaskDappLink(href) : undefined} data-open-in="metamask">
+          <a className="wallet-row" href={target ? metamaskDappLink(target) : undefined} data-open-in="metamask">
             <WalletIcon src={SUPPORTED[0].icon} name="MetaMask" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in MetaMask</span>
@@ -318,7 +335,7 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
           </a>
         </li>
         <li>
-          <a className="wallet-row" href={href ? okxDappLink(href) : undefined} data-open-in="okx">
+          <a className="wallet-row" href={target ? okxDappLink(target) : undefined} data-open-in="okx">
             <WalletIcon src={SUPPORTED[1].icon} name="OKX Wallet" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
