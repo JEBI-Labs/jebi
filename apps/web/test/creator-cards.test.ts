@@ -65,6 +65,13 @@ describe('creatorCards', () => {
     expect(out.cards.find((c) => c.shortId === 'empty')).toMatchObject({ runs: 0, last7d: 0, runners: 0, lastRunAt: null, moi: 0, earned: [] });
   });
 
+  it('each row carries its card\'s picture, for any number of cards', () => {
+    const withIcons = cards.map((c) => ({ ...c, icon: `https://jebi.app/img/cards/${c.shortId}.jpg` }));
+    const rows = creatorCards({ account: CREATOR, agg, cards: withIcons, earnings, moi, now: NOW }).cards;
+    for (const r of rows) expect(r.icon).toBe(`https://jebi.app/img/cards/${r.shortId}.jpg`);
+    expect(out.cards.every((r) => r.icon === undefined)).toBe(true);
+  });
+
   it('per card runs equal the unified count (cardRuns) for the same inputs', () => {
     const unified = cardRuns(agg);
     for (const c of out.cards) expect(c.runs).toBe(unified.get(c.shortId) ?? 0);

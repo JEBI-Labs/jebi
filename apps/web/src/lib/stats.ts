@@ -67,6 +67,8 @@ export interface StatsCard {
   cardId: `0x${string}`;
   /** Block id per stage (null for a legacy stage outside the registry). */
   stages: { blockId: string | null; chainId: number }[];
+  /** The card's picture URL as stored (Blink.icon); the dashboard's thumbnails. */
+  icon?: string;
   /**
    * The creator deleted the card. Its runs still count toward block and site totals (they happened),
    * but it is no longer listed: not under its blocks, not on the creator's dashboard.
@@ -524,6 +526,8 @@ export interface CreatorCardRow {
   /** MOI credited to the creator for this card (creator_execute + card_create). */
   moi: number;
   earned: EarnedAmount[];
+  /** The card's picture URL; absent when unknown. */
+  icon?: string;
 }
 
 export interface CreatorCards {
@@ -590,6 +594,7 @@ export function creatorCards(input: CreatorCardsInput): CreatorCards {
         lastRunAt: runs.length ? new Date(last).toISOString() : null,
         moi: moiOf.get(c.shortId) ?? 0,
         earned: earnedOf.get(c.shortId) ?? [],
+        ...(c.icon ? { icon: c.icon } : {}),
       };
     })
     // ISO times of the same format sort as strings.

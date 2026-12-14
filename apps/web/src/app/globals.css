@@ -1368,6 +1368,7 @@ html.scroll-locked { overflow: hidden; }
 .dash-runs-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .dash-pager { display: flex; align-items: center; gap: 6px; }
 .dash-pager .meta { margin-right: 6px; }
+.dash-cards-pager { justify-content: flex-end; }
 @media (max-width: 820px) { .dash-pager .btn-icon.btn-sm { width: 44px; height: 44px; } }
 @media (min-width: 960px) { .dash-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .perf-card { padding: 0; }
