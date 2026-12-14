@@ -1293,7 +1293,7 @@ html.scroll-locked { overflow: hidden; }
 @media (min-width: 821px) { .dash-rows { display: none; } .dash-table { display: block; } }
 .dash-row { padding: 16px 0; }
 .dash-title { overflow-wrap: anywhere; }
-.dash-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 28rem; margin: 0; }
+.dash-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 28rem; }
 .dash-figs dd { margin: 0; font-size: 17px; }
 .perf td.dash-share { width: 1%; white-space: nowrap; }
 /* Entrance: each part rises in once, staggered by --i; polling never replays it (rows are keyed). */
@@ -1368,6 +1368,7 @@ html.scroll-locked { overflow: hidden; }
 .dash-runs-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .dash-pager { display: flex; align-items: center; gap: 6px; }
 .dash-pager .meta { margin-right: 6px; }
+.dash-cards-pager { justify-content: flex-end; }
 @media (max-width: 820px) { .dash-pager .btn-icon.btn-sm { width: 44px; height: 44px; } }
 @media (min-width: 960px) { .dash-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .perf-card { padding: 0; }

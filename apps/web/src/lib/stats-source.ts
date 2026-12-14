@@ -140,6 +140,7 @@ async function loadCards(): Promise<StatsCard[]> {
   });
   return rows.map((r) => ({
     shortId: r.shortId, title: r.title, creator: r.creator.toLowerCase(), createdAt: r.createdAt.getTime(), cardId: cardIdOfShortId(r.shortId),
+    ...(r.icon ? { icon: r.icon } : {}),
     ...(r.deletedAt ? { deleted: true } : {}),
     stages: safeStageSummaries(r, { router }).map((s) => ({ blockId: s.blockId, chainId: s.chainId })),
   }));

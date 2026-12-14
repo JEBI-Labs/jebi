@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import type { CreatorCardRow, CreatorCards } from "@/lib/stats";
 import type { RunsPage } from "@/lib/creator-runs";
@@ -26,6 +26,8 @@ type CreatorCardsStats = CreatorCards & { source: StatsSource };
 /** Recent runs: the latest this many are read, and shown a page at a time. */
 const RECENT = 50;
 const RUNS_PER_PAGE = 5;
+/** "Your cards": this many rows a page, most runs first. */
+const CARDS_PER_PAGE = 20;
 /** One recent-run row's height (two lines and py-2.5): a short last page keeps the panel's height. */
 const RUN_ROW_PX = 59;
 
@@ -56,21 +58,13 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
     retry: 1,
   });
 
-  // Card pictures (the cards list already carries them), for thumbnails and the most-run card.
+  // Card pictures come with every card row (any number of cards), for thumbnails and the most-run card.
   const origin = useOrigin();
-  const cardList = useQuery({
-    queryKey: ["cards", "creator", account],
-    queryFn: () => getJson<{ items: { shortId: string; icon: string }[] }>(`/api/cards?creator=${account}&limit=50`),
-    enabled: !!account,
-    staleTime: 60_000,
-  });
-  const pictures = new Map((cardList.data?.items ?? []).map((c) => [c.shortId, c.icon]));
+  const pictures = new Map((stats.data?.cards ?? []).flatMap((c) => (c.icon ? [[c.shortId, c.icon] as const] : [])));
   // Cards deleted here: hidden at once (the figures behind the list refresh on their own schedule).
-  const queryClient = useQueryClient();
   const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
   const onDeleted = (shortId: string) => {
     setDeleted((prev) => new Set(prev).add(shortId));
-    void queryClient.invalidateQueries({ queryKey: ["cards", "creator", account] });
   };
   const visible = stats.data ? { ...stats, data: { ...stats.data, cards: stats.data.cards.filter((c) => !deleted.has(c.shortId)) } } as StatsQuery : stats;
   const first = visible.data?.cards[0];
@@ -187,6 +181,17 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
   const now = useNow(15_000);
   const origin = useOrigin();
   const d = stats.data;
+  const [page, setPage] = useState(0);
+  const all = d?.cards ?? [];
+  const pages = Math.max(1, Math.ceil(all.length / CARDS_PER_PAGE));
+  // A deletion or a refresh can shorten the list: stay on the last page that exists.
+  const at = Math.min(page, pages - 1);
+  const shown = all.slice(at * CARDS_PER_PAGE, (at + 1) * CARDS_PER_PAGE);
+  const go = (to: number) => {
+    if (to < 0 || to >= pages) return;
+    setPage(to);
+    document.getElementById("your-cards")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   if (stats.isError && !d) return null;
   return (
     <section aria-labelledby="your-cards" className="mt-12">
@@ -201,7 +206,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
           <>
             {/* Phones: one stacked row per card. */}
             <ul className="row-list dash-rows mt-4">
-              {d.cards.map((c, i) => (
+              {shown.map((c, i) => (
                 <li key={c.shortId} className="dash-row dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                   <div className="flex items-start justify-between gap-3">
                     <Link href={`/b/${c.shortId}`} className="perf-link dash-title flex min-w-0 items-center gap-3 py-1.5"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link>
@@ -210,7 +215,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                       {owner && <DeleteCardButton shortId={c.shortId} title={c.title} creator={owner} onDeleted={onDeleted} compact />}
                     </div>
                   </div>
-                  <dl className="dash-figs mt-3">
+                  <dl className="dash-figs mt-4">
                     <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
                     <div><dt className="label">7 days</dt><dd className="num text-text-muted"><CountUp value={c.last7d} from={0} /></dd></div>
                     <div><dt className="label">Runners</dt><dd className="num text-text-muted"><CountUp value={c.runners} from={0} /></dd></div>
@@ -241,7 +246,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                   </tr>
                 </thead>
                 <tbody>
-                  {d.cards.map((c, i) => (
+                  {shown.map((c, i) => (
                     <tr key={c.shortId} className="dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
                       <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
                       <td className="num perf-fig"><CountUp value={c.runs} from={0} /></td>
@@ -267,6 +272,13 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                 </tbody>
               </table>
             </div>
+            {pages > 1 && (
+              <nav className="dash-pager dash-cards-pager mt-4" aria-label="Your cards pages" data-testid="cards-pager">
+                <span className="meta num" aria-live="polite">{at * CARDS_PER_PAGE + 1}–{Math.min(all.length, (at + 1) * CARDS_PER_PAGE)} of {all.length}</span>
+                <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => go(at - 1)} aria-disabled={at === 0} aria-label="Previous cards"><Icon name="arrow-left" size={14} /></button>
+                <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => go(at + 1)} aria-disabled={at >= pages - 1} aria-label="Next cards"><Icon name="arrow-right" size={14} /></button>
+              </nav>
+            )}
           </>
         )}
     </section>
@@ -401,7 +413,7 @@ function CardsSkeleton() {
         {rows.map((i) => (
           <li key={i} className="dash-row">
             <div className="flex items-start justify-between gap-3"><div className="flex h-11 flex-1 items-center"><div className="skeleton h-5" style={{ width: `${52 + ((i * 17) % 28)}%` }} /></div><div className="skeleton h-11 w-[90px] flex-none rounded-[10px]" /></div>
-            <div className="dash-figs mt-3">{[0, 1, 2, 3].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="flex h-[25px] items-center"><div className="skeleton h-5 w-8" /></div></div>)}</div>
+            <div className="dash-figs mt-4">{[0, 1, 2, 3].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="flex h-[25px] items-center"><div className="skeleton h-5 w-8" /></div></div>)}</div>
             <div className="mt-2 flex h-[19.5px] items-center"><div className="skeleton h-3 w-24" /></div>
           </li>
         ))}
