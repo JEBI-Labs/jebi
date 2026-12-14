@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useSignTypedData } from "wagmi";
 import { CARD_DELETE_NOTICE, cardDeleteTypedData } from "@jebi/core";
 import { Dialog } from "../_components/ui/Dialog";
 import { Icon } from "../_components/ui/Icon";
 import { useToast } from "../_components/ui/Toast";
+import { useMounted } from "../_lib/hooks";
 
 /**
  * Delete one of your cards: a confirm dialog, then a DeleteCard signature (no gas) and
- * DELETE /api/blinks/{shortId}. Shown only on your own dashboard.
+ * DELETE /api/blinks/{shortId}. Shown only on your own dashboard. The dialog is portalled to <body>:
+ * the button sits in a table cell whose nowrap and right alignment would otherwise leak into it.
  */
 export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }: {
   shortId: string;
@@ -23,6 +26,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
   const [error, setError] = useState<string | null>(null);
   const { signTypedDataAsync } = useSignTypedData();
   const toast = useToast();
+  const mounted = useMounted();
   const close = () => { if (!busy) { setOpen(false); setError(null); } };
 
   const confirm = async () => {
@@ -67,7 +71,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
       >
         <Icon name="trash" />{!compact && <span>Delete</span>}
       </button>
-      <Dialog open={open} onClose={close} title="Delete this card?" labelledBy={`delete-${shortId}-title`}>
+      {mounted && createPortal(<Dialog open={open} onClose={close} title="Delete this card?" labelledBy={`delete-${shortId}-title`}>
         <p className="mt-3 text-[15px] leading-6 text-text-muted">
           <span className="text-text">{title}</span> will stop running, leave Explore and your dashboard, and its link will say it was deleted. This cannot be undone.
         </p>
@@ -84,7 +88,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
             {busy ? "Sign in your wallet…" : "Delete card"}
           </button>
         </div>
-      </Dialog>
+      </Dialog>, document.body)}
     </>
   );
 }
