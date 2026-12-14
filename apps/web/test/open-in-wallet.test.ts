@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  isMobileBrowser, metamaskDappLink, okxDappLink, okxDeeplink, walletAvailability,
+  CONNECT_INTENT, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDappLink, okxDeeplink, walletAvailability, withConnectIntent,
 } from '../src/app/_lib/open-in-wallet';
 
 const CARD = 'https://www.jebi.app/b/ec1g3k2w';
@@ -45,6 +45,30 @@ describe('wallet app deep links', () => {
     const odd = 'https://www.jebi.app/b/ec1g3k2w?q=50%25+off&n=%EC%A0%9C%EB%B9%84';
     const deeplink = new URL(okxDappLink(odd)).searchParams.get('deeplink')!;
     expect(new URL(deeplink).searchParams.get('dappUrl')).toBe(odd);
+  });
+});
+
+describe('connect intent (open in a wallet app, then connect at once)', () => {
+  it('marks the page URL with a fragment, keeping path and query, replacing any other fragment', () => {
+    expect(withConnectIntent(CARD)).toBe(`${CARD}#${CONNECT_INTENT}`);
+    expect(withConnectIntent(WITH_QUERY)).toBe('https://www.jebi.app/b/ec1g3k2w?ref=x&amount=0.01#jebi-connect');
+    expect(withConnectIntent('not a url')).toBe('not a url');
+  });
+
+  it('survives both wallets\' link formats to the page the app opens', () => {
+    const marked = withConnectIntent(WITH_QUERY);
+    expect('https://' + metamaskDappLink(marked).replace('https://link.metamask.io/dapp/', '')).toBe(marked);
+    const deeplink = new URL(okxDappLink(marked)).searchParams.get('deeplink')!;
+    expect(new URL(deeplink).searchParams.get('dappUrl')).toBe(marked);
+    expect(hasConnectIntent(new URL(marked).hash)).toBe(true);
+  });
+
+  it('only the exact mark counts', () => {
+    expect(hasConnectIntent('#jebi-connect')).toBe(true);
+    expect(hasConnectIntent('jebi-connect')).toBe(true);
+    expect(hasConnectIntent('')).toBe(false);
+    expect(hasConnectIntent('#top')).toBe(false);
+    expect(hasConnectIntent('#jebi-connect-now')).toBe(false);
   });
 });
 

@@ -17,6 +17,29 @@ export const METAMASK_DAPP_BASE = "https://link.metamask.io/dapp/";
 export const OKX_UNIVERSAL_BASE = "https://www.okx.com/download?deeplink=";
 export const OKX_DAPP_SCHEME = "okx://wallet/dapp/url?dappUrl=";
 
+/**
+ * Marks a page URL handed to a wallet app: arriving with it, the page connects the wallet at once,
+ * so tapping "Open in MetaMask" in X's browser ends on the card with the wallet's connect prompt
+ * already up (no second "Connect wallet" tap). A fragment, so the server and caches never see it.
+ */
+export const CONNECT_INTENT = "jebi-connect";
+
+/** `pageUrl` with the connect mark as its fragment (any other fragment is replaced). */
+export function withConnectIntent(pageUrl: string): string {
+  try {
+    const u = new URL(pageUrl);
+    u.hash = CONNECT_INTENT;
+    return u.toString();
+  } catch {
+    return pageUrl;
+  }
+}
+
+/** Whether a location hash (with or without its `#`) carries the connect mark. */
+export function hasConnectIntent(hash: string): boolean {
+  return hash.replace(/^#/, "") === CONNECT_INTENT;
+}
+
 /** MetaMask's dapp link for `pageUrl`: https URLs without their scheme, anything else as is. */
 export function metamaskDappLink(pageUrl: string): string {
   const rest = pageUrl.startsWith("https://") ? pageUrl.slice("https://".length) : pageUrl;
