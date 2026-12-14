@@ -1293,7 +1293,7 @@ html.scroll-locked { overflow: hidden; }
 @media (min-width: 821px) { .dash-rows { display: none; } .dash-table { display: block; } }
 .dash-row { padding: 16px 0; }
 .dash-title { overflow-wrap: anywhere; }
-.dash-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 28rem; margin: 0; }
+.dash-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 28rem; }
 .dash-figs dd { margin: 0; font-size: 17px; }
 .perf td.dash-share { width: 1%; white-space: nowrap; }
 /* Entrance: each part rises in once, staggered by --i; polling never replays it (rows are keyed). */

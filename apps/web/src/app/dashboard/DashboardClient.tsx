@@ -215,7 +215,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                       {owner && <DeleteCardButton shortId={c.shortId} title={c.title} creator={owner} onDeleted={onDeleted} compact />}
                     </div>
                   </div>
-                  <dl className="dash-figs mt-3">
+                  <dl className="dash-figs mt-4">
                     <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
                     <div><dt className="label">7 days</dt><dd className="num text-text-muted"><CountUp value={c.last7d} from={0} /></dd></div>
                     <div><dt className="label">Runners</dt><dd className="num text-text-muted"><CountUp value={c.runners} from={0} /></dd></div>
@@ -413,7 +413,7 @@ function CardsSkeleton() {
         {rows.map((i) => (
           <li key={i} className="dash-row">
             <div className="flex items-start justify-between gap-3"><div className="flex h-11 flex-1 items-center"><div className="skeleton h-5" style={{ width: `${52 + ((i * 17) % 28)}%` }} /></div><div className="skeleton h-11 w-[90px] flex-none rounded-[10px]" /></div>
-            <div className="dash-figs mt-3">{[0, 1, 2, 3].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="flex h-[25px] items-center"><div className="skeleton h-5 w-8" /></div></div>)}</div>
+            <div className="dash-figs mt-4">{[0, 1, 2, 3].map((k) => <div key={k}><div className="flex h-[18px] items-center"><div className="skeleton h-3 w-10" /></div><div className="flex h-[25px] items-center"><div className="skeleton h-5 w-8" /></div></div>)}</div>
             <div className="mt-2 flex h-[19.5px] items-center"><div className="skeleton h-3 w-24" /></div>
           </li>
         ))}
