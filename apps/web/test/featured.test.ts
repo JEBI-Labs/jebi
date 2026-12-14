@@ -20,8 +20,9 @@ const row = (shortId: string, creator: string, day: number, params = MINT): Feat
   icon: 'https://jebi.app/card-icon.png', params, createdAt: new Date(Date.UTC(2026, 10, day)),
 });
 
-type Where = { OR?: Where[]; shortId?: { in?: string[]; notIn?: string[] }; creator?: { in?: string[]; notIn?: string[] } };
-const matches = (r: FeaturedRow, w: Where): boolean =>
+type Where = { OR?: Where[]; shortId?: { in?: string[]; notIn?: string[] }; creator?: { in?: string[]; notIn?: string[] }; deletedAt?: null };
+const matches = (r: FeaturedRow & { deletedAt?: Date | null }, w: Where): boolean =>
+  (w.deletedAt !== null || !r.deletedAt) &&
   (!w.OR || w.OR.some((x) => matches(r, x))) &&
   (!w.shortId?.in || w.shortId.in.includes(r.shortId)) && (!w.shortId?.notIn || !w.shortId.notIn.includes(r.shortId)) &&
   (!w.creator?.in || w.creator.in.includes(r.creator)) && (!w.creator?.notIn || !w.creator.notIn.includes(r.creator));
@@ -113,6 +114,16 @@ describe('heroRows', () => {
     const { db } = fakeDb(rows);
     const r = await heroRows(db as FeaturedDb, cfg(['listed02'], [OFFICIAL], ['listed02', 'offic002', 'top00001', 'newest01']), runs, 12, usable);
     expect(ids(r)).toEqual(['offic001', 'listed03', 'tienew01', 'tieold01', 'listed01', 'quiet001']);
+  });
+
+  it('a deleted card is never shown: not listed, not by runs, not as fill', async () => {
+    const gone = (r: FeaturedRow) => ({ ...r, deletedAt: new Date() });
+    const { db } = fakeDb(rows.map((r) => (['listed03', 'top00001', 'newest01'].includes(r.shortId) ? gone(r) : r)));
+    const r = await heroRows(db as FeaturedDb, cfg(['listed03', 'listed02'], [OFFICIAL]), runs, 12, usable);
+    expect(ids(r)).not.toContain('listed03');
+    expect(ids(r)).not.toContain('top00001');
+    expect(ids(r)).not.toContain('newest01');
+    expect(ids(r)).toContain('quiet001');
   });
 
   it('nothing configured: every slot by runs, then the newest', async () => {

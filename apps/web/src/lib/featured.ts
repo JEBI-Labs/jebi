@@ -33,7 +33,7 @@ type NotIn = { notIn: string[] };
 export interface FeaturedDb {
   blink: {
     findMany(args: {
-      where: { OR?: ({ shortId: In } | { creator: In })[]; shortId?: In | NotIn; creator?: NotIn };
+      where: { OR?: ({ shortId: In } | { creator: In })[]; shortId?: In | NotIn; creator?: NotIn; deletedAt: null };
       orderBy?: { createdAt?: 'desc'; id?: 'desc' }[];
       take?: number;
     }): Promise<FeaturedRow[]>;
@@ -89,7 +89,7 @@ export async function heroRows(
   // 1. JEBI's own cards: the listed ids in order, then the official wallets' other cards.
   if (cfg.cards.length || official.length) {
     const rows = await db.blink.findMany({
-      where: { OR: [...(cfg.cards.length ? [{ shortId: { in: cfg.cards } }] : []), ...(official.length ? [{ creator: { in: official } }] : [])] },
+      where: { deletedAt: null, OR: [...(cfg.cards.length ? [{ shortId: { in: cfg.cards } }] : []), ...(official.length ? [{ creator: { in: official } }] : [])] },
       orderBy: NEWEST_FIRST, take: MAX_READ + cfg.cards.length,
     });
     deal(inListedOrder(rows, cfg.cards));
@@ -100,7 +100,7 @@ export async function heroRows(
   if (out.length < limit && runs.size) {
     const ids = rankedCandidates(runs, (id) => seen.has(id) || excluded.has(id), limit - out.length);
     if (ids.length) {
-      const rows = await db.blink.findMany({ where: { shortId: { in: ids } } });
+      const rows = await db.blink.findMany({ where: { shortId: { in: ids }, deletedAt: null } });
       deal(rows.filter((r) => !isOfficial.has(r.creator)).sort((a, b) => (runs.get(b.shortId) ?? 0) - (runs.get(a.shortId) ?? 0) || newer(a, b)));
     }
   }
@@ -109,7 +109,7 @@ export async function heroRows(
   if (out.length < limit) {
     const skip = [...seen, ...excluded];
     const rows = await db.blink.findMany({
-      where: { ...(skip.length ? { shortId: { notIn: skip } } : {}), ...(official.length ? { creator: { notIn: official } } : {}) },
+      where: { deletedAt: null, ...(skip.length ? { shortId: { notIn: skip } } : {}), ...(official.length ? { creator: { notIn: official } } : {}) },
       orderBy: NEWEST_FIRST, take: limit - out.length + 5,
     });
     deal(rows);

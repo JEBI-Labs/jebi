@@ -1,6 +1,7 @@
 import { getAddress, isAddress, recoverTypedDataAddress } from 'viem';
 import {
-  BlockError, CARD_PUBLISH_WINDOW, cardPublishTypedData, resolveChainCard,
+  BlockError, CARD_PUBLISH_WINDOW, cardDeleteTypedData, cardPublishTypedData, resolveChainCard,
+  type CardDeletion,
   type BlockRegistry, type CardContent, type RouterConfig, type StageSummary, type RegistryRecord,
 } from '@jebi/core';
 import { safeStageSummaries, FLOW_MAX_STAGES, FLOW_MIN_STAGES, TEMPLATES, type BlinkRow } from './call-logic';
@@ -221,4 +222,28 @@ export async function verifyCardSignature(
     } catch { /* invalid */ }
   }
   return 'the signature is not the creator\'s: sign the card with the creator wallet';
+}
+
+/**
+ * Checks a DeleteCard signature: within the publish window of `issuedAt`, by `d.creator` (an EOA,
+ * else a contract account through `verifyOnChain`). Returns an error message, or null when valid.
+ */
+export async function verifyCardDeleteSignature(
+  d: CardDeletion, signature: `0x${string}`, nowSeconds: number,
+  verifyOnChain?: (args: ReturnType<typeof cardDeleteTypedData> & { address: `0x${string}`; signature: `0x${string}` }) => Promise<boolean>,
+): Promise<string | null> {
+  if (d.issuedAt < nowSeconds - CARD_PUBLISH_WINDOW.past || d.issuedAt > nowSeconds + CARD_PUBLISH_WINDOW.future) {
+    return 'the signature has expired: sign again';
+  }
+  const typed = cardDeleteTypedData(d);
+  try {
+    const signer = await recoverTypedDataAddress({ ...typed, signature });
+    if (signer.toLowerCase() === d.creator.toLowerCase()) return null;
+  } catch { /* not a plain ECDSA signature: maybe a contract account */ }
+  if (verifyOnChain) {
+    try {
+      if (await verifyOnChain({ ...typed, address: d.creator as `0x${string}`, signature })) return null;
+    } catch { /* invalid */ }
+  }
+  return 'only the card\'s creator can delete it: sign with the creator wallet';
 }

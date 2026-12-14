@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
     rateLimit(req, 'sponsor', 'write', request.account);
     const blink = await prisma.blink.findUnique({ where: { shortId: request.shortId } });
     if (!blink) return fail('not found', 404);
+    if (blink.deletedAt) return fail('this card was deleted', 410);
     return json(await submitSponsored(blink, request, deps), 200, { 'Cache-Control': 'no-store' });
   } catch (e) {
     // Never echo internals: only our own SponsorError messages reach the client.

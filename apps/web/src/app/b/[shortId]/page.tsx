@@ -12,11 +12,13 @@ import { jebiPicture } from "@jebi/ui/src/picture";
 import { registryRecords } from "@/lib/onchain-registry";
 import { relayerAddress } from "@/lib/relayer";
 import { BakClient } from "./BakClient";
+import { CardDeleted } from "./CardDeleted";
 
 // Deduped across generateMetadata + Page for the same request.
 const loadMeta = cache(async (shortId: string) => {
   const blink = await prisma.blink.findUnique({ where: { shortId } });
   if (!blink) return null;
+  if (blink.deletedAt) return { deleted: true as const };
   // Web audit C-2: only a card its creator signed carries the creator's trust mark.
   const dojang = blink.legacy ? { verified: false, source: null } : await checkDojang(giwaClient, blink.creator as `0x${string}`, demoAttestations);
   const meta = toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress });
@@ -27,7 +29,7 @@ const loadMeta = cache(async (shortId: string) => {
     ? !!(await prisma.uploadedImage.findFirst({ where: { id: chosen.id, removedAt: null }, select: { id: true } }))
     : false;
   const picture = chosen?.kind === "preset" ? `/img/cards/${chosen.name}.jpg` : live ? meta.icon : `/img/cards/${cardKind(meta).picture}.jpg`;
-  return { meta, picture, createdAt: blink.createdAt.toISOString() };
+  return { deleted: false as const, meta, picture, createdAt: blink.createdAt.toISOString() };
 });
 
 type PageParams = { params: Promise<{ shortId: string }> };
@@ -36,6 +38,7 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
   const { shortId } = await params;
   const loaded = await loadMeta(shortId);
   if (!loaded) return { title: "Card not found", robots: { index: false } };
+  if (loaded.deleted) return { title: "Card deleted", robots: { index: false } };
   const { meta, picture } = loaded;
   const url = `/b/${shortId}`;
   return {
@@ -51,6 +54,7 @@ export default async function Page({ params }: PageParams) {
   const { shortId } = await params;
   const loaded = await loadMeta(shortId);
   if (!loaded) notFound();
+  if (loaded.deleted) return <CardDeleted />;
   const [executions, cardUsers] = await Promise.all([
     cardRunCount(shortId),
     readCardUserCount(shortId),

@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
         { description: { contains: q, ...insensitive } as Prisma.StringFilter },
       ] } : {},
       creator ? { creator: { in: addressVariants(creator) } } : {},
+      { deletedAt: null },
     ],
   };
   const rows = await prisma.blink.findMany({

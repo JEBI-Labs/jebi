@@ -42,7 +42,7 @@ export function readCardSpotlight(exclude: readonly string[] = [], byX = pointsR
     )
     SELECT c."shortId", card.title, c."cardUsers", c."newUsers"
     FROM counts c JOIN "Blink" card ON card."shortId" = c."shortId"
-    WHERE c."newUsers" > 0 AND NOT (c."shortId" = ANY(${skip}::text[]))
+    WHERE c."newUsers" > 0 AND card."deletedAt" IS NULL AND NOT (c."shortId" = ANY(${skip}::text[]))
     ORDER BY c."newUsers" DESC, c."cardUsers" DESC, c."shortId" ASC
     LIMIT 3
   `;

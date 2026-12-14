@@ -17,6 +17,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ shortId: st
     const { shortId } = await ctx.params;
     const blink = await prisma.blink.findUnique({ where: { shortId } });
     if (!blink) return fail('not found', 404);
+    if (blink.deletedAt) return fail('this card was deleted', 410);
     // Flow/chain cards address a single stage per request; other templates ignore it.
     const rawStage = req.nextUrl.searchParams.get('stage');
     if (rawStage !== null && !/^\d{1,2}$/.test(rawStage)) return fail('invalid stage');
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ shortId: s
     const { shortId } = await ctx.params;
     const blink = await prisma.blink.findUnique({ where: { shortId } });
     if (!blink) return fail('not found', 404);
+    if (blink.deletedAt) return fail('this card was deleted', 410);
     const { account } = await readJson<{ account?: string }>(req, 4096);
     if (!/^0x[0-9a-fA-F]{40}$/.test(account ?? '')) throw new CallError('invalid account');
     const query = Object.fromEntries(req.nextUrl.searchParams);
