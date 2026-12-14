@@ -67,6 +67,11 @@ export interface StatsCard {
   cardId: `0x${string}`;
   /** Block id per stage (null for a legacy stage outside the registry). */
   stages: { blockId: string | null; chainId: number }[];
+  /**
+   * The creator deleted the card. Its runs still count toward block and site totals (they happened),
+   * but it is no longer listed: not under its blocks, not on the creator's dashboard.
+   */
+  deleted?: boolean;
 }
 
 export interface AssetMeta { symbol: string; decimals: number }
@@ -378,7 +383,7 @@ export function aggregate(input: AggregateInput): Aggregate {
 
   // Cards using each block (any stage), newest first.
   const using = new Map<string, StatsCard[]>();
-  for (const c of [...input.cards].sort((x, y) => y.createdAt - x.createdAt)) {
+  for (const c of [...input.cards].filter((x) => !x.deleted).sort((x, y) => y.createdAt - x.createdAt)) {
     for (const id of new Set(c.stages.map((s) => s.blockId).filter((x): x is string => !!x))) using.set(id, [...(using.get(id) ?? []), c]);
   }
 
@@ -562,7 +567,7 @@ export function creatorCards(input: CreatorCardsInput): CreatorCards {
   const allRunners = new Set<string>();
   let last7d = 0;
   const rows = input.cards
-    .filter((c) => c.creator.toLowerCase() === me)
+    .filter((c) => c.creator.toLowerCase() === me && !c.deleted)
     .map((c): CreatorCardRow => {
       const runs = input.agg.cardActivity.get(c.shortId) ?? [];
       const runners = new Set<string>();

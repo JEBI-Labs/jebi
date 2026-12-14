@@ -136,10 +136,11 @@ const state: State = g.jebiStats ?? (g.jebiStats = {
 
 async function loadCards(): Promise<StatsCard[]> {
   const rows = await prisma.blink.findMany({
-    select: { shortId: true, template: true, creator: true, title: true, description: true, icon: true, params: true, createdAt: true },
+    select: { shortId: true, template: true, creator: true, title: true, description: true, icon: true, params: true, createdAt: true, deletedAt: true },
   });
   return rows.map((r) => ({
     shortId: r.shortId, title: r.title, creator: r.creator.toLowerCase(), createdAt: r.createdAt.getTime(), cardId: cardIdOfShortId(r.shortId),
+    ...(r.deletedAt ? { deleted: true } : {}),
     stages: safeStageSummaries(r, { router }).map((s) => ({ blockId: s.blockId, chainId: s.chainId })),
   }));
 }

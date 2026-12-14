@@ -67,3 +67,42 @@ export function cardPublishTypedData(content: CardContent) {
 
 /** How far `issuedAt` may lie from the server's clock (seconds): 15 minutes back, 5 ahead. */
 export const CARD_PUBLISH_WINDOW = { past: 900, future: 300 } as const;
+
+/**
+ * Deleting a card: the creator signs an EIP-712 `DeleteCard` (same domain as publishing) naming
+ * the card's short id. DELETE /api/blinks/{shortId} accepts it only from the stored creator,
+ * within CARD_PUBLISH_WINDOW of `issuedAt`. Deleting is a one-way hide: the card stops listing and
+ * running, its link explains it was deleted, and its creation bonus is withdrawn.
+ */
+export const CARD_DELETE_NOTICE = 'Sign to delete this card. No gas.';
+
+export const CARD_DELETE_TYPES = {
+  DeleteCard: [
+    { name: 'notice', type: 'string' },
+    { name: 'shortId', type: 'string' },
+    { name: 'creator', type: 'address' },
+    { name: 'issuedAt', type: 'uint256' },
+  ],
+} as const;
+
+export interface CardDeletion {
+  shortId: string;
+  creator: string;
+  /** Unix seconds when the creator signed. */
+  issuedAt: number;
+}
+
+/** The eth_signTypedData_v4 payload the creator signs to delete a card. */
+export function cardDeleteTypedData(d: CardDeletion) {
+  return {
+    domain: CARD_PUBLISH_DOMAIN,
+    types: CARD_DELETE_TYPES,
+    primaryType: 'DeleteCard' as const,
+    message: {
+      notice: CARD_DELETE_NOTICE,
+      shortId: d.shortId,
+      creator: getAddress(d.creator),
+      issuedAt: BigInt(d.issuedAt),
+    },
+  };
+}

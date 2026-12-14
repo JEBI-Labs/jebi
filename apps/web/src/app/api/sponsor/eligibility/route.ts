@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
     if (Object.keys(params).length > 16 || Object.values(params).some((v) => v.length > 256)) return fail('invalid params');
     const blink = await prisma.blink.findUnique({ where: { shortId } });
     if (!blink) return fail('not found', 404);
+    if (blink.deletedAt) return fail('this card was deleted', 410);
     return json(await checkEligibility(blink, Number(stage), account, params, deps), 200, { 'Cache-Control': 'no-store' });
   } catch (e) {
     if (e instanceof SponsorError) return fail(e.status >= 500 ? 'sponsorship check failed' : e.message, e.status);

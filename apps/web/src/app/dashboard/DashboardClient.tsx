@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import type { CreatorCardRow, CreatorCards } from "@/lib/stats";
 import type { RunsPage } from "@/lib/creator-runs";
@@ -19,6 +19,7 @@ import { StatTiles, TotalsSkeleton } from "../_components/stats/StatBits";
 import { TrendChart } from "../_components/stats/Trend";
 import { Earnings } from "../points/Earnings";
 import { HeroStage } from "../_components/landing/HeroStage";
+import { DeleteCardButton } from "./DeleteCardButton";
 
 type CreatorCardsStats = CreatorCards & { source: StatsSource };
 
@@ -64,7 +65,15 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
     staleTime: 60_000,
   });
   const pictures = new Map((cardList.data?.items ?? []).map((c) => [c.shortId, c.icon]));
-  const first = stats.data?.cards[0];
+  // Cards deleted here: hidden at once (the figures behind the list refresh on their own schedule).
+  const queryClient = useQueryClient();
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
+  const onDeleted = (shortId: string) => {
+    setDeleted((prev) => new Set(prev).add(shortId));
+    void queryClient.invalidateQueries({ queryKey: ["cards", "creator", account] });
+  };
+  const visible = stats.data ? { ...stats, data: { ...stats.data, cards: stats.data.cards.filter((c) => !deleted.has(c.shortId)) } } as StatsQuery : stats;
+  const first = visible.data?.cards[0];
   const top = first && first.runs > 0 ? first : undefined;
 
   return (
@@ -116,7 +125,7 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
               <Earnings account={address} canWithdraw={own} onConnect={connect} />
             </section>
           } />
-          <CardsSection stats={stats} pictures={pictures} />
+          <CardsSection stats={visible} pictures={pictures} owner={own ? connected : undefined} onDeleted={onDeleted} />
           <div className={`dash-pair mt-12${top || !stats.data ? " dash-pair-wide" : ""}`}>
             <RecentRuns account={account!} pictures={pictures} />
             {!stats.data ? <TopCardSkeleton /> : top && <TopCard c={top} picture={pictures.get(top.shortId)} origin={origin} />}
@@ -170,7 +179,11 @@ function Overview({ stats, aside }: { stats: StatsQuery; aside: React.ReactNode 
   );
 }
 
-function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<string, string> }) {
+function CardsSection({ stats, pictures, owner, onDeleted }: {
+  stats: StatsQuery; pictures: Map<string, string>;
+  /** The connected wallet when it is the one on show: only then can its cards be deleted. */
+  owner?: string; onDeleted: (shortId: string) => void;
+}) {
   const now = useNow(15_000);
   const origin = useOrigin();
   const d = stats.data;
@@ -192,7 +205,10 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                 <li key={c.shortId} className="dash-row dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                   <div className="flex items-start justify-between gap-3">
                     <Link href={`/b/${c.shortId}`} className="perf-link dash-title flex min-w-0 items-center gap-3 py-1.5"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link>
-                    <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-none" />
+                    <div className="flex flex-none gap-2">
+                      <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" className="btn btn-quiet btn-sm btn-touch flex-none" />
+                      {owner && <DeleteCardButton shortId={c.shortId} title={c.title} creator={owner} onDeleted={onDeleted} compact />}
+                    </div>
                   </div>
                   <dl className="dash-figs mt-3">
                     <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
@@ -240,7 +256,12 @@ function CardsSection({ stats, pictures }: { stats: StatsQuery; pictures: Map<st
                       </td>
                       <td className="num perf-fig text-amber-text"><CountUp value={c.moi} from={0} /></td>
                       <td className="perf-when"><LastRun c={c} now={now} /></td>
-                      <td className="dash-share"><CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" /></td>
+                      <td className="dash-share">
+                        <span className="inline-flex items-center gap-1">
+                          <CopyButton value={`${origin}/b/${c.shortId}`} label="Share" toastTitle="Card link copied" />
+                          {owner && <DeleteCardButton shortId={c.shortId} title={c.title} creator={owner} onDeleted={onDeleted} compact />}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -25,6 +25,10 @@ model Blink {
   /// True for cards created before signatures were required: they still read and run, but carry
   /// no creator trust mark (scripts/resign-showcase.mjs re-signs the demo wallet's cards).
   legacy      Boolean  @default(false)
+  /// Set when the creator deleted the card (DELETE /api/blinks/{shortId}, a signed DeleteCard).
+  /// The row stays so points history and old links keep their meaning; the card no longer lists,
+  /// runs or earns, and its card_create bonus is withdrawn (set to 0 points).
+  deletedAt   DateTime?
 
   @@index([createdAt])
   @@index([creator])

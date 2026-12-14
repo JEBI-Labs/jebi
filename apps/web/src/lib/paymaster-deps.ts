@@ -33,7 +33,7 @@ export function userOpDeps(): UserOpPolicyDeps | undefined {
     baseFee: async () => (await giwaClient.getBlock({ blockTag: 'latest' })).baseFeePerGas ?? 0n,
     getCode: (address) => giwaClient.getCode({ address }),
     dojang: (account) => checkDojang(giwaClient, account, demoAttestations),
-    loadCard: (shortId) => prisma.blink.findUnique({ where: { shortId } }),
+    loadCard: (shortId) => prisma.blink.findFirst({ where: { shortId, deletedAt: null } }),
     derive: (blink, stage, account) => deriveSponsoredCall(blink, stage, account, {}, { postOpts: { baseUrl, stampSchemaUid, demoAttestations }, now }),
   };
 }

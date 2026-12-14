@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     const ledger = async (v: { executor: string; chainId: number; stage: number; units: number; free: boolean; freeUnits?: number; minedAt?: Date }) => {
       const r = await recordClaim(prisma, {
         txHash, shortId: blink.shortId, creator: blink.creator, executor: v.executor, chainId: v.chainId,
-        stage: v.stage, units: v.units, free: v.free, freeUnits: v.freeUnits, minedAt: v.minedAt, legacyCard: blink.legacy,
+        stage: v.stage, units: v.units, free: v.free, freeUnits: v.freeUnits, minedAt: v.minedAt, legacyCard: blink.legacy || !!blink.deletedAt,
       }, CONFIG.points);
       if (r.status === 'already' && r.shortId !== blink.shortId) return { conflict: true as const };
       logEvent('points_claim', { shortId: blink.shortId, txHash, executor: v.executor, units: v.units, free: v.free, status: r.status, capped: r.status === 'credited' ? r.capped.join('; ') : '' });
