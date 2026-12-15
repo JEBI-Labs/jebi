@@ -32,6 +32,14 @@ const QUADRIX: BlockProject = { id: 'quadrix', name: 'Quadrix Finance', url: 'ht
 // EOA owns PUSD (pausable faucet, trusted spenders) and the curve market. Cards using these
 // blocks show "Includes a contract outside the registry" until JEBI vets the project.
 const PABAL: BlockProject = { id: 'pabal', name: 'Pabal', verified: false };
+// Projects found on giwa.eco with source-verified contracts. Not yet vetted by JEBI curators.
+const GIWA_SIGNALS: BlockProject = { id: 'giwa-signals', name: 'Giwa Signals', url: 'https://giwasignals.fun', verified: false };
+const NARU: BlockProject = { id: 'naru', name: 'Naru', url: 'https://naru.market', verified: false };
+const JOSEON_FUN: BlockProject = { id: 'joseon-fun', name: 'Joseon.fun', url: 'https://joseon.fun', verified: false };
+const HOMOS: BlockProject = { id: 'homos', name: 'Homos', url: 'https://homos.exchange', verified: false };
+const FLIZY: BlockProject = { id: 'flizy', name: 'Flizy', url: 'https://flizy.app', verified: false };
+const CUSTOS: BlockProject = { id: 'custos-finance', name: 'Custos Finance', url: 'https://www.custosfinance.xyz', verified: false };
+const IEUM: BlockProject = { id: 'ieum', name: 'IEUM', url: 'https://ieum-protocol.vercel.app', verified: false };
 
 /** Ethereum Sepolia — the L1 side of the GIWA bridge. */
 export const ETH_SEPOLIA_CHAIN_ID = 11155111 as const;
@@ -76,7 +84,33 @@ export const PARTNER_ADDRESSES = {
   pabalCurveMarket: '0xAAa4b68458077f153dDc32B4AB3A52e7EcbFdf2C',
   // PabalRace: immutable, no owner; one horse per wallet, enter(name, coat) and spur().
   pabalRace: '0x37cD68C3aa5CbB95918844F0Cc341d1905F4fCbd',
+  // giwa.eco projects (source-verified on the explorer; not yet vetted by JEBI curators)
+  giwaterGacha: '0x8A03998a48Dc6D5970f7b464e3272827D7a9b655', // ERC1967 proxy → MockGacha
+  giwaSignalsCheckIn: '0xbe3123CCa7fE6e376A1887cEbD63838C16522838',
+  giwaSignalsPassport: '0xb4f2Fbee177B06AADeDf7347080D756d7166E99F',
+  giwaSignalsLend: '0x761C35F8a0bf80475944977A71D40A1129e4D3c6',
+  naruRouter: '0x50D356c7793D41C8b1d2a668f880D3A87aacE649',
+  joseonTradeRouter: '0xbbDCbd75513cD9A4E3c91F7200e7D1F086ba10D6',
+  homosMockUsdc: '0xd28596C6750D87C53EA146134AfAB53de86C5155',
+  flizyFeeRouter: '0x6427fD0c13577847888B7E2d1A24C887bBEBd9cC',
+  flizyWeth: '0x3a13399f2741122B63c7710B2A85346B97C6BFDf',
+  flizyFlz: '0x308be8f71DA695f18E70D2243a446e1fD1566BA6',
+  flizyIzy: '0x8CA7A8F78abC8dA471df82BE4F374e1661e34473',
+  flizyMaki: '0xd08d83cdf19Db8CCd53Ed462034c8631De5F693d',
+  custosLaunchpad: '0x61Ce8427cFC9947dAe0eBc84E367d6e666f90285',
+  ieumMockKrw: '0x34e78932cB132e248EEf189ed66574E9dffc18BB',
+  ieumEarn: '0xe4556aaaA3b6bE83F16c3DF3687136f0B9C7151E',
 } as const;
+
+/** MockGacha pack 0 (the Basic pack) price at listing: 50 test USDC (6 dp). packPrice(0) on chain. */
+export const GIWATER_GACHA_PACK0_PRICE = '50000000';
+
+/** Flizy tokens a card creator may buy through `flizy.swap.eth-for-token` (each has a WETH pool). */
+export const FLIZY_SWAP_TOKENS = [
+  { value: PARTNER_ADDRESSES.flizyFlz, label: 'Flizy (FLZ)' },
+  { value: PARTNER_ADDRESSES.flizyIzy, label: 'Izy (IZY)' },
+  { value: PARTNER_ADDRESSES.flizyMaki, label: 'Maki (MAKI)' },
+] as const;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
@@ -887,6 +921,234 @@ export const SEED_BLOCKS: BlockDef[] = [
   },
 
   // ---------------------------------------------------------------------------------------------
+  // giwa.eco projects — found from the giwa.eco project list, contracts source-verified on the
+  // explorer and checked by live txs or simulation. `verified: false` until a curator vets them.
+  // ---------------------------------------------------------------------------------------------
+
+  // Giwater Finance — gacha
+  {
+    id: 'giwater.gacha.open',
+    project: GIWATER,
+    name: 'Open a Giwater gacha pack',
+    description: 'Pay 50 test USDC to open one Basic pack and get a random Giwa Gacha Card NFT. The USDC goes to the Giwater treasury.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaterGacha,
+    abi: 'function openPack(uint8 packId, uint8 quantity)',
+    args: [
+      { source: 'fixed', name: 'packId', value: 0 }, // Basic pack (packPrice(0) = 50 USDC)
+      { source: 'fixed', name: 'quantity', value: 1 },
+    ],
+    approvals: [{ token: PARTNER_ADDRESSES.giwaterMockUsdc, spender: PARTNER_ADDRESSES.giwaterGacha, amount: GIWATER_GACHA_PACK0_PRICE }],
+    // Pulls USDC from msg.sender and mints the card to msg.sender.
+    routable: false,
+    label: 'Open pack',
+    message: 'Opening a Giwater gacha pack (50 USDC)',
+  },
+
+  // Giwa Signals — points, a soulbound passport and a test lending desk
+  {
+    id: 'giwa-signals.checkin.check-in',
+    project: GIWA_SIGNALS,
+    name: 'Daily Giwa Signals check-in',
+    description: 'Check in on Giwa Signals for today (once per wallet per UTC day). The app credits Signal Points from the check-in.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaSignalsCheckIn,
+    abi: 'function checkIn() returns (uint256 day)',
+    args: [],
+    // The check-in is recorded for msg.sender.
+    routable: false,
+    label: 'Check in',
+    message: 'Checking in on Giwa Signals',
+  },
+  {
+    id: 'giwa-signals.passport.claim',
+    project: GIWA_SIGNALS,
+    name: 'Claim a Giwa Signals passport',
+    description: 'Claim your free, soulbound Giwa Signals passport NFT. One per wallet; its token ID is your Signal ID.',
+    category: 'identity',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaSignalsPassport,
+    abi: 'function claimPassport() returns (uint256 passportId)',
+    args: [],
+    // The passport is minted to msg.sender.
+    routable: false,
+    label: 'Claim passport',
+    message: 'Claiming a Giwa Signals passport',
+  },
+  {
+    id: 'giwa-signals.lend.borrow',
+    project: GIWA_SIGNALS,
+    name: 'Borrow against a Giwa Signals passport',
+    description: 'Deposit your Giwa Signals passport and borrow 100 GSTEST test tokens, with no interest or deadline. Needs a passport first; one open loan per wallet.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.giwaSignalsLend,
+    abi: 'function deposit() returns (uint256 passportId)',
+    args: [],
+    // Reads msg.sender's passport and lends to msg.sender.
+    routable: false,
+    label: 'Borrow',
+    message: 'Borrowing 100 GSTEST against your passport',
+  },
+
+  // Naru — Naruswap (Uniswap V2 style) on the official WETH
+  {
+    id: 'naru.swap.eth-for-token',
+    project: NARU,
+    name: 'Swap ETH for a token on Naruswap',
+    description: 'Swap ETH for the token the card creator picked, through the Naruswap WETH pool. The token goes straight to your wallet.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.naruRouter,
+    abi: 'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+    args: [
+      { source: 'fixed', name: 'amountOutMin', value: '1' },
+      {
+        source: 'array', name: 'path', items: [
+          { source: 'fixed', value: PARTNER_ADDRESSES.weth },
+          { source: 'creator', param: 'token', label: 'Token to buy (needs a WETH pool on Naruswap)', unit: 'address' },
+        ],
+      },
+      { source: 'account', name: 'to' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // The output goes to the explicit `to`; msg.value is spent in full.
+    // Routable, but kept direct until the admin allows it on JebiRouter (configure).
+    routable: false,
+    label: 'Swap',
+    message: 'Swapping {amount} ETH on Naruswap',
+  },
+
+  // Joseon.fun — meme launches on a bonding curve, then a Uniswap v4 pool
+  {
+    id: 'joseon-fun.launch.buy',
+    project: JOSEON_FUN,
+    name: 'Buy a Joseon.fun token',
+    description: 'Buy the Joseon.fun launch token the card creator picked with ETH, on its bonding curve or in its pool after graduation. Unspent ETH comes back. Some launches only let DOJANG-verified wallets receive the token.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.joseonTradeRouter,
+    abi: 'function buy(address token, uint256 minTokensOut, uint256 deadline) payable returns (uint256 tokensOut)',
+    args: [
+      { source: 'creator', name: 'token', param: 'token', label: 'Joseon.fun token address', unit: 'address' },
+      { source: 'fixed', name: 'minTokensOut', value: '1' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // Tokens and any refund go to msg.sender.
+    routable: false,
+    label: 'Buy token',
+    message: 'Buying with {amount} ETH on Joseon.fun',
+  },
+
+  // Homos — DEX test tokens
+  {
+    id: 'homos.musdc.claim',
+    project: HOMOS,
+    name: 'Claim Homos test USDC',
+    description: 'Claim 10,000 free mUSDC, the test dollar used on the Homos DEX. Once a day per wallet.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.homosMockUsdc,
+    abi: 'function claimFor(address recipient) returns (uint256 amount)',
+    args: [{ source: 'account', name: 'recipient' }],
+    // claimFor mints to the explicit recipient and keys the cooldown on it, not on msg.sender.
+    // Routable, but kept direct until the admin allows it on JebiRouter (configure).
+    routable: false,
+    label: 'Claim mUSDC',
+    message: 'Claiming 10,000 mUSDC',
+  },
+
+  // Flizy — Uniswap V2 style DEX behind Flizy's fee router (0.3% fee to Flizy)
+  {
+    id: 'flizy.swap.eth-for-token',
+    project: FLIZY,
+    name: 'Swap ETH for a Flizy token',
+    description: 'Swap ETH for the Flizy token the card creator picked. Flizy keeps a 0.3% fee; the token goes straight to your wallet.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.flizyFeeRouter,
+    abi: 'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+    args: [
+      { source: 'fixed', name: 'amountOutMin', value: '1' },
+      {
+        source: 'array', name: 'path', items: [
+          { source: 'fixed', value: PARTNER_ADDRESSES.flizyWeth }, // Flizy's own WETH9, the router's WETH()
+          {
+            source: 'creator', param: 'token', label: 'Token to buy', unit: 'address',
+            options: FLIZY_SWAP_TOKENS.map((t) => ({ value: t.value, label: t.label })),
+          },
+        ],
+      },
+      { source: 'account', name: 'to' },
+      { source: 'deadline', name: 'deadline', seconds: 1200 },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // The output goes to the explicit `to`; msg.value is spent in full (fee + swap).
+    // Routable, but kept direct until the admin allows it on JebiRouter (configure).
+    routable: false,
+    label: 'Swap',
+    message: 'Swapping {amount} ETH on Flizy',
+  },
+
+  // Custos Finance — Reality Launchpad (ETH bonding curves)
+  {
+    id: 'custos-finance.launch.buy',
+    project: CUSTOS,
+    name: 'Buy a Custos Reality Launchpad token',
+    description: 'Buy the token of the Custos Reality Launchpad launch the card creator picked, paying with ETH.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.custosLaunchpad,
+    abi: 'function buy(uint256 id, uint256 minOut) payable returns (uint256 out)',
+    args: [
+      { source: 'creator', name: 'id', param: 'launchId', label: 'Custos launch ID', unit: 'raw' },
+      { source: 'fixed', name: 'minOut', value: '1' },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    // Tokens go to msg.sender.
+    routable: false,
+    label: 'Buy token',
+    message: 'Buying launch #{launchId} with {amount} ETH on Custos',
+  },
+
+  // IEUM — jeonse escrow demo with mock KRW
+  {
+    id: 'ieum.mkrw.faucet',
+    project: IEUM,
+    name: 'Get IEUM test KRW',
+    description: 'Get 10,000,000 free mKRW, the mock Korean won used across the IEUM demo.',
+    category: 'other',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.ieumMockKrw,
+    abi: 'function faucet()',
+    args: [],
+    // Minted to msg.sender.
+    routable: false,
+    label: 'Get mKRW',
+    message: 'Getting 10,000,000 mKRW',
+  },
+  {
+    id: 'ieum.earn.supply',
+    project: IEUM,
+    name: 'Supply mKRW to IEUM Earn',
+    description: 'Lend mKRW to the IEUM Earn pool and earn interest from borrowers and jeonse bridge loans. Withdraw any time liquidity allows.',
+    category: 'stake',
+    chainId: CHAIN_ID,
+    target: PARTNER_ADDRESSES.ieumEarn,
+    abi: 'function supply(uint256 amount)',
+    args: [{ source: 'user', name: 'amount', param: 'amount', label: 'Amount (mKRW)', unit: 'ether' }],
+    approvals: [{ token: PARTNER_ADDRESSES.ieumMockKrw, spender: PARTNER_ADDRESSES.ieumEarn, amountParam: 'amount' }],
+    // Pulls mKRW from msg.sender and credits msg.sender's shares.
+    routable: false,
+    label: 'Supply',
+    message: 'Supplying {amount} mKRW to IEUM Earn',
+  },
+
+  // ---------------------------------------------------------------------------------------------
   // EXAMPLE ONLY — NOT LIVE. A struct-arg, swap-style partner block, to show the format.
   // Addresses are placeholders; replace them with researched ones and uncomment to publish.
   // (packages/core/test/blocks.test.ts exercises this exact shape with a made-up ABI.)
@@ -930,6 +1192,7 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
   [PARTNER_ADDRESSES.giwaterMockAapl.toLowerCase()]: 'AAPL',
   [PARTNER_ADDRESSES.giwaterMockBtc.toLowerCase()]: 'BTC',
   [PARTNER_ADDRESSES.pabalPusd.toLowerCase()]: 'PUSD',
+  [PARTNER_ADDRESSES.ieumMockKrw.toLowerCase()]: 'mKRW',
   ...Object.fromEntries(PABAL_AGENTS.map((a) => [a.token.toLowerCase(), a.symbol])),
 };
 

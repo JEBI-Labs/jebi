@@ -63,11 +63,16 @@ describe('seed registry', () => {
       'giwater.swap.eth-buy',
       'quadrix.qduo.faucet', 'quadrix.qduo.create', 'quadrix.qduo.redeem',
       'pabal.pusd.claim', 'pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp', 'pabalrace.horse.enter', 'pabalrace.horse.spur',
+      'giwater.gacha.open',
+      'giwa-signals.checkin.check-in', 'giwa-signals.passport.claim', 'giwa-signals.lend.borrow',
+      'naru.swap.eth-for-token', 'joseon-fun.launch.buy', 'homos.musdc.claim', 'flizy.swap.eth-for-token',
+      'custos-finance.launch.buy', 'ieum.mkrw.faucet', 'ieum.earn.supply',
     ]);
-    // Every project is vetted except Pabal (no site tied to its contracts, one EOA owns PUSD and the market).
-    expect(blockRegistry.blocks.filter((b) => !b.project.verified).map((b) => b.id)).toEqual([
-      'pabal.pusd.claim', 'pabal.agent.buy-ibn', 'pabal.agent.buy-hblmp', 'pabalrace.horse.enter', 'pabalrace.horse.spur',
-    ]);
+    // The giwa.eco projects are listed unverified until curators vet them.
+    const verifiedProjects = [...new Set(blockRegistry.blocks.filter((b) => b.project.verified).map((b) => b.project.id))];
+    expect(verifiedProjects).toEqual(['jebi', 'giwa', 'ammora', 'sae', 'giwater', 'quadrix']);
+    const unverifiedProjects = [...new Set(blockRegistry.blocks.filter((b) => !b.project.verified).map((b) => b.project.id))];
+    expect(unverifiedProjects).toEqual(['pabal', 'giwa-signals', 'naru', 'joseon-fun', 'homos', 'flizy', 'custos-finance', 'ieum']);
   });
   it('routability: JEBI transfer and mint, and the Giwater ETH buy (explicit recipient, spends only what reaches it)', () => {
     const routable = blockRegistry.blocks.filter((b) => b.routable).map((b) => b.id);
