@@ -24,6 +24,8 @@ export interface StageSummary {
   /** Registry block id; null for a legacy stage whose contract is not a registry block. */
   blockId: string | null;
   blockName: string;
+  /** The block's category ('bridge', 'swap', …); absent for a legacy stage. A bridge stage can be skipped. */
+  category?: string;
   projectName: string;
   projectVerified: boolean;
   chainId: number;

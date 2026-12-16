@@ -44,6 +44,8 @@ export interface BakCardProps {
   // ---- additive, all optional ----
   /** Render the dense stage list (the detail view) from meta.stages when the card has 2+ stages. */
   showStages?: boolean;
+  /** Stages the runner skipped (e.g. a bridge when funds were already there): shown as Skipped, not Done. */
+  skipped?: number[];
   /** Spell out the block trust in the meta line ("All 3 blocks verified") instead of the plain block count. */
   showTrust?: boolean;
   /** Render a one-line commission note when meta.commission is present. */
@@ -196,7 +198,7 @@ function Spinner() {
 
 export function BakCard({
   meta, state, onExecute, onRetry, onNext, stats,
-  showStages, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
+  showStages, skipped, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
   batch, onExecuteBatch,
   variant = 'compact', pictureBase, picture, imageOrigins, fill, openHref, onOpen, lit, amount, sponsored, creatorName, points, inert, lazy,
   getBalance,
@@ -288,7 +290,8 @@ export function BakCard({
   // Trust: an unlisted block outranks an unverified creator, because it names what to check.
   const unlistedIndex = stages.findIndex((s) => !s.projectVerified);
   const blocksUnverified = meta.trust ? !meta.trust.blocksVerified : false;
-  const creatorUnverified = !dojang.verified;
+  // A JEBI Partner was vetted by JEBI itself, so no creator warning (an unlisted block still warns).
+  const creatorUnverified = !dojang.verified && !partner;
   const warn = !preview && (blocksUnverified || creatorUnverified);
   const warnText = blocksUnverified
     ? unlistedIndex >= 0 && stages.length > 1
@@ -708,7 +711,7 @@ export function BakCard({
         {showStages && multi && (
           <ol className="jebi-bak__stages" data-testid="bak-stages">
             {stages.map((s, i) => {
-              const status = stageDone(i) ? 'done' : stageActive(i) ? 'current' : 'upcoming';
+              const status = stageDone(i) ? (skipped?.includes(i) ? 'skipped' : 'done') : stageActive(i) ? 'current' : 'upcoming';
               const waiting = status === 'current' && isBusy;
               return (
                 <li key={i} className={`jebi-bak__stage jebi-bak__stage--${status}`} data-status={status}>
@@ -723,6 +726,8 @@ export function BakCard({
                   <span className={`jebi-bak__stage-status${!s.projectVerified ? ' jebi-bak__stage-status--warn' : ''}`}>
                     {status === 'done' ? (
                       <><Icon name="check" size={14} /> Done</>
+                    ) : status === 'skipped' ? (
+                      'Skipped'
                     ) : waiting ? (
                       <><Spinner /> {state.phase === 'executing' ? 'Confirm in wallet' : 'Confirming'}</>
                     ) : !s.projectVerified ? (
@@ -735,7 +740,7 @@ export function BakCard({
                     )}
                   </span>
                   <span className="jebi-bak__sr">
-                    {status === 'done' ? ' (done)' : status === 'current' ? ' (current)' : ''}
+                    {status === 'done' ? ' (done)' : status === 'skipped' ? ' (skipped)' : status === 'current' ? ' (current)' : ''}
                   </span>
                 </li>
               );

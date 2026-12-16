@@ -28,7 +28,7 @@ export function CardDetails({
         {meta?.creator.partner && <PartnerBadge />}
         {dojang && (dojang.verified ? (
           <span className="inline-flex items-center gap-2 text-text-muted"><Seal /> Dojang verified</span>
-        ) : (
+        ) : meta?.creator.partner ? null : (
           <span className="inline-flex items-center gap-2 text-warning"><Icon name="warn" /> Unverified</span>
         ))}
         <Address value={creator} href={explorerAddressUrl(creator)} align="end" />

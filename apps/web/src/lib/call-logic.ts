@@ -202,7 +202,7 @@ function blockSummary(
 ): StageSummary {
   const tokenRouted = isTokenRouted(block, routerV2, creatorParams);
   const summary: StageSummary = {
-    index, total, blockId: block.id, blockName: block.name, projectName: block.project.name,
+    index, total, blockId: block.id, blockName: block.name, category: block.category, projectName: block.project.name,
     projectVerified: block.project.verified, chainId: block.chainId, label,
     routed: isRouted(block, router) || tokenRouted,
   };

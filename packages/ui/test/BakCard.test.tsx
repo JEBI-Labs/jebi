@@ -47,11 +47,12 @@ describe('BakCard', () => {
     expect(screen.queryByTestId('partner-badge')).toBeNull();
   });
 
-  it('a partner without DOJANG still shows the partner badge (and the unverified-creator warning)', () => {
+  it('a partner without DOJANG shows the partner badge and no unverified-creator warning', () => {
     const m = { ...meta, creator: { ...meta.creator, partner: true, dojang: { verified: false, source: null } } };
     render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
     expect(screen.getByTestId('partner-badge')).toBeTruthy();
     expect(screen.queryByTestId('dojang-badge')).toBeNull();
+    expect(screen.queryByTestId('dojang-warning')).toBeNull();
   });
 
   it('warns on unverified creator in plain language and turns the action into a review outline', () => {
@@ -263,6 +264,17 @@ describe('BakCard', () => {
       expect(done.querySelector('svg')).toBeTruthy();
       expect(upcoming.textContent).toBe('Verified block');
       expect(upcoming.querySelector('svg')).toBeNull();
+    });
+
+    it('a skipped step reads Skipped, never Done', () => {
+      render(
+        <BakCard meta={{ ...chainMeta, stage: 1 }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showStages skipped={[0]} />,
+      );
+      const items = screen.getByTestId('bak-stages').querySelectorAll('li');
+      expect(items[0].getAttribute('data-status')).toBe('skipped');
+      expect(items[0].textContent).toContain('Skipped');
+      expect(items[0].textContent).not.toContain('Done');
+      expect(items[1].getAttribute('data-status')).toBe('current');
     });
 
     it('preview disables the button; buttonLabel and notice render', () => {

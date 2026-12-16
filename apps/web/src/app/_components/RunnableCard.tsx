@@ -64,7 +64,7 @@ export function RunnableCard({
   const toast = useToast();
   const getBalance = useBalanceReader();
   const shortId = shortIdOf(initialMeta);
-  const verified = meta.creator.dojang.verified && (meta.trust ? meta.trust.blocksVerified : true);
+  const verified = (meta.creator.dojang.verified || !!meta.creator.partner) && (meta.trust ? meta.trust.blocksVerified : true);
 
   // Points earned: a toast, once per credited claim.
   const announced = useRef<string | null>(null);
@@ -118,6 +118,19 @@ export function RunnableCard({
           </p>
         ) : null;
       })()}
+      {r.skip && !help && (
+        <div className="card-note" data-tone="info" data-testid="skip-bridge">
+          <Icon name="info" />
+          <div>
+            Already have ETH on {chainName(r.skip.chainId)}? You can skip the bridge and go straight to the next step.
+            <div className="links">
+              <button type="button" className="btn btn-quiet btn-sm" onClick={() => void r.onSkip()} data-testid="skip-bridge-button">
+                Skip the bridge
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {r.batchNote && state.phase !== "success" && (
         <p className="card-note" data-tone="info" data-testid="batch-fallback">
           <Icon name="info" />
@@ -139,7 +152,7 @@ export function RunnableCard({
     </>
   );
 
-  const hasNotice = !!r.review || (state.phase === "idle" && !!meta.stages?.[meta.stage ?? 0]?.approve?.length) || !!help || r.arrivingFrom !== null || (state.phase === "success" && !!r.upcomingCrossChain) ||
+  const hasNotice = (!!r.skip && !help) || !!r.review || (state.phase === "idle" && !!meta.stages?.[meta.stage ?? 0]?.approve?.length) || !!help || r.arrivingFrom !== null || (state.phase === "success" && !!r.upcomingCrossChain) ||
     (r.isConnected && r.walletChainId !== stageChain) || (!!r.claim && r.claim.status !== "credited") || (!!r.batchNote && state.phase !== "success");
 
   return (
@@ -158,6 +171,7 @@ export function RunnableCard({
         batch={r.batch}
         onExecuteBatch={r.onExecuteBatch}
         showStages={detail}
+        skipped={r.skipped}
         showTrust={detail}
         showCommission={detail}
         fill={fill}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BakCard, type BakBatch, type BakState } from '@jebi/ui';
 import { timelinePicture } from '../../utils/picture';
-import { approvalsStillNeeded, runStepSends, sendFailureMessage, type CallGetResponse, type CallPostResponse, type LinkedCall } from '@jebi/core';
+import { approvalsStillNeeded, runStepSends, skippableBridge, sendFailureMessage, type CallGetResponse, type CallPostResponse, type LinkedCall } from '@jebi/core';
 import { isUserRejection } from '../../utils/bridge';
 import { api, callGet, callPost, isBackgroundError } from '../../utils/messages';
 import { chainName, explorerTxUrl, faucetsFor, GIWA_ID } from '../../utils/chains';
@@ -99,6 +99,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
   /** The server's plain-words review of what the wallet is about to ask (approvals, spender, call), as on the site. */
   const [review, setReview] = useState<string | null>(null);
   const busy = useRef(false);
+  /** Stages skipped in this run (a bridge the wallet did not need). */
+  const [skipped, setSkipped] = useState<number[]>([]);
   const wallet = useWallet();
   /** One confirmation for the same-chain stages from here on, when the wallet can batch. */
   const [plan, setPlan] = useState<BatchPlan | null>(null);
@@ -457,6 +459,25 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
     setState({ phase: 'idle' });
   }, [meta, nextHref, shortId]);
 
+  /** Skip a bridge step when the wallet already holds funds on the next stage's chain. */
+  const onSkip = useCallback(async () => {
+    const s = skippableBridge(meta);
+    if (!s || busy.current) return;
+    setState({ phase: 'loading' });
+    setHelp(null);
+    const res = await callGet(shortId, `?stage=${s.next}`);
+    if (isBackgroundError(res)) {
+      setState({ phase: 'error', message: res.error });
+      return;
+    }
+    setArrivingFrom(null); // nothing was bridged, so no funds are in flight
+    setSkipped((prev) => [...prev, s.next - 1]);
+    setMeta(res);
+    setNextHref(null);
+    setClaim(null);
+    setState({ phase: 'idle' });
+  }, [meta, shortId]);
+
   const onRetry = useCallback(() => {
     setHelp(null);
     // Retrying after a failed next-stage load retries the load, not the stage.
@@ -470,6 +491,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
     review: state.phase === 'executing' || state.phase === 'pending' ? review : null,
     upcomingCrossChain: upcomingCrossChain(meta),
     onExecute, onNext, onRetry,
+    /** The bridge step can be skipped (the user already has funds on the next chain). */
+    skip: state.phase === 'idle' ? skippableBridge(meta) : null, onSkip, skipped,
   };
 }
 
@@ -584,6 +607,13 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
         the card switches your wallet network for you.
       </Callout>
     ),
+    !help && r.skip && (
+      <Callout key="skip" testId="skip-bridge" role="note" action={
+        <button type="button" className="jx-callout__btn" data-testid="skip-bridge-button" onClick={() => void r.onSkip()}>Skip the bridge</button>
+      }>
+        Already have ETH on {chainName(r.skip.chainId)}? You can skip the bridge and go straight to the next step.
+      </Callout>
+    ),
     !help && r.review && (
       <Callout key="review" testId="approve-review" role="note">{r.review}</Callout>
     ),
@@ -603,6 +633,7 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
         onExecute={r.onExecute}
         onRetry={r.onRetry}
         onNext={r.onNext}
+        skipped={r.skipped}
         showTrust
         showCommission
         buttonLabel={connected ? undefined : 'Connect wallet'}

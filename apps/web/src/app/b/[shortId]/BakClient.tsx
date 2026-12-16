@@ -75,9 +75,11 @@ function DoneNudge() {
   );
 }
 
-function creatorStatus(meta: CallGetResponse): { tone: "ok" | "warn"; label: string } {
+function creatorStatus(meta: CallGetResponse): { tone: "ok" | "warn" | "plain"; label: string } {
   if (!meta.creator.signed) return { tone: "warn", label: "Unsigned card" };
-  return meta.creator.dojang.verified ? { tone: "ok", label: "Dojang verified" } : { tone: "warn", label: "Creator not verified" };
+  if (meta.creator.dojang.verified) return { tone: "ok", label: "Dojang verified" };
+  // A JEBI Partner is vetted by JEBI; the Partner badge already says so, so no warning here.
+  return meta.creator.partner ? { tone: "plain", label: "" } : { tone: "warn", label: "Creator not verified" };
 }
 
 function blocksLine(meta: CallGetResponse): { tone: "ok" | "warn"; label: string } | null {
@@ -95,7 +97,7 @@ function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: n
     <p className="cp-facts" data-testid="trust-facts">
       {meta.creator.partner && <PartnerBadge />}
       <span className={creator.tone === "warn" ? "cp-warn" : undefined}>
-        {creator.tone === "ok" ? <Seal size={14} /> : <Icon name="warn" size={14} />}
+        {creator.tone === "ok" ? <Seal size={14} /> : creator.tone === "warn" ? <Icon name="warn" size={14} /> : null}
         {creator.label}
         <span className="num cp-addr">{shortAddress(meta.creator.address)}</span>
       </span>
@@ -119,9 +121,11 @@ function CardPageDetails({ meta, executions, createdAt, shortId, cardUsers }: { 
     ["Creator", (
       <span key="cr" className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
         {meta.creator.partner && <PartnerBadge />}
-        <span className={`inline-flex items-center gap-2 ${creator.tone === "warn" ? "text-warning" : "text-text-muted"}`}>
-          {creator.tone === "ok" ? <Seal /> : <Icon name="warn" />} {creator.label}
-        </span>
+        {creator.tone !== "plain" && (
+          <span className={`inline-flex items-center gap-2 ${creator.tone === "warn" ? "text-warning" : "text-text-muted"}`}>
+            {creator.tone === "ok" ? <Seal /> : <Icon name="warn" />} {creator.label}
+          </span>
+        )}
         <Address value={meta.creator.address} href={explorerAddressUrl(meta.creator.address)} align="end" />
       </span>
     )],
