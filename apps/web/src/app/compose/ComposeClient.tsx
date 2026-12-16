@@ -276,7 +276,12 @@ export function ComposeClient({
       setCreated({ shortId: body.shortId, url, awarded: body.points?.onFirstRun ?? points.create });
       void queryClient.invalidateQueries({ queryKey: ["points"] });
       void queryClient.invalidateQueries({ queryKey: ["cards"] });
-      toast({ tone: "success", title: "Card published", body: `+${body.points?.onFirstRun ?? points.create} MOI when someone else first runs it.` });
+      toast({
+        tone: "success", title: "Card published",
+        body: body.points?.duplicate
+          ? "You already have a card that does the same thing, so this one earns no creation bonus. Runs still earn MOI."
+          : `+${body.points?.onFirstRun ?? points.create} MOI when someone else first runs it.`,
+      });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setApiError("Could not reach the JEBI server. Check your connection and try again.");
@@ -353,7 +358,11 @@ export function ComposeClient({
           </div>
           <div className="panel panel-pad mt-10">
             <p className="text-[15px]">
-              <span className="num text-amber-text">+{created.awarded} MOI</span> when someone else first runs it, then{" "}
+              {created.awarded > 0 ? (
+                <><span className="num text-amber-text">+{created.awarded} MOI</span> when someone else first runs it, then{" "}</>
+              ) : (
+                <>No creation bonus: you already have a card that does the same thing. You still earn{" "}</>
+              )}
               <span className="num text-amber-text">+{points.executed} MOI</span> every time someone else runs it.
             </p>
             {earnings.length > 0 && (

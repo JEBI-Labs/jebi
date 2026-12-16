@@ -64,6 +64,11 @@ export interface PointsLimits {
   perCardDaily: number;
   /** Creator credits per creator per 24 h, all cards together. */
   perCreatorDaily: number;
+  /**
+   * Card creation bonuses (+20) per creator per 24 h. JEBI-verified creators (JEBI_VERIFIED_CREATORS)
+   * have no such limit, and may also earn it on cards identical to one already paid.
+   */
+  cardCreatePerCreatorDaily: number;
 }
 
 export interface RateLimits {
@@ -105,6 +110,8 @@ export interface ServerConfig {
   rateLimits: RateLimits;
   maxBodyBytes: number;
   featured: FeaturedConfig;
+  /** JEBI_VERIFIED_CREATORS, lowercase: creators JEBI vetted (not DOJANG). */
+  verifiedCreators: string[];
   problems: ConfigProblem[];
 }
 
@@ -127,7 +134,7 @@ export const DEFAULT_PAYMASTER_LIMITS: PaymasterLimits = {
 };
 
 export const DEFAULT_POINTS_LIMITS: PointsLimits = {
-  perAccountDaily: 20, perAccountPerCardDaily: 2, freePerAccountDaily: 5, perCardDaily: 20, perCreatorDaily: 50,
+  perAccountDaily: 20, perAccountPerCardDaily: 2, freePerAccountDaily: 5, perCardDaily: 20, perCreatorDaily: 50, cardCreatePerCreatorDaily: 3,
 };
 
 export const DEFAULT_RATE_LIMITS: RateLimits = { enabled: true, writePerMinute: 20, readPerMinute: 120, accountPerMinute: 10 };
@@ -298,6 +305,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     freePerAccountDaily: int('JEBI_POINTS_FREE_DAILY_PER_ACCOUNT', pd.freePerAccountDaily, 'points', 10_000),
     perCardDaily: int('JEBI_POINTS_DAILY_PER_CARD', pd.perCardDaily, 'points', 100_000),
     perCreatorDaily: int('JEBI_POINTS_DAILY_PER_CREATOR', pd.perCreatorDaily, 'points', 100_000),
+    cardCreatePerCreatorDaily: int('JEBI_POINTS_CARD_CREATE_DAILY_PER_CREATOR', pd.cardCreatePerCreatorDaily, 'points', 10_000),
   };
   const points = Object.fromEntries(Object.entries(pv).map(([k, v]) => [k, Number.isNaN(v) ? pd[k as keyof PointsLimits] : v])) as unknown as PointsLimits;
 
@@ -329,6 +337,18 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     if (out.length > MAX_FEATURED) { bad('featured', `${k}: only the first ${MAX_FEATURED} entries are used`); out.length = MAX_FEATURED; }
     return out;
   };
+  /**
+   * JEBI-verified creators (JEBI's own vetting, not DOJANG): no daily limit on creation bonuses, and
+   * bonuses on duplicate cards too. Comma- or space-separated addresses; no cap on the count.
+   */
+  const verifiedCreators: string[] = [];
+  for (const raw of (str('JEBI_VERIFIED_CREATORS') ?? '').split(/[\s,]+/)) {
+    if (!raw) continue;
+    const v = raw.toLowerCase();
+    if (!isAddress(v)) { bad('points', `JEBI_VERIFIED_CREATORS: "${raw.slice(0, 50)}" is not an address, ignored`); continue; }
+    if (!verifiedCreators.includes(v)) verifiedCreators.push(v);
+  }
+
   const featured: FeaturedConfig = {
     cards: list('JEBI_FEATURED_CARDS', (v) => SHORT_ID_RE.test(v), 'a card short id'),
     creators: list('JEBI_FEATURED_CREATORS', (v) => isAddress(v), 'an address'),
@@ -337,7 +357,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
 
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, points, rateLimits, maxBodyBytes, featured, problems,
+    paymaster, bundler, points, verifiedCreators, rateLimits, maxBodyBytes, featured, problems,
   };
 }
 

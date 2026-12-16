@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
       const r = await recordClaim(prisma, {
         txHash, shortId: blink.shortId, creator: blink.creator, executor: v.executor, chainId: v.chainId,
         stage: v.stage, units: v.units, free: v.free, freeUnits: v.freeUnits, minedAt: v.minedAt, legacyCard: blink.legacy || !!blink.deletedAt,
+        verifiedCreator: CONFIG.verifiedCreators.includes(blink.creator.toLowerCase()),
       }, CONFIG.points);
       if (r.status === 'already' && r.shortId !== blink.shortId) return { conflict: true as const };
       logEvent('points_claim', { shortId: blink.shortId, txHash, executor: v.executor, units: v.units, free: v.free, status: r.status, capped: r.status === 'credited' ? r.capped.join('; ') : '' });

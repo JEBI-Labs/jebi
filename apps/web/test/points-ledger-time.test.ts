@@ -19,14 +19,16 @@ function fakeDb() {
       aggregate: async () => ({ _sum: { points: 0 } }),
       findFirst: async () => null,
       findMany: async () => [],
+      count: async () => 0,
       create: async ({ data }: { data: { reason: string; createdAt: Date; txHash: string | null } }) => { writes.events.push(data); return data; },
     },
+    blink: { findMany: async () => [] },
   };
   const db = { $transaction: async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx) } as unknown as PrismaClient;
   return { db, writes };
 }
 
-const LIMITS = { perAccountDaily: 100, perAccountPerCardDaily: 100, freePerAccountDaily: 100, perCardDaily: 100, perCreatorDaily: 100 };
+const LIMITS = { perAccountDaily: 100, perAccountPerCardDaily: 100, freePerAccountDaily: 100, perCardDaily: 100, perCreatorDaily: 100, cardCreatePerCreatorDaily: 100 };
 const CLAIM: ClaimInput = {
   txHash: `0x${'ab'.repeat(32)}`, shortId: 'aaaa1111', creator: '0x1111111111111111111111111111111111111111',
   executor: '0x2222222222222222222222222222222222222222', chainId: 91342, stage: 0, units: 1, free: false, legacyCard: false,

@@ -7,6 +7,8 @@ import { ownImageId } from '@/lib/images';
 import { errorReply, fail, json, options, rateLimit, readJson } from '@/lib/http';
 import { logEvent } from '@/lib/log';
 import { cardContentHash } from '@jebi/core';
+import { addressVariants } from '@/lib/cards';
+import { cardSignature } from '@/lib/card-signature';
 
 const nano = customAlphabet('0123456789abcdefghjkmnpqrstvwxyz', 8);
 
@@ -50,11 +52,19 @@ export async function POST(req: NextRequest) {
       }),
       ...(imageId ? [prisma.uploadedImage.updateMany({ where: { id: imageId, usedByCard: null }, data: { usedByCard: shortId } })] : []),
     ]);
-    logEvent('card_created', { shortId, creator: fields.creator });
+    // An identical card of the same creator (same blocks and params, any wording) means no second
+    // creation bonus (lib/points-ledger.ts), unless JEBI verified the creator: say so now.
+    const sig = cardSignature(blink.template, blink.params);
+    const duplicate = !CONFIG.verifiedCreators.includes(fields.creator.toLowerCase()) && (await prisma.blink.findMany({
+      where: { creator: { in: addressVariants(fields.creator) }, shortId: { not: shortId } },
+      select: { template: true, params: true },
+    })).some((r) => cardSignature(r.template, r.params) === sig);
+    logEvent('card_created', { shortId, creator: fields.creator, duplicate });
     return json({
       shortId: blink.shortId, url: `${baseUrl}/b/${blink.shortId}`,
-      // Nothing is awarded for publishing; the bonus is paid on the first run by someone else.
-      points: { account: fields.creator, awarded: 0, onFirstRun: 20 },
+      // Nothing is awarded for publishing; the bonus is paid on the first run by someone else, once
+      // per distinct card and at most a few a day (JEBI_POINTS_CARD_CREATE_DAILY_PER_CREATOR).
+      points: { account: fields.creator, awarded: 0, onFirstRun: duplicate ? 0 : 20, ...(duplicate ? { duplicate: true } : {}) },
     });
   } catch (e) {
     if ((e as { code?: string }).code === 'P2002') return fail('this signed card was already published', 409);

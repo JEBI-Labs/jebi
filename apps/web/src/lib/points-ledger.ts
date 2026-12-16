@@ -8,7 +8,11 @@
  *  - executor: at most perAccountDaily units, perAccountPerCardDaily units on one card, and
  *    freePerAccountDaily units of steps that move no value (free mints, faucets, sponsored steps),
  *    counted per step: in a batch each free step counts, whatever the other steps paid;
- *  - creator: at most perCardDaily units per card and perCreatorDaily units over all their cards.
+ *  - creator: at most perCardDaily units per card and perCreatorDaily units over all their cards;
+ *  - creation bonus: once per card, at most cardCreatePerCreatorDaily per creator, and only for the
+ *    first of a creator's identical cards (same template, blocks and params: lib/card-signature.ts)
+ *    to be paid. JEBI-verified creators (JEBI_VERIFIED_CREATORS) have neither limit. A bonus held
+ *    back by the daily limit is paid on a later run once the limit allows; a duplicate's never is.
  * So a creator running their own card through many fresh wallets earns at most perCardDaily × 5 per
  * card per day, and the leaderboard cannot be filled by free actions.
  */
@@ -16,6 +20,8 @@ import type { PrismaClient } from '@prisma/client';
 import { MOI_POINTS, POINT_REASONS } from '@jebi/core';
 import type { PointsLimits } from './config';
 import { cardCreateCredit, type Credit } from './points';
+import { addressVariants } from './cards';
+import { cardSignature } from './card-signature';
 import { withLock, type Tx } from './reservation';
 import { qualifyReferral } from './referrals';
 import { HttpError } from './http';
@@ -41,6 +47,8 @@ export interface ClaimInput {
   minedAt?: Date;
   /** Legacy cards were paid their creation bonus at creation time already. */
   legacyCard: boolean;
+  /** The creator is JEBI-verified: no daily limit on creation bonuses, duplicates included. */
+  verifiedCreator?: boolean;
 }
 
 export interface Usage {
@@ -50,6 +58,10 @@ export interface Usage {
   cardCreatorUnits: number;
   creatorUnits: number;
   cardBonusPaid: boolean;
+  /** Creation bonuses (points > 0) paid to the creator in the last 24 h. */
+  creatorBonusesToday?: number;
+  /** Another card of the same creator, identical to this one, was already paid a creation bonus. */
+  duplicateBonusPaid?: boolean;
 }
 
 export interface Decided {
@@ -82,7 +94,11 @@ export function decideCredits(c: ClaimInput, u: Usage, l: PointsLimits, creditCr
     if (cu < execUnits) capped.push('creator daily limit reached');
     if (cu > 0) credits.push({ account: creator, reason: POINT_REASONS.creatorExecute, points: MOI_POINTS.creatorExecute * cu });
     // M-1: the creation bonus, once per card, on its first verified run by someone else.
-    if (!c.legacyCard && !u.cardBonusPaid && execUnits > 0) credits.push(cardCreateCredit(creator));
+    if (!c.legacyCard && !u.cardBonusPaid && execUnits > 0) {
+      if (!c.verifiedCreator && u.duplicateBonusPaid) capped.push('creation bonus already paid for an identical card');
+      else if (!c.verifiedCreator && (u.creatorBonusesToday ?? 0) >= l.cardCreatePerCreatorDaily) capped.push('creator daily creation bonus limit reached');
+      else credits.push(cardCreateCredit(creator));
+    }
   }
   return { credits, capped, freeUnits: freeCredited };
 }
@@ -111,7 +127,26 @@ async function usage(tx: Tx, c: ClaimInput, now: Date): Promise<Usage> {
     creatorSum({ account: creator, reason: POINT_REASONS.creatorExecute, createdAt: { gte: since } }),
     tx.pointEvent.findFirst({ where: { shortId: c.shortId, reason: POINT_REASONS.cardCreate }, select: { id: true } }),
   ]);
-  return { executorUnits, executorCardUnits, executorFreeUnits, cardCreatorUnits, creatorUnits, cardBonusPaid: !!bonus };
+  // Only needed when this card's bonus is still due and the creator is not JEBI-verified.
+  let creatorBonusesToday = 0;
+  let duplicateBonusPaid = false;
+  if (!bonus && !c.legacyCard && !c.verifiedCreator) {
+    creatorBonusesToday = await tx.pointEvent.count({
+      where: { account: creator, reason: POINT_REASONS.cardCreate, points: { gt: 0 }, createdAt: { gte: since } },
+    });
+    const rows = await tx.blink.findMany({ where: { creator: { in: addressVariants(c.creator) } }, select: { shortId: true, template: true, params: true } });
+    const self = rows.find((r) => r.shortId === c.shortId);
+    if (self) {
+      const sig = cardSignature(self.template, self.params);
+      const twins = rows.filter((r) => r.shortId !== c.shortId && cardSignature(r.template, r.params) === sig).map((r) => r.shortId);
+      if (twins.length) {
+        duplicateBonusPaid = !!(await tx.pointEvent.findFirst({
+          where: { shortId: { in: twins }, reason: POINT_REASONS.cardCreate, points: { gt: 0 } }, select: { id: true },
+        }));
+      }
+    }
+  }
+  return { executorUnits, executorCardUnits, executorFreeUnits, cardCreatorUnits, creatorUnits, cardBonusPaid: !!bonus, creatorBonusesToday, duplicateBonusPaid };
 }
 
 /** Writes the claim and its credits atomically; a transaction already claimed (for any card) is 'already'. */
