@@ -608,11 +608,10 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
       </Callout>
     ),
     !help && r.skip && (
-      <Callout key="skip" testId="skip-bridge" role="note" action={
-        <button type="button" className="jx-callout__btn" data-testid="skip-bridge-button" onClick={() => void r.onSkip()}>Skip the bridge</button>
-      }>
-        Already have ETH on {chainName(r.skip.chainId)}? You can skip the bridge and go straight to the next step.
-      </Callout>
+      <div key="skip" className="jx-skip" data-testid="skip-bridge">
+        <button type="button" className="jx-callout__btn" data-testid="skip-bridge-button" onClick={() => void r.onSkip()}
+          title={`Already have ETH on ${chainName(r.skip.chainId)}? Go straight to the next step.`}>Skip the bridge</button>
+      </div>
     ),
     !help && r.review && (
       <Callout key="review" testId="approve-review" role="note">{r.review}</Callout>

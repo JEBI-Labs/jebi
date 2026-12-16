@@ -28,6 +28,7 @@ export const UI_CSS = `
 .jx-callout__btn { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border: 0; border-radius: 10px;
   background: rgba(245, 242, 234, .08); box-shadow: inset 0 0 0 1px var(--jebi-line-strong); color: var(--jebi-text);
   font: 500 12.5px/1 var(--jebi-font); cursor: pointer; }
+.jx-skip + .jx-callout, .jx-callout + .jx-skip { margin-top: 8px; }
 .jx-callout__btn:hover { background: rgba(245, 242, 234, .12); }
 .jx-callout--warn { background: var(--jebi-warn-bg); box-shadow: none; }
 .jx-callout--warn > .jx-ico, .jx-callout--warn .jx-callout__title { color: var(--jebi-warn); }

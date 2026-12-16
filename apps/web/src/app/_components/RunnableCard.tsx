@@ -119,16 +119,13 @@ export function RunnableCard({
         ) : null;
       })()}
       {r.skip && !help && (
-        <div className="card-note" data-tone="info" data-testid="skip-bridge">
-          <Icon name="info" />
-          <div>
-            Already have ETH on {chainName(r.skip.chainId)}? You can skip the bridge and go straight to the next step.
-            <div className="links">
-              <button type="button" className="btn btn-quiet btn-sm" onClick={() => void r.onSkip()} data-testid="skip-bridge-button">
-                Skip the bridge
-              </button>
-            </div>
-          </div>
+        <div data-testid="skip-bridge">
+          <button
+            type="button" className="btn btn-quiet btn-sm" onClick={() => void r.onSkip()} data-testid="skip-bridge-button"
+            title={`Already have ETH on ${chainName(r.skip.chainId)}? Go straight to the next step.`}
+          >
+            Skip the bridge
+          </button>
         </div>
       )}
       {r.batchNote && state.phase !== "success" && (
