@@ -84,7 +84,7 @@ async function program(account: Wallet): Promise<MoiProgramState> {
   return result.json();
 }
 
-const limits = { perAccountDaily: 20, perAccountPerCardDaily: 20, freePerAccountDaily: 20, perCardDaily: 20, perCreatorDaily: 20 };
+const limits = { perAccountDaily: 20, perAccountPerCardDaily: 20, freePerAccountDaily: 20, perCardDaily: 20, perCreatorDaily: 20, cardCreatePerCreatorDaily: 20 };
 
 function execution(executor: Wallet, creator: Wallet, over: Partial<ClaimInput> = {}): ClaimInput {
   return {
