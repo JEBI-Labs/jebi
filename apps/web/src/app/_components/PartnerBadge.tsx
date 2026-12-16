@@ -5,7 +5,7 @@ export function PartnerBadge({ compact, className }: { compact?: boolean; classN
   return (
     <span className={`partner-badge${compact ? " partner-badge-compact" : ""}${className ? ` ${className}` : ""}`} data-testid="partner-badge" title="A creator JEBI vetted itself">
       <PartnerMark width={compact ? 14 : 18} />
-      {compact ? <span className="sr-only">{PARTNER_LABEL}</span> : <span>{PARTNER_LABEL}</span>}
+      {compact ? <span><span className="sr-only">JEBI </span>Partner</span> : <span>{PARTNER_LABEL}</span>}
     </span>
   );
 }

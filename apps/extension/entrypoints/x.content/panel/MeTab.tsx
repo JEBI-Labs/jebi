@@ -5,6 +5,7 @@ import { api, apiError, dismissPinHint, isBackgroundError, notifyStatus } from '
 import { SITE } from '../config';
 import { disconnectWallet, refreshWallet, switchChain, switchWallet, useWallet } from '../wallet';
 import { CopyButton, WalletPrompt } from './common';
+import { MyCards } from './MyCards';
 import { Callout, SkeletonRows } from '../ui/kit';
 
 interface PointEvent { reason: string; points: number; txHash: string | null; shortId: string | null; createdAt: string }
@@ -135,7 +136,7 @@ export function MeTab() {
         <p className="jx-h">Recent</p>
         {!points && !error && <SkeletonRows count={2} compact />}
         {points && points.events.length === 0 && (
-          <p className="jx-small jx-muted" style={{ margin: 0 }}>No points yet. Run a card (+10) or publish one (+20).</p>
+          <p className="jx-small jx-muted" style={{ margin: 0 }}>No points yet. Run a card (+10), or publish one: +20 when someone else first runs it.</p>
         )}
         <ul className="jx-events">
           {points?.events.map((e, i) => (
@@ -157,6 +158,8 @@ export function MeTab() {
           <a className="jx-link" href={SITE.points} target="_blank" rel="noopener noreferrer">Points and leaderboard on the site</a>
         </p>
       </div>
+
+      <MyCards account={account} />
     </div>
   );
 }

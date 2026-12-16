@@ -1,5 +1,5 @@
 import { getTypesForEIP712Domain, isAddress, serializeTypedData } from 'viem';
-import { cardPublishTypedData, pickerOptions, type ArgSpec, type BlockInfo, type CardContent, type OnchainBlockInfo, type ParamField, type StageSummary } from '@jebi/core';
+import { cardDeleteTypedData, cardPublishTypedData, pickerOptions, type ArgSpec, type BlockInfo, type CardContent, type OnchainBlockInfo, type ParamField, type StageSummary } from '@jebi/core';
 import { GIWA_ID } from './chains';
 
 /**
@@ -267,4 +267,14 @@ export function signedCreateRequest(body: ReturnType<typeof buildCreateBody>, is
     types: { EIP712Domain: getTypesForEIP712Domain({ domain: typedData.domain }), ...typedData.types },
   } as unknown as Parameters<typeof serializeTypedData>[0]);
   return { typedData, json, body: (signature: `0x${string}`) => ({ ...content, signature }) };
+}
+
+/** The DeleteCard typed data a creator signs to delete `shortId` (DELETE /api/blinks/{shortId}). */
+export function signedDeleteRequest(shortId: string, creator: string, issuedAt: number) {
+  const typedData = cardDeleteTypedData({ shortId, creator, issuedAt });
+  const json = serializeTypedData({
+    ...typedData,
+    types: { EIP712Domain: getTypesForEIP712Domain({ domain: typedData.domain }), ...typedData.types },
+  } as unknown as Parameters<typeof serializeTypedData>[0]);
+  return { json, body: (signature: `0x${string}`) => ({ issuedAt, signature }) };
 }

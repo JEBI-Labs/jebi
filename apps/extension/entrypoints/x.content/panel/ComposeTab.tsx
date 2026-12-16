@@ -15,7 +15,8 @@ import { useIcon } from '../icons';
 import { PostButton } from './CardsTab';
 import { CopyButton, Field, WalletPrompt } from './common';
 
-interface Created { shortId: string; url: string; awarded: number; title: string }
+interface Created {
+  duplicate?: boolean; shortId: string; url: string; awarded: number; title: string }
 
 const CATEGORY_LABELS: Record<string, string> = {
   transfer: 'Transfer', mint: 'Mint', swap: 'Swap', bridge: 'Bridge', stake: 'Stake',
@@ -157,7 +158,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
       setSubmitting(false);
       return setApiErr('Sign to publish. No gas. The card was not published because the wallet did not sign.');
     }
-    const res = await api<{ shortId: string; url: string; points?: { awarded: number; onFirstRun?: number } }>(
+    const res = await api<{ shortId: string; url: string; points?: { awarded: number; onFirstRun?: number; duplicate?: boolean } }>(
       'POST', '/api/blinks', signed.body(signature),
     );
     setSubmitting(false);
@@ -172,7 +173,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
       return;
     }
     setCreated({
-      shortId: res.body.shortId, url: SITE.card(res.body.shortId), awarded: res.body.points?.onFirstRun ?? POINTS.create, title: title.trim(),
+      shortId: res.body.shortId, url: SITE.card(res.body.shortId), awarded: res.body.points?.onFirstRun ?? POINTS.create, duplicate: !!res.body.points?.duplicate, title: title.trim(),
     });
     onPublished?.(res.body.shortId);
     toast({ tone: 'success', title: 'Card published', body: SITE.card(res.body.shortId) });
@@ -194,7 +195,7 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
     <div className="jx-box" data-testid="compose-earnings">
       <p className="jx-h">What you earn</p>
       <ul className="jx-earn">
-        <li><span className="jx-points">+{POINTS.create} MOI</span> when someone else first runs it.</li>
+        <li><span className="jx-points">+{POINTS.create} MOI</span> when someone else first runs it (once per distinct card, a few a day).</li>
         <li><span className="jx-points">+{POINTS.creatorExecute} MOI</span> each time someone else runs it.</li>
         {earnings.map((line) => <li key={line}>{line}</li>)}
       </ul>
@@ -219,7 +220,11 @@ export function ComposeTab({ onPublished, onReply, tipJar }: ComposeTabProps) {
         </div>
         <div className="jx-box" style={{ marginTop: 14 }}>
           <ul className="jx-earn">
-            <li><span className="jx-points">+{created.awarded} MOI</span> when someone else first runs it.</li>
+            {created.duplicate || created.awarded === 0 ? (
+              <li data-testid="no-create-bonus">No creation bonus: you already have a card that does the same thing.</li>
+            ) : (
+              <li><span className="jx-points">+{created.awarded} MOI</span> when someone else first runs it.</li>
+            )}
             <li><span className="jx-points">+{POINTS.creatorExecute} MOI</span> more every time someone else runs it.</li>
             {earnings.map((l) => <li key={l}>{l}</li>)}
           </ul>

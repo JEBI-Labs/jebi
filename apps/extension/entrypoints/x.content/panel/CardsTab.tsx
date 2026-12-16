@@ -1,6 +1,7 @@
+import { PartnerMark, PARTNER_LABEL } from '@jebi/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CallGetResponse, StageSummary } from '@jebi/core';
-import { api, apiError, callGet, isBackgroundError } from '../../../utils/messages';
+import { api, apiError, callGet, isBackgroundError, cardLoadMessage, isDeletedCardError } from '../../../utils/messages';
 import { shareText } from '../../../utils/hosts';
 import { allBlocksVerified, stageSummaryText } from '../../../utils/stages';
 import { postToX } from '../composer';
@@ -18,6 +19,8 @@ export interface CardListItem {
   description: string;
   icon: string;
   creator: string;
+  /** The creator is a JEBI Partner (vetted by JEBI, separate from DOJANG). */
+  creatorPartner?: boolean;
   template: string;
   stages: StageSummary[];
   createdAt: string;
@@ -139,6 +142,11 @@ function CardRow({ item, onOpen }: { item: CardListItem; onOpen: () => void }) {
         <p className="jx-item__sub">{stageSummaryText(item.stages)}</p>
         <p className="jx-chips" style={{ margin: '4px 0 0' }}>
           <span className="jx-chip">{cardKindOf(item.stages, item.title).label}</span>
+          {item.creatorPartner && (
+            <span className="jx-chip jx-chip--partner" data-testid="partner-chip" title="A creator JEBI vetted itself">
+              <PartnerMark width={14} /> {PARTNER_LABEL}
+            </span>
+          )}
           {verified ? (
             <span className="jx-chip jx-chip--ok" title="Every block's project is verified">
               {item.stages.length > 1 ? `All ${item.stages.length} blocks verified` : 'Verified block'}
@@ -169,7 +177,7 @@ export function CardPreview({ shortId, title, onBack }: { shortId: string; title
     setError(null);
     void callGet(shortId).then((res) => {
       if (cancelled) return;
-      if (isBackgroundError(res)) setError(res.error);
+      if (isBackgroundError(res)) setError(cardLoadMessage(res.error));
       else setMeta(res);
     });
     return () => {
@@ -184,7 +192,7 @@ export function CardPreview({ shortId, title, onBack }: { shortId: string; title
           <Icon name="arrow-left" size={14} /> All cards
         </button>
       )}
-      {error && <Callout tone="danger" title="Could not load this card">{error}</Callout>}
+      {error && <Callout tone={isDeletedCardError(error) ? 'neutral' : 'danger'} title={isDeletedCardError(error) ? 'Card deleted' : 'Could not load this card'}>{error}</Callout>}
       {!meta && !error && <SkeletonRows count={1} />}
       {meta && <RunnableCard shortId={shortId} meta={meta} />}
       <div className="jx-row jx-row--wrap" style={{ marginTop: 12 }}>
