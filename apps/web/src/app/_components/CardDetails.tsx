@@ -1,5 +1,6 @@
 "use client";
 
+import { PartnerBadge } from "./PartnerBadge";
 import type { CallGetResponse, StageSummary } from "@jebi/core";
 import { chainName, explorerAddressUrl } from "../_lib/site";
 import { ShareActions } from "./ShareActions";
@@ -24,6 +25,7 @@ export function CardDetails({
   const rows: [string, React.ReactNode][] = [
     ["Creator", creator ? (
       <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        {meta?.creator.partner && <PartnerBadge />}
         {dojang && (dojang.verified ? (
           <span className="inline-flex items-center gap-2 text-text-muted"><Seal /> Dojang verified</span>
         ) : (

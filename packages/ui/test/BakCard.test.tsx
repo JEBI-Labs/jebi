@@ -37,6 +37,23 @@ describe('BakCard', () => {
     expect(screen.queryByText(/demo/i, { selector: '.jebi-bak__badge *' })).toBeNull();
   });
 
+  it('shows JEBI Partner next to Dojang when the creator is a partner, and nothing when not', () => {
+    const m = { ...meta, creator: { ...meta.creator, partner: true } };
+    const { unmount } = render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.getByTestId('partner-badge').textContent).toBe('JEBI Partner');
+    expect(screen.getByTestId('dojang-badge')).toBeTruthy();
+    unmount();
+    render(<BakCard meta={meta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.queryByTestId('partner-badge')).toBeNull();
+  });
+
+  it('a partner without DOJANG still shows the partner badge (and the unverified-creator warning)', () => {
+    const m = { ...meta, creator: { ...meta.creator, partner: true, dojang: { verified: false, source: null } } };
+    render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.getByTestId('partner-badge')).toBeTruthy();
+    expect(screen.queryByTestId('dojang-badge')).toBeNull();
+  });
+
   it('warns on unverified creator in plain language and turns the action into a review outline', () => {
     const m = { ...meta, creator: { ...meta.creator, dojang: { verified: false, source: null } } };
     const onExecute = vi.fn();

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { checkDojang } from '@jebi/core';
 import { prisma } from '@/lib/db';
+import { isPartner } from '@/lib/partners';
 import { toGetResponse, toPostResponse, precheckPost, quotePost, CallError } from '@/lib/call-logic';
 import { registryRecords } from '@/lib/onchain-registry';
 import { relayerAddress } from '@/lib/relayer';
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ shortId: st
     const stage = rawStage === null ? undefined : Number(rawStage);
     // Web audit C-2: the creator's trust mark only for a card the creator signed.
     const dojang = blink.legacy ? NOT_VERIFIED : await checkDojang(giwaClient, blink.creator as `0x${string}`, demoAttestations);
-    return json(toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, stage, router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress }));
+    return json(toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, partner: isPartner(blink.creator), stage, router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress }));
   } catch (e) {
     if (e instanceof CallError) return fail(e.status >= 500 ? 'this card cannot be shown' : e.message, e.status);
     return errorReply(e, 'calls.get');

@@ -95,6 +95,11 @@ export interface CallGetResponse {
     address: `0x${string}`; dojang: DojangStatus;
     /** True when the creator signed the card at creation (web audit C-2); false for legacy cards. */
     signed?: boolean;
+    /**
+     * JEBI Partner: a creator JEBI vetted itself (the server's JEBI_VERIFIED_CREATORS), separate from
+     * DOJANG. Absent = not a partner. Shown as its own badge; it is not a DOJANG verification.
+     */
+    partner?: boolean;
   };
 
   // ---- additive fields (calls registry); older renderers ignore them ----

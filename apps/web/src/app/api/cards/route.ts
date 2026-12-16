@@ -8,6 +8,7 @@ import { registryRecords } from '@/lib/onchain-registry';
 import { heroCache, heroRows } from '@/lib/featured';
 import { safeStageSummaries } from '@/lib/call-logic';
 import { cardRunCounts } from '@/lib/card-runs';
+import { partnerSet } from '@/lib/partners';
 
 const bad = (error: string) => fail(error);
 
@@ -23,7 +24,7 @@ async function featured(limit: number) {
   try {
     const body = await heroCache.get(String(limit), async () => {
       const [onchain, runs] = await Promise.all([registryRecords(), cardRunCounts()]);
-      const opts = { baseUrl, router, routerV2, onchain };
+      const opts = { baseUrl, router, routerV2, onchain, partners: partnerSet() };
       const rows = await heroRows(prisma, CONFIG.featured, runs, limit, (r) => safeStageSummaries(r, opts).length > 0);
       return { items: rows.map((r) => toCardListItem(r, runs.get(r.shortId) ?? 0, opts)), nextCursor: null };
     });
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
   const byId = page.length ? await cardRunCounts() : new Map<string, number>();
   const onchain = await registryRecords();
   return json({
-    items: page.map((r) => toCardListItem(r, byId.get(r.shortId) ?? 0, { baseUrl, router, routerV2, onchain })),
+    items: page.map((r) => toCardListItem(r, byId.get(r.shortId) ?? 0, { baseUrl, router, routerV2, onchain, partners: partnerSet() })),
     nextCursor: rows.length > limit ? page[page.length - 1].shortId : null,
   });
 }

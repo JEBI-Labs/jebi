@@ -1,3 +1,4 @@
+import { PartnerMark, PARTNER_LABEL } from './PartnerMark';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LinkedCall, CallGetResponse, CallParameter } from '@jebi/core';
 import { explorerTxUrl, textRuleError, textRuleHint, textRuleLowercase, type TextRule } from '@jebi/core';
@@ -261,6 +262,7 @@ export function BakCard({
   };
 
   const { dojang } = meta.creator;
+  const partner = !!meta.creator.partner;
   const isBusy = state.phase === 'executing' || state.phase === 'pending';
   const showInputs = !inert && (state.phase === 'idle' || state.phase === 'loading' || isBusy);
   const success = state.phase === 'success';
@@ -651,13 +653,24 @@ export function BakCard({
         <div className="jebi-bak__metaline">
           {preview ? (
             <span className="jebi-bak__strong">Preview</span>
-          ) : dojang.verified ? (
-            <span className="jebi-bak__badge" data-testid="dojang-badge">
-              <Seal />
-              <span className="jebi-bak__strong">Dojang verified</span>
-            </span>
-          ) : null}
-          {(preview || dojang.verified) && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
+          ) : (
+            <>
+              {partner && (
+                <span className="jebi-bak__badge jebi-bak__partner" data-testid="partner-badge" title="A creator JEBI vetted itself">
+                  <PartnerMark width={18} />
+                  <span className="jebi-bak__strong">{PARTNER_LABEL}</span>
+                </span>
+              )}
+              {partner && dojang.verified && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
+              {dojang.verified && (
+                <span className="jebi-bak__badge" data-testid="dojang-badge">
+                  <Seal />
+                  <span className="jebi-bak__strong">Dojang verified</span>
+                </span>
+              )}
+            </>
+          )}
+          {(preview || dojang.verified || partner) && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
           <span data-testid={showTrust && meta.trust ? 'bak-blocks-verified' : undefined}>
             {showTrust && meta.trust && meta.trust.blocksVerified
               ? (multi ? `All ${stages.length} blocks verified` : 'Verified block')

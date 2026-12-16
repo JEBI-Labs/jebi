@@ -1,5 +1,6 @@
 "use client";
 
+import { PartnerBadge } from "../_components/PartnerBadge";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -78,7 +79,7 @@ export function Leaderboard({ account }: { account?: string }) {
                       <tr key={row.account} aria-current={mine ? "true" : undefined}>
                         <td className="leaderboard-rank num">{number.format(row.rank)}</td>
                         <td>
-                          <span className="leaderboard-wallet"><Address value={row.account} />{mine && <span className="meta">You</span>}</span>
+                          <span className="leaderboard-wallet"><Address value={row.account} />{data.partners?.includes(row.account.toLowerCase()) && <PartnerBadge compact />}{mine && <span className="meta">You</span>}</span>
                           <MoiBadges badges={badges} className="leaderboard-mobile-badges" />
                         </td>
                         <td className="leaderboard-badges"><MoiBadges badges={badges} /></td>

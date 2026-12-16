@@ -1,3 +1,4 @@
+import { isPartner } from "@/lib/partners";
 import type { NextRequest } from "next/server";
 import { errorReply, fail, json, options, rateLimit } from "@/lib/http";
 import { readMoiBadges } from "@/lib/moi-badges";
@@ -26,9 +27,12 @@ export async function GET(req: NextRequest) {
     const { leaderboard, pagination } = await (scope === "genesis" ? readGenesisLeaderboard : readAllTimeLeaderboard)(page, limit);
     const badges = params.get("badges") === "1" ? await readMoiBadges(leaderboard.map((row) => row.account)) : undefined;
 
+    // JEBI Partners on this page (JEBI_VERIFIED_CREATORS), lowercase; absent when none.
+    const partners = leaderboard.map((row) => row.account.toLowerCase()).filter((a) => isPartner(a));
     return json({
       leaderboard,
       ...(badges && { badges }),
+      ...(partners.length > 0 && { partners }),
       ...((rawPage !== null || params.has("scope")) && { pagination }),
     });
   } catch (error) {

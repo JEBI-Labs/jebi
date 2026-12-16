@@ -76,6 +76,8 @@ export interface GetOpts extends RegistryOpts {
   dojang: DojangStatus;
   /** The creator signed the card at creation (web audit C-2). */
   signed?: boolean;
+  /** The creator is a JEBI Partner (JEBI_VERIFIED_CREATORS). */
+  partner?: boolean;
   stage?: number;
 }
 
@@ -373,7 +375,7 @@ export function toGetResponse(blink: BlinkRow, opts: GetOpts): CallGetResponse {
   const res: CallGetResponse = {
     icon: blink.icon, title: blink.title, description: blink.description,
     label: byTemplate.label, links: { calls: byTemplate.calls },
-    creator: { address: blink.creator as `0x${string}`, dojang: opts.dojang, signed: opts.signed ?? false },
+    creator: { address: blink.creator as `0x${string}`, dojang: opts.dojang, signed: opts.signed ?? false, ...(opts.partner ? { partner: true } : {}) },
     stages,
     stage: index,
     chainId: stages[index]?.chainId ?? CHAIN_ID,

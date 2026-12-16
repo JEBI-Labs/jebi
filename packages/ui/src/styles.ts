@@ -197,6 +197,7 @@ export const CSS = `
 }
 .jebi-bak__dot { opacity: .5; }
 .jebi-bak__badge { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.jebi-bak__partner { color: var(--jc-text); }
 .jebi-bak__seal { display: block; flex: none; }
 .jebi-bak__strong { font-weight: 500; color: var(--jc-text); }
 .jebi-bak__icon { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; display: block; }

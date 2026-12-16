@@ -1,5 +1,6 @@
 "use client";
 
+import { PartnerBadge } from "../../_components/PartnerBadge";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type { CallGetResponse } from "@jebi/core";
@@ -92,6 +93,7 @@ function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: n
   const blocks = blocksLine(meta);
   return (
     <p className="cp-facts" data-testid="trust-facts">
+      {meta.creator.partner && <PartnerBadge />}
       <span className={creator.tone === "warn" ? "cp-warn" : undefined}>
         {creator.tone === "ok" ? <Seal size={14} /> : <Icon name="warn" size={14} />}
         {creator.label}
@@ -116,6 +118,7 @@ function CardPageDetails({ meta, executions, createdAt, shortId, cardUsers }: { 
   const rows: [string, React.ReactNode][] = [
     ["Creator", (
       <span key="cr" className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        {meta.creator.partner && <PartnerBadge />}
         <span className={`inline-flex items-center gap-2 ${creator.tone === "warn" ? "text-warning" : "text-text-muted"}`}>
           {creator.tone === "ok" ? <Seal /> : <Icon name="warn" />} {creator.label}
         </span>
