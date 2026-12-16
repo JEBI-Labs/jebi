@@ -269,15 +269,20 @@ describe('BakCard', () => {
     it('Skip bridge sits on the presets row and calls onSkip; absent without onSkip or once running', () => {
       const onSkip = vi.fn();
       const { unmount } = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
-      const btn = screen.getByTestId('skip-bridge-button');
+      const btn = screen.getByTestId('skip-step-button');
+      expect(btn.textContent).toMatch(/^Skip (bridge|step)/);
       fireEvent.click(btn);
       expect(onSkip).toHaveBeenCalledTimes(1);
       unmount();
       const second = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
-      expect(screen.queryByTestId('skip-bridge-button')).toBeNull();
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
       second.unmount();
-      render(<BakCard meta={chainMeta} state={{ phase: 'executing' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
-      expect(screen.queryByTestId('skip-bridge-button')).toBeNull();
+      const third = render(<BakCard meta={chainMeta} state={{ phase: 'executing' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
+      third.unmount();
+      // The last step: nothing to skip to.
+      render(<BakCard meta={{ ...chainMeta, stage: (chainMeta.stages?.length ?? 1) - 1 }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
     });
 
     it('a skipped step reads Skipped, never Done', () => {

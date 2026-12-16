@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BakCard, type BakBatch, type BakState } from '@jebi/ui';
 import { timelinePicture } from '../../utils/picture';
-import { approvalsStillNeeded, runStepSends, skippableBridge, sendFailureMessage, type CallGetResponse, type CallPostResponse, type LinkedCall } from '@jebi/core';
+import { approvalsStillNeeded, runStepSends, skippableStage, sendFailureMessage, type CallGetResponse, type CallPostResponse, type LinkedCall } from '@jebi/core';
 import { isUserRejection } from '../../utils/bridge';
 import { api, callGet, callPost, isBackgroundError } from '../../utils/messages';
 import { chainName, explorerTxUrl, faucetsFor, GIWA_ID } from '../../utils/chains';
@@ -459,9 +459,9 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
     setState({ phase: 'idle' });
   }, [meta, nextHref, shortId]);
 
-  /** Skip a bridge step when the wallet already holds funds on the next stage's chain. */
+  /** Skip this step (not the last) when the wallet already has what it makes, e.g. ETH on GIWA. */
   const onSkip = useCallback(async () => {
-    const s = skippableBridge(meta);
+    const s = skippableStage(meta);
     if (!s || busy.current) return;
     setState({ phase: 'loading' });
     setHelp(null);
@@ -491,8 +491,8 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
     review: state.phase === 'executing' || state.phase === 'pending' ? review : null,
     upcomingCrossChain: upcomingCrossChain(meta),
     onExecute, onNext, onRetry,
-    /** The bridge step can be skipped (the user already has funds on the next chain). */
-    skip: state.phase === 'idle' ? skippableBridge(meta) : null, onSkip, skipped,
+    /** This step can be skipped: a later step exists (see skippableStage). */
+    skip: state.phase === 'idle' ? skippableStage(meta) : null, onSkip, skipped,
   };
 }
 

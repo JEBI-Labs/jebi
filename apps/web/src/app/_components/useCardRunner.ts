@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig, useSendTransaction, useSignTypedData, useSwitchChain } from "wagmi";
 import { getBalance, getPublicClient, waitForTransactionReceipt } from "wagmi/actions";
 import type { BakState } from "@jebi/ui";
-import { CHAIN_ID, runStepSends, skippableBridge, sendFailureMessage, type CallGetResponse, type LinkedCall, type RpcRead, type TxPayload } from "@jebi/core";
+import { CHAIN_ID, runStepSends, skippableStage, sendFailureMessage, type CallGetResponse, type LinkedCall, type RpcRead, type TxPayload } from "@jebi/core";
 import { isChainMismatch, isInsufficientFunds, isUserRejection, shortMessage } from "../_lib/errors";
 import { batchGroup, callsId, claimBody, flattenCalls, isBatchUnavailable, paymasterServiceFor, readCallsStatus, sendCallsRequest, supportsAtomicBatch } from "../_lib/batch";
 import { useWalletProvider, useWalletUI } from "./wallet";
@@ -628,10 +628,10 @@ export function useCardRunner(initialMeta: CallGetResponse) {
     }
   }, [meta.chainId, nextHref]);
 
-  /** Skip a bridge step when the wallet already holds funds on the next stage's chain. */
-  const skip = state.phase === "idle" ? skippableBridge(meta) : null;
+  /** Skip this step (not the last) when the wallet already has what it makes, e.g. ETH on GIWA. */
+  const skip = state.phase === "idle" ? skippableStage(meta) : null;
   const onSkip = useCallback(async () => {
-    const s = skippableBridge(meta);
+    const s = skippableStage(meta);
     const shortId = shortIdOf(meta.links.calls[0]?.href ?? "");
     if (!s || !shortId || busy.current) return;
     setState({ phase: "loading" });
@@ -679,7 +679,7 @@ export function useCardRunner(initialMeta: CallGetResponse) {
     batch, onExecuteBatch, batchNote, walletName: connector?.name,
     stageChainId, isConnected: isConnected && !!address, walletChainId: chainId,
     onExecute, onNext, onRetry,
-    /** The bridge step can be skipped (the user already has funds on the next chain). */
+    /** This step can be skipped: a later step exists (see skippableStage). */
     skip, onSkip, skipped,
     dismissHelp: () => setHelp(null),
   };

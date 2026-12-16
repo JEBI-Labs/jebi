@@ -445,15 +445,17 @@ export function BakCard({
   const feeSlotKey = feeText && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
-  // "Skip bridge →" rides the same presets row; without one it sits on its own small line.
-  const skipOn = !!onSkip && state.phase === 'idle' && !inert && !preview;
+  // "Skip bridge →" / "Skip step →" rides the same presets row; without one it sits on its own
+  // small line. Never on the last step: there is nothing to skip to.
+  const skipOn = !!onSkip && state.phase === 'idle' && !inert && !preview && !!stages[current + 1];
+  const skipWhat = stages[current]?.category === 'bridge' ? 'bridge' : 'step';
   const skipSlotKey = skipOn && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
   const skipTag = skipOn ? (
-    <button type="button" className="jebi-bak__skip" data-testid="skip-bridge-button" onClick={onSkip}
-      title="Already have ETH on the next chain? Go straight to the next step.">
-      Skip bridge <span aria-hidden="true">→</span>
+    <button type="button" className="jebi-bak__skip" data-testid="skip-step-button" onClick={onSkip}
+      title={skipWhat === 'bridge' ? 'Already have ETH on the next chain? Go straight to the next step.' : 'Already done this step yourself? Go straight to the next one.'}>
+      Skip {skipWhat} <span aria-hidden="true">→</span>
     </button>
   ) : null;
   const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
