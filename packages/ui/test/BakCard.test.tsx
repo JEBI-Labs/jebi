@@ -266,6 +266,20 @@ describe('BakCard', () => {
       expect(upcoming.querySelector('svg')).toBeNull();
     });
 
+    it('Skip bridge sits on the presets row and calls onSkip; absent without onSkip or once running', () => {
+      const onSkip = vi.fn();
+      const { unmount } = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      const btn = screen.getByTestId('skip-bridge-button');
+      fireEvent.click(btn);
+      expect(onSkip).toHaveBeenCalledTimes(1);
+      unmount();
+      const second = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+      expect(screen.queryByTestId('skip-bridge-button')).toBeNull();
+      second.unmount();
+      render(<BakCard meta={chainMeta} state={{ phase: 'executing' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      expect(screen.queryByTestId('skip-bridge-button')).toBeNull();
+    });
+
     it('a skipped step reads Skipped, never Done', () => {
       render(
         <BakCard meta={{ ...chainMeta, stage: 1 }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showStages skipped={[0]} />,

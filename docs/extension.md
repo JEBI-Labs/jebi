@@ -10,7 +10,7 @@ and includes the shared card fee and picture updates. The **1.3.0** build adds:
 - **Your cards** in the Me tab: the wallet's cards with runs and MOI, and **Delete** (a gasless
   `DeleteCard` signature, then `DELETE /api/blinks/{shortId}` through the worker);
 - Compose saying when a card earns no creation bonus (a duplicate of one already paid);
-- **Skip the bridge** on a bridge step followed by a step on another chain (e.g. bridge, then swap
+- **Skip bridge →** (a small link at the end of the amount presets row) on a bridge step followed by a step on another chain (e.g. bridge, then swap
   on GIWA): a runner who already has ETH there goes straight to the next step. Nothing is sent and
   the skipped step earns no points; the site's card does the same;
 - no "Unverified creator" warning on a JEBI Partner's card (an unlisted block still warns). On X, HEUNGBU provides the following features.

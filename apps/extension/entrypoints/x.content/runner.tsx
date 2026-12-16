@@ -607,12 +607,6 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
         the card switches your wallet network for you.
       </Callout>
     ),
-    !help && r.skip && (
-      <div key="skip" className="jx-skip" data-testid="skip-bridge">
-        <button type="button" className="jx-callout__btn" data-testid="skip-bridge-button" onClick={() => void r.onSkip()}
-          title={`Already have ETH on ${chainName(r.skip.chainId)}? Go straight to the next step.`}>Skip the bridge</button>
-      </div>
-    ),
     !help && r.review && (
       <Callout key="review" testId="approve-review" role="note">{r.review}</Callout>
     ),
@@ -633,6 +627,7 @@ export function RunnableCard({ shortId, meta: initialMeta, onFinished }: {
         onRetry={r.onRetry}
         onNext={r.onNext}
         skipped={r.skipped}
+        onSkip={r.skip ? () => void r.onSkip() : undefined}
         showTrust
         showCommission
         buttonLabel={connected ? undefined : 'Connect wallet'}

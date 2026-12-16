@@ -405,6 +405,14 @@ export const CSS = `
 .jebi-bak__chiprow .jebi-bak__chips { flex: 1 1 auto; min-width: 0; }
 .jebi-bak__fee { margin-left: auto; flex: none; font-size: 13px; line-height: 16px; color: var(--jc-text-2); white-space: nowrap; }
 .jebi-bak__chiprow .jebi-bak__fee { padding-bottom: 6px; }
+.jebi-bak__skip { margin-left: auto; flex: none; padding: 0 0 6px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 13px; line-height: 16px; color: var(--jc-text-2); white-space: nowrap;
+  text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+.jebi-bak__skip:hover { color: var(--jc-text); text-decoration-color: currentColor; }
+.jebi-bak__skip:focus-visible { outline: 2px solid var(--jc-text); outline-offset: 2px; border-radius: 4px; }
+.jebi-bak__fee + .jebi-bak__skip { margin-left: 12px; }
+.jebi-bak__skiprow { display: flex; justify-content: flex-end; margin-top: 10px; }
+.jebi-bak__skiprow .jebi-bak__skip { padding: 0; }
 .jebi-bak__chip {
   height: 28px;
   padding: 0 12px;

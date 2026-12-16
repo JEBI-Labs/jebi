@@ -38,6 +38,11 @@ export interface BakCardProps {
   onRetry: () => void;
   /** Advance the card to the next stage of a flow. Only used when state.hasNext. */
   onNext?: () => void;
+  /**
+   * Skip this (bridge) step: a small link at the end of the amount presets row, or above the
+   * action when the step has no presets. Only offered while idle.
+   */
+  onSkip?: () => void;
   /** Optional on-chain/reputation figures, shown as one muted line under the meta line. */
   stats?: Array<{ label: string; value: string }>;
 
@@ -197,7 +202,7 @@ function Spinner() {
 }
 
 export function BakCard({
-  meta, state, onExecute, onRetry, onNext, stats,
+  meta, state, onExecute, onRetry, onNext, onSkip, stats,
   showStages, skipped, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
   batch, onExecuteBatch,
   variant = 'compact', pictureBase, picture, imageOrigins, fill, openHref, onOpen, lit, amount, sponsored, creatorName, points, inert, lazy,
@@ -440,6 +445,17 @@ export function BakCard({
   const feeSlotKey = feeText && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
+  // "Skip bridge →" rides the same presets row; without one it sits on its own small line.
+  const skipOn = !!onSkip && state.phase === 'idle' && !inert && !preview;
+  const skipSlotKey = skipOn && showInputs && !batching
+    ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
+    : undefined;
+  const skipTag = skipOn ? (
+    <button type="button" className="jebi-bak__skip" data-testid="skip-bridge-button" onClick={onSkip}
+      title="Already have ETH on the next chain? Go straight to the next step.">
+      Skip bridge <span aria-hidden="true">→</span>
+    </button>
+  ) : null;
   const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
 
   const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
@@ -505,6 +521,7 @@ export function BakCard({
               {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
             </div>
             {feeSlotKey === sl.key && feeTag}
+            {skipSlotKey === sl.key && skipTag}
           </div>
         )}
       </div>
@@ -779,6 +796,7 @@ export function BakCard({
           </div>
         )}
 
+        {skipTag && !skipSlotKey && <div className="jebi-bak__skiprow">{skipTag}</div>}
         {notice && !inert && <div className="jebi-bak__notice">{notice}</div>}
 
         <div className="jebi-bak__foot">

@@ -118,16 +118,6 @@ export function RunnableCard({
           </p>
         ) : null;
       })()}
-      {r.skip && !help && (
-        <div data-testid="skip-bridge">
-          <button
-            type="button" className="btn btn-quiet btn-sm" onClick={() => void r.onSkip()} data-testid="skip-bridge-button"
-            title={`Already have ETH on ${chainName(r.skip.chainId)}? Go straight to the next step.`}
-          >
-            Skip the bridge
-          </button>
-        </div>
-      )}
       {r.batchNote && state.phase !== "success" && (
         <p className="card-note" data-tone="info" data-testid="batch-fallback">
           <Icon name="info" />
@@ -149,7 +139,7 @@ export function RunnableCard({
     </>
   );
 
-  const hasNotice = (!!r.skip && !help) || !!r.review || (state.phase === "idle" && !!meta.stages?.[meta.stage ?? 0]?.approve?.length) || !!help || r.arrivingFrom !== null || (state.phase === "success" && !!r.upcomingCrossChain) ||
+  const hasNotice = !!r.review || (state.phase === "idle" && !!meta.stages?.[meta.stage ?? 0]?.approve?.length) || !!help || r.arrivingFrom !== null || (state.phase === "success" && !!r.upcomingCrossChain) ||
     (r.isConnected && r.walletChainId !== stageChain) || (!!r.claim && r.claim.status !== "credited") || (!!r.batchNote && state.phase !== "success");
 
   return (
@@ -169,6 +159,7 @@ export function RunnableCard({
         onExecuteBatch={r.onExecuteBatch}
         showStages={detail}
         skipped={r.skipped}
+        onSkip={r.skip ? () => void r.onSkip() : undefined}
         showTrust={detail}
         showCommission={detail}
         fill={fill}
