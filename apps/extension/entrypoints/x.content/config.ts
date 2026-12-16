@@ -25,6 +25,7 @@ export const SITE = {
   home: API_BASE,
   guide: `${API_BASE}/guide`,
   points: `${API_BASE}/points`,
+  dashboard: `${API_BASE}/dashboard`,
   compose: `${API_BASE}/compose`,
   defaultIcon: `${API_BASE}/card-icon.png`,
   card: (shortId: string) => cardLink(API_BASE, shortId),

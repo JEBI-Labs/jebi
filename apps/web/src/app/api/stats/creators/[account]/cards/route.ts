@@ -1,3 +1,4 @@
+import { isPartner } from '@/lib/partners';
 import { NextRequest } from 'next/server';
 import { POINT_REASONS } from '@jebi/core';
 import { errorReply, fail, json, options, rateLimit } from '@/lib/http';
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ account: st
     const { account } = await ctx.params;
     if (!ACCOUNT_RE.test(account)) return fail('invalid account');
     const [snapshot, moi] = await Promise.all([statsSnapshot(), creatorMoi(account)]);
-    return json(creatorCardsBody(snapshot, account, moi), 200, STATS_CACHE);
+    return json({ ...creatorCardsBody(snapshot, account, moi), ...(isPartner(account) && { partner: true }) }, 200, STATS_CACHE);
   } catch (e) {
     return errorReply(e, 'stats/creator-cards');
   }

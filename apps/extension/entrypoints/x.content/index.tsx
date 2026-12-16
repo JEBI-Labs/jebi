@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { CallGetResponse } from '@jebi/core';
 import { extractShortId, isTcoHref, textMentionsHost } from '../../utils/detect';
-import { callGet, isBackgroundError, resolveTco } from '../../utils/messages';
+import { callGet, isBackgroundError, resolveTco, cardLoadMessage } from '../../utils/messages';
 import { normalizeHandle } from '../../utils/moi';
 import { statusIdFromHref } from '../../utils/tweet';
 import { API_BASE, HOSTS, JEBI_NAMES } from './config';
@@ -66,7 +66,7 @@ function Bak({ shortId }: { shortId: string }) {
     let cancelled = false;
     void callGet(shortId).then((res) => {
       if (cancelled) return;
-      if (isBackgroundError(res)) setError(res.error);
+      if (isBackgroundError(res)) setError(cardLoadMessage(res.error));
       else setMeta(res);
     });
     return () => {

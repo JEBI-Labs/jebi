@@ -97,6 +97,7 @@ export const PANEL_CSS = `
 /* meta: one line of plain muted text, separated by middots — never pills */
 .jx-chip { display: inline; font-size: 12.5px; color: var(--jebi-faint); white-space: nowrap; }
 .jx-chip--ok { color: var(--jebi-muted); }
+.jx-chip--partner { display: inline-flex; align-items: center; gap: 5px; color: var(--jebi-text); vertical-align: middle; }
 .jx-chip--warn { color: var(--jebi-warn); }
 .jx-chip--accent { color: var(--jebi-muted); }
 .jx-chips { display: flex; flex-wrap: wrap; gap: 2px 0; margin-top: 4px; font-size: 12.5px; line-height: 1.5; }

@@ -20,8 +20,9 @@ import { TrendChart } from "../_components/stats/Trend";
 import { Earnings } from "../points/Earnings";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { DeleteCardButton } from "./DeleteCardButton";
+import { PartnerBadge } from "../_components/PartnerBadge";
 
-type CreatorCardsStats = CreatorCards & { source: StatsSource };
+type CreatorCardsStats = CreatorCards & { source: StatsSource; partner?: boolean };
 
 /** Recent runs: the latest this many are read, and shown a page at a time. */
 const RECENT = 50;
@@ -81,6 +82,11 @@ export function DashboardClient({ viewAccount, invalidAccount }: { viewAccount?:
         <p className="live hero-in mb-4"><span className="seed-dot" aria-hidden="true" /> Creator dashboard</p>
         <h1 className="h-display hl-line"><span style={{ "--i": 1 } as React.CSSProperties}>Dashboard</span></h1>
         <p className="lede hero-in mt-4" style={{ "--i": 2 } as React.CSSProperties}>Runs, runners, MOI and commission for every card you published, updated live.</p>
+        {stats.data?.partner && (
+          <p className="hero-in mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-text-muted" style={{ "--i": 3 } as React.CSSProperties} data-testid="dash-partner">
+            <PartnerBadge /> <span>No daily limit on creation bonuses.</span>
+          </p>
+        )}
         {viewAccount && (
           <p className="callout dash-glass hero-in mt-6 max-w-2xl" style={{ "--i": 3 } as React.CSSProperties} data-testid="viewing-other">
             <Icon name="info" />

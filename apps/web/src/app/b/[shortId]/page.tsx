@@ -5,6 +5,7 @@ import { checkDojang } from "@jebi/core";
 import { readCardUserCount } from "@/lib/moi-spotlight";
 import { cardRunCount } from "@/lib/card-runs";
 import { prisma } from "@/lib/db";
+import { isPartner } from "@/lib/partners";
 import { toGetResponse } from "@/lib/call-logic";
 import { baseUrl, demoAttestations, giwaClient, router, routerV2 } from "@/lib/server-config";
 import { cardKind } from "@jebi/ui/src/kind";
@@ -21,7 +22,7 @@ const loadMeta = cache(async (shortId: string) => {
   if (blink.deletedAt) return { deleted: true as const };
   // Web audit C-2: only a card its creator signed carries the creator's trust mark.
   const dojang = blink.legacy ? { verified: false, source: null } : await checkDojang(giwaClient, blink.creator as `0x${string}`, demoAttestations);
-  const meta = toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress });
+  const meta = toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, partner: isPartner(blink.creator), router, routerV2, onchain: await registryRecords(), sponsor: !!relayerAddress });
   // The card's chosen picture (docs/images.md) is its share image and the page's backdrop: a preset
   // by name, an upload while it is live (a taken-down one falls back to the call type's photograph).
   const chosen = jebiPicture(meta.icon, [baseUrl]);

@@ -16,6 +16,8 @@ export interface CardListItem {
   description: string;
   icon: string;
   creator: string;
+  /** The creator is a JEBI Partner (JEBI_VERIFIED_CREATORS). Absent = not a partner. */
+  creatorPartner?: boolean;
   template: string;
   stages: StageSummary[];
   createdAt: string;
@@ -25,7 +27,7 @@ export interface CardListItem {
 
 export function toCardListItem(
   blink: BlinkRow & { createdAt: Date }, executions: number,
-  opts: { baseUrl: string; router?: RouterConfig; routerV2?: RouterConfig; registry?: BlockRegistry; onchain?: Map<string, RegistryRecord> },
+  opts: { baseUrl: string; router?: RouterConfig; routerV2?: RouterConfig; registry?: BlockRegistry; onchain?: Map<string, RegistryRecord>; partners?: ReadonlySet<string> },
 ): CardListItem {
   return {
     shortId: blink.shortId,
@@ -34,6 +36,7 @@ export function toCardListItem(
     description: blink.description,
     icon: blink.icon,
     creator: blink.creator,
+    ...(opts.partners?.has(blink.creator.toLowerCase()) ? { creatorPartner: true } : {}),
     template: blink.template,
     stages: safeStageSummaries(blink, opts),
     createdAt: blink.createdAt.toISOString(),

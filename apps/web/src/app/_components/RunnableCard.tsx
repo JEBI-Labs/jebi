@@ -64,7 +64,7 @@ export function RunnableCard({
   const toast = useToast();
   const getBalance = useBalanceReader();
   const shortId = shortIdOf(initialMeta);
-  const verified = meta.creator.dojang.verified && (meta.trust ? meta.trust.blocksVerified : true);
+  const verified = (meta.creator.dojang.verified || !!meta.creator.partner) && (meta.trust ? meta.trust.blocksVerified : true);
 
   // Points earned: a toast, once per credited claim.
   const announced = useRef<string | null>(null);
@@ -158,6 +158,8 @@ export function RunnableCard({
         batch={r.batch}
         onExecuteBatch={r.onExecuteBatch}
         showStages={detail}
+        skipped={r.skipped}
+        onSkip={r.skip ? () => void r.onSkip() : undefined}
         showTrust={detail}
         showCommission={detail}
         fill={fill}

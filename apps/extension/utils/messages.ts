@@ -16,7 +16,7 @@ export type BackgroundRequest =
   /** `fast`: GIWA only, ask the Flashblocks RPC (WXT_FLASHBLOCKS_RPC) instead; errors when unset. */
   | { kind: 'rpc'; method: string; params: unknown[]; chainId?: number; fast?: boolean }
   /** Any JEBI API path (`/api/...`). Never throws on non-2xx: the status comes back with the body. */
-  | { kind: 'api'; method: 'GET' | 'POST'; path: string; body?: unknown }
+  | { kind: 'api'; method: 'GET' | 'POST' | 'DELETE'; path: string; body?: unknown }
   /** A card icon as a data: URL — X's CSP blocks most image hosts but allows data: images. */
   | { kind: 'icon'; url: string }
   /** The wallet address the content script sees (run badge). Accepted from x.com top frames only. */
@@ -88,7 +88,7 @@ export const rpc = <T>(method: string, params: unknown[], chainId?: number, fast
   send<T>({ kind: 'rpc', method, params, chainId, ...(fast ? { fast } : {}) });
 
 /** JEBI API request; `{ error }` only for transport failures, HTTP errors come back as `status`. */
-export const api = <T>(method: 'GET' | 'POST', path: string, body?: unknown) =>
+export const api = <T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) =>
   send<ApiResponse<T>>({ kind: 'api', method, path, body });
 
 /** The API's own `{ error }` message from a failed response, or a generic one. */
@@ -106,3 +106,11 @@ export const walletSeen = (account: string) => void send<null>({ kind: 'wallet-s
 export const notifyStatus = () => send<NotifyStatus>({ kind: 'notify-status' });
 
 export const dismissPinHint = () => send<null>({ kind: 'notify-pin-dismiss' });
+
+/** A card load failed because its creator deleted it (the API answers 410 "this card was deleted"). */
+export const isDeletedCardError = (message: string): boolean => /card was deleted/i.test(message);
+
+/** What a card slot shows when the card cannot be loaded. */
+export function cardLoadMessage(message: string): string {
+  return isDeletedCardError(message) ? 'This card was deleted by its creator. Transactions made with it before stay on chain.' : message;
+}

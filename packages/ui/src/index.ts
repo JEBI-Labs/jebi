@@ -1,4 +1,5 @@
 export { BakCard } from './BakCard';
+export { PartnerMark, PARTNER_LABEL } from './PartnerMark';
 export type { BakState, BakCardProps, BakBatch } from './BakCard';
 export { CSS } from './styles';
 export { THUMBS } from './thumbs';

@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConfig, useSendTransaction, useSignTypedData, useSwitchChain } from "wagmi";
 import { getBalance, getPublicClient, waitForTransactionReceipt } from "wagmi/actions";
 import type { BakState } from "@jebi/ui";
-import { CHAIN_ID, runStepSends, sendFailureMessage, type CallGetResponse, type LinkedCall, type RpcRead, type TxPayload } from "@jebi/core";
+import { CHAIN_ID, runStepSends, skippableStage, sendFailureMessage, type CallGetResponse, type LinkedCall, type RpcRead, type TxPayload } from "@jebi/core";
 import { isChainMismatch, isInsufficientFunds, isUserRejection, shortMessage } from "../_lib/errors";
 import { batchGroup, callsId, claimBody, flattenCalls, isBatchUnavailable, paymasterServiceFor, readCallsStatus, sendCallsRequest, supportsAtomicBatch } from "../_lib/batch";
 import { useWalletProvider, useWalletUI } from "./wallet";
@@ -77,6 +77,8 @@ export function useCardRunner(initialMeta: CallGetResponse) {
   const [lastTx, setLastTx] = useState<{ hash: string; chainId: number } | null>(null);
   /** Chain id of the stage before this one, when it differs (bridged funds in flight). */
   const [arrivingFrom, setArrivingFrom] = useState<number | null>(null);
+  /** Stages skipped in this run (a bridge the wallet did not need). */
+  const [skipped, setSkipped] = useState<number[]>([]);
   /** The server's plain-words review of what the wallet is about to ask (approvals, spender, call). */
   const [review, setReview] = useState<string | null>(null);
   const busy = useRef(false);
@@ -626,6 +628,33 @@ export function useCardRunner(initialMeta: CallGetResponse) {
     }
   }, [meta.chainId, nextHref]);
 
+  /** Skip this step (not the last) when the wallet already has what it makes, e.g. ETH on GIWA. */
+  const skip = state.phase === "idle" ? skippableStage(meta) : null;
+  const onSkip = useCallback(async () => {
+    const s = skippableStage(meta);
+    const shortId = shortIdOf(meta.links.calls[0]?.href ?? "");
+    if (!s || !shortId || busy.current) return;
+    setState({ phase: "loading" });
+    setHelp(null);
+    try {
+      const res = await fetch(`/api/calls/${shortId}?stage=${s.next}`, { headers: { Accept: "application/json" } });
+      const body = await res.json();
+      if (!res.ok) {
+        setState({ phase: "error", message: body?.error ?? "Could not load the next stage." });
+        return;
+      }
+      setArrivingFrom(null); // nothing was bridged, so no funds are in flight
+      setSkipped((prev) => [...prev, s.next - 1]);
+      setMeta(body as CallGetResponse);
+      setReview(null);
+      setNextHref(null);
+      setClaim(null);
+      setState({ phase: "idle" });
+    } catch {
+      setState({ phase: "error", message: "Could not load the next stage. Check your connection and retry." });
+    }
+  }, [meta]);
+
   const onRetry = useCallback(() => {
     setHelp(null);
     // Retrying after a failed "next stage" load should retry the load, not re-run the stage.
@@ -650,6 +679,8 @@ export function useCardRunner(initialMeta: CallGetResponse) {
     batch, onExecuteBatch, batchNote, walletName: connector?.name,
     stageChainId, isConnected: isConnected && !!address, walletChainId: chainId,
     onExecute, onNext, onRetry,
+    /** This step can be skipped: a later step exists (see skippableStage). */
+    skip, onSkip, skipped,
     dismissHelp: () => setHelp(null),
   };
 }

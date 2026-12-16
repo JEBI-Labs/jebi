@@ -24,6 +24,8 @@ export interface StageSummary {
   /** Registry block id; null for a legacy stage whose contract is not a registry block. */
   blockId: string | null;
   blockName: string;
+  /** The block's category ('bridge', 'swap', …); absent for a legacy stage. A bridge stage can be skipped. */
+  category?: string;
   projectName: string;
   projectVerified: boolean;
   chainId: number;
@@ -95,6 +97,11 @@ export interface CallGetResponse {
     address: `0x${string}`; dojang: DojangStatus;
     /** True when the creator signed the card at creation (web audit C-2); false for legacy cards. */
     signed?: boolean;
+    /**
+     * JEBI Partner: a creator JEBI vetted itself (the server's JEBI_VERIFIED_CREATORS), separate from
+     * DOJANG. Absent = not a partner. Shown as its own badge; it is not a DOJANG verification.
+     */
+    partner?: boolean;
   };
 
   // ---- additive fields (calls registry); older renderers ignore them ----

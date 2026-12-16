@@ -37,6 +37,24 @@ describe('BakCard', () => {
     expect(screen.queryByText(/demo/i, { selector: '.jebi-bak__badge *' })).toBeNull();
   });
 
+  it('shows JEBI Partner next to Dojang when the creator is a partner, and nothing when not', () => {
+    const m = { ...meta, creator: { ...meta.creator, partner: true } };
+    const { unmount } = render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.getByTestId('partner-badge').textContent).toBe('JEBI Partner');
+    expect(screen.getByTestId('dojang-badge')).toBeTruthy();
+    unmount();
+    render(<BakCard meta={meta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.queryByTestId('partner-badge')).toBeNull();
+  });
+
+  it('a partner without DOJANG shows the partner badge and no unverified-creator warning', () => {
+    const m = { ...meta, creator: { ...meta.creator, partner: true, dojang: { verified: false, source: null } } };
+    render(<BakCard meta={m} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+    expect(screen.getByTestId('partner-badge')).toBeTruthy();
+    expect(screen.queryByTestId('dojang-badge')).toBeNull();
+    expect(screen.queryByTestId('dojang-warning')).toBeNull();
+  });
+
   it('warns on unverified creator in plain language and turns the action into a review outline', () => {
     const m = { ...meta, creator: { ...meta.creator, dojang: { verified: false, source: null } } };
     const onExecute = vi.fn();
@@ -246,6 +264,36 @@ describe('BakCard', () => {
       expect(done.querySelector('svg')).toBeTruthy();
       expect(upcoming.textContent).toBe('Verified block');
       expect(upcoming.querySelector('svg')).toBeNull();
+    });
+
+    it('Skip bridge sits on the presets row and calls onSkip; absent without onSkip or once running', () => {
+      const onSkip = vi.fn();
+      const { unmount } = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      const btn = screen.getByTestId('skip-step-button');
+      expect(btn.textContent).toMatch(/^Skip (bridge|step)/);
+      fireEvent.click(btn);
+      expect(onSkip).toHaveBeenCalledTimes(1);
+      unmount();
+      const second = render(<BakCard meta={chainMeta} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
+      second.unmount();
+      const third = render(<BakCard meta={chainMeta} state={{ phase: 'executing' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
+      third.unmount();
+      // The last step: nothing to skip to.
+      render(<BakCard meta={{ ...chainMeta, stage: (chainMeta.stages?.length ?? 1) - 1 }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} onSkip={onSkip} />);
+      expect(screen.queryByTestId('skip-step-button')).toBeNull();
+    });
+
+    it('a skipped step reads Skipped, never Done', () => {
+      render(
+        <BakCard meta={{ ...chainMeta, stage: 1 }} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} showStages skipped={[0]} />,
+      );
+      const items = screen.getByTestId('bak-stages').querySelectorAll('li');
+      expect(items[0].getAttribute('data-status')).toBe('skipped');
+      expect(items[0].textContent).toContain('Skipped');
+      expect(items[0].textContent).not.toContain('Done');
+      expect(items[1].getAttribute('data-status')).toBe('current');
     });
 
     it('preview disables the button; buttonLabel and notice render', () => {

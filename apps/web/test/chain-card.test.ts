@@ -36,7 +36,7 @@ describe('chain card GET', () => {
       parameters: [{ name: 'amount', label: 'Amount (ETH)', required: true }],
     });
     expect(res.stages).toEqual([{
-      index: 0, total: 1, blockId: 'jebi.eth.transfer', blockName: 'Send ETH', projectName: 'JEBI',
+      index: 0, total: 1, blockId: 'jebi.eth.transfer', blockName: 'Send ETH', category: 'transfer', projectName: 'JEBI',
       projectVerified: true, chainId: 91342, label: 'Send', routed: false, target: RECIPIENT.toLowerCase(),
     }]);
     expect(res.chainId).toBe(91342);

@@ -1672,3 +1672,7 @@ html.scroll-locked { overflow: hidden; }
 }
 @keyframes road-seg { from { transform: scaleY(0); } }
 @keyframes road-segseed { from { transform: translateY(-100%); } }
+
+/* JEBI Partner: a creator JEBI vetted itself (separate from DOJANG). The logo's tag in the text colour. */
+.partner-badge { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--text); font-weight: 500; }
+.partner-badge-compact { gap: 5px; font-size: 12.5px; color: var(--text-muted); }

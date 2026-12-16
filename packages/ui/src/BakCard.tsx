@@ -1,3 +1,4 @@
+import { PartnerMark, PARTNER_LABEL } from './PartnerMark';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LinkedCall, CallGetResponse, CallParameter } from '@jebi/core';
 import { explorerTxUrl, textRuleError, textRuleHint, textRuleLowercase, type TextRule } from '@jebi/core';
@@ -37,12 +38,19 @@ export interface BakCardProps {
   onRetry: () => void;
   /** Advance the card to the next stage of a flow. Only used when state.hasNext. */
   onNext?: () => void;
+  /**
+   * Skip this (bridge) step: a small link at the end of the amount presets row, or above the
+   * action when the step has no presets. Only offered while idle.
+   */
+  onSkip?: () => void;
   /** Optional on-chain/reputation figures, shown as one muted line under the meta line. */
   stats?: Array<{ label: string; value: string }>;
 
   // ---- additive, all optional ----
   /** Render the dense stage list (the detail view) from meta.stages when the card has 2+ stages. */
   showStages?: boolean;
+  /** Stages the runner skipped (e.g. a bridge when funds were already there): shown as Skipped, not Done. */
+  skipped?: number[];
   /** Spell out the block trust in the meta line ("All 3 blocks verified") instead of the plain block count. */
   showTrust?: boolean;
   /** Render a one-line commission note when meta.commission is present. */
@@ -194,8 +202,8 @@ function Spinner() {
 }
 
 export function BakCard({
-  meta, state, onExecute, onRetry, onNext, stats,
-  showStages, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
+  meta, state, onExecute, onRetry, onNext, onSkip, stats,
+  showStages, skipped, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
   batch, onExecuteBatch,
   variant = 'compact', pictureBase, picture, imageOrigins, fill, openHref, onOpen, lit, amount, sponsored, creatorName, points, inert, lazy,
   getBalance,
@@ -261,6 +269,7 @@ export function BakCard({
   };
 
   const { dojang } = meta.creator;
+  const partner = !!meta.creator.partner;
   const isBusy = state.phase === 'executing' || state.phase === 'pending';
   const showInputs = !inert && (state.phase === 'idle' || state.phase === 'loading' || isBusy);
   const success = state.phase === 'success';
@@ -286,7 +295,8 @@ export function BakCard({
   // Trust: an unlisted block outranks an unverified creator, because it names what to check.
   const unlistedIndex = stages.findIndex((s) => !s.projectVerified);
   const blocksUnverified = meta.trust ? !meta.trust.blocksVerified : false;
-  const creatorUnverified = !dojang.verified;
+  // A JEBI Partner was vetted by JEBI itself, so no creator warning (an unlisted block still warns).
+  const creatorUnverified = !dojang.verified && !partner;
   const warn = !preview && (blocksUnverified || creatorUnverified);
   const warnText = blocksUnverified
     ? unlistedIndex >= 0 && stages.length > 1
@@ -435,6 +445,19 @@ export function BakCard({
   const feeSlotKey = feeText && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
+  // "Skip bridge →" / "Skip step →" rides the same presets row; without one it sits on its own
+  // small line. Never on the last step: there is nothing to skip to.
+  const skipOn = !!onSkip && state.phase === 'idle' && !inert && !preview && !!stages[current + 1];
+  const skipWhat = stages[current]?.category === 'bridge' ? 'bridge' : 'step';
+  const skipSlotKey = skipOn && showInputs && !batching
+    ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
+    : undefined;
+  const skipTag = skipOn ? (
+    <button type="button" className="jebi-bak__skip" data-testid="skip-step-button" onClick={onSkip}
+      title={skipWhat === 'bridge' ? 'Already have ETH on the next chain? Go straight to the next step.' : 'Already done this step yourself? Go straight to the next one.'}>
+      Skip {skipWhat} <span aria-hidden="true">→</span>
+    </button>
+  ) : null;
   const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
 
   const figure = (sl: AmountSlot, label?: string, small?: boolean) => {
@@ -500,6 +523,7 @@ export function BakCard({
               {maxText && chip('Max', maxText, `Max, ${maxText}${field.unit ? ` ${field.unit}` : ''}`)}
             </div>
             {feeSlotKey === sl.key && feeTag}
+            {skipSlotKey === sl.key && skipTag}
           </div>
         )}
       </div>
@@ -651,13 +675,24 @@ export function BakCard({
         <div className="jebi-bak__metaline">
           {preview ? (
             <span className="jebi-bak__strong">Preview</span>
-          ) : dojang.verified ? (
-            <span className="jebi-bak__badge" data-testid="dojang-badge">
-              <Seal />
-              <span className="jebi-bak__strong">Dojang verified</span>
-            </span>
-          ) : null}
-          {(preview || dojang.verified) && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
+          ) : (
+            <>
+              {partner && (
+                <span className="jebi-bak__badge jebi-bak__partner" data-testid="partner-badge" title="A creator JEBI vetted itself">
+                  <PartnerMark width={18} />
+                  <span className="jebi-bak__strong">{PARTNER_LABEL}</span>
+                </span>
+              )}
+              {partner && dojang.verified && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
+              {dojang.verified && (
+                <span className="jebi-bak__badge" data-testid="dojang-badge">
+                  <Seal />
+                  <span className="jebi-bak__strong">Dojang verified</span>
+                </span>
+              )}
+            </>
+          )}
+          {(preview || dojang.verified || partner) && <span className="jebi-bak__dot" aria-hidden="true">·</span>}
           <span data-testid={showTrust && meta.trust ? 'bak-blocks-verified' : undefined}>
             {showTrust && meta.trust && meta.trust.blocksVerified
               ? (multi ? `All ${stages.length} blocks verified` : 'Verified block')
@@ -695,7 +730,7 @@ export function BakCard({
         {showStages && multi && (
           <ol className="jebi-bak__stages" data-testid="bak-stages">
             {stages.map((s, i) => {
-              const status = stageDone(i) ? 'done' : stageActive(i) ? 'current' : 'upcoming';
+              const status = stageDone(i) ? (skipped?.includes(i) ? 'skipped' : 'done') : stageActive(i) ? 'current' : 'upcoming';
               const waiting = status === 'current' && isBusy;
               return (
                 <li key={i} className={`jebi-bak__stage jebi-bak__stage--${status}`} data-status={status}>
@@ -710,6 +745,8 @@ export function BakCard({
                   <span className={`jebi-bak__stage-status${!s.projectVerified ? ' jebi-bak__stage-status--warn' : ''}`}>
                     {status === 'done' ? (
                       <><Icon name="check" size={14} /> Done</>
+                    ) : status === 'skipped' ? (
+                      'Skipped'
                     ) : waiting ? (
                       <><Spinner /> {state.phase === 'executing' ? 'Confirm in wallet' : 'Confirming'}</>
                     ) : !s.projectVerified ? (
@@ -722,7 +759,7 @@ export function BakCard({
                     )}
                   </span>
                   <span className="jebi-bak__sr">
-                    {status === 'done' ? ' (done)' : status === 'current' ? ' (current)' : ''}
+                    {status === 'done' ? ' (done)' : status === 'skipped' ? ' (skipped)' : status === 'current' ? ' (current)' : ''}
                   </span>
                 </li>
               );
@@ -761,6 +798,7 @@ export function BakCard({
           </div>
         )}
 
+        {skipTag && !skipSlotKey && <div className="jebi-bak__skiprow">{skipTag}</div>}
         {notice && !inert && <div className="jebi-bak__notice">{notice}</div>}
 
         <div className="jebi-bak__foot">

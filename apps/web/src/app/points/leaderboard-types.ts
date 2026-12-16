@@ -7,4 +7,5 @@ export type LeaderboardPage = {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 
-export type LeaderboardResponse = LeaderboardPage & { badges?: Record<string, MoiBadge[]> };
+/** `partners`: JEBI Partners on this page, lowercase (JEBI_VERIFIED_CREATORS). */
+export type LeaderboardResponse = LeaderboardPage & { badges?: Record<string, MoiBadge[]>; partners?: string[] };
