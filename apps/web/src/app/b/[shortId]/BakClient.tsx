@@ -10,6 +10,8 @@ import { Address } from "../../_components/ui/bits";
 import { Icon, Seal } from "../../_components/ui/Icon";
 import { MoiBadgeTag } from "../../points/MoiBadges";
 import { COMMUNITY_PICK_USERS } from "../../points/reward-types";
+import type { PasskeyOfferInfo } from "../../_lib/passkey/offer";
+import { PasskeyOffer } from "./PasskeyOffer";
 import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
 /**
@@ -17,7 +19,7 @@ import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
  * of trust facts, the details behind a disclosure, and quiet ways to share it or find more.
  */
 export function BakClient({
-  meta, shortId, executions, createdAt, picture, cardUsers,
+  meta, shortId, executions, createdAt, picture, cardUsers, passkey,
 }: {
   meta: CallGetResponse;
   shortId: string;
@@ -26,6 +28,8 @@ export function BakClient({
   /** The card's photograph, resolved on the server (a taken-down upload already replaced). */
   picture: string;
   cardUsers: number;
+  /** Set while passkey accounts are switched on (JEBI_PASSKEY). */
+  passkey?: PasskeyOfferInfo;
 }) {
   return (
     <>
@@ -36,6 +40,7 @@ export function BakClient({
           <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
         </div>
         <div className="cp-under">
+          {passkey && <PasskeyOffer offer={passkey} meta={meta} shortId={shortId} />}
           {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="self-center" />}
           <TrustFacts meta={meta} executions={executions} />
           <details className="cp-details">

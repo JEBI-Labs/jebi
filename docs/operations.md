@@ -108,6 +108,8 @@ sweep (its key is not in this hand-off).
 | `JEBI_PAYMASTER_V09_DAILY_BUDGET_WEI` | no | `200000000000000` (0.0002 ETH) | Sum of the worst-case charges signed per rolling 24 h | 0.0002 ETH |
 | `JEBI_PAYMASTER_V09_TTL_SECONDS` | no | `120` | Lifetime of a signature, 60 to 600 | 2 min |
 | `JEBI_PAYMASTER_V09_TIP_CAP_WEI`, `_MAX_FEE_WEI`, `_MAX_OP_COST_WEI`, `_MIN_DEPOSIT_WEI` | no | as v0.8 | Same meaning as the `JEBI_PAYMASTER_*` ones above | as v0.8 |
+| `JEBI_PASSKEY` | no | — | `true` offers "Continue with a passkey" on card pages ([Passkey accounts](#passkey-accounts)). Needs `JEBI_PAYMASTER_V09`, its signer key and `JEBI_BUNDLER_V09_URL` | off |
+| `JEBI_PASSKEY_RP_ID` | no | host of `NEXT_PUBLIC_BASE_URL` | The domain passkeys belong to: that host or a parent of it. Fixed once people have passkeys | the site host |
 | `JEBI_POINTS_DAILY_PER_ACCOUNT` | no | `20` | Credited stages per executor per rolling 24 h | 20 |
 | `JEBI_POINTS_DAILY_PER_ACCOUNT_PER_CARD` | no | `2` | Credited stages per executor on one card per 24 h | 2 |
 | `JEBI_POINTS_FREE_DAILY_PER_ACCOUNT` | no | `5` | Credited free steps (no value moved) per executor per 24 h | 5 |
@@ -222,7 +224,7 @@ Two options; JEBI itself needs neither for relayer sponsorship.
 `GET /api/health` (no secrets, no amounts, cached 15 s, 30/min per IP) is the monitoring endpoint:
 
 ```json
-{ "ok": true, "features": { "router": true, "registry": true, "sponsorship": true, "paymaster": false, "bundler": false, "paymasterV09": false, "bundlerV09": false, "rateLimit": true, "rpcFallback": false },
+{ "ok": true, "features": { "passkey": false, "router": true, "registry": true, "sponsorship": true, "paymaster": false, "bundler": false, "paymasterV09": false, "bundlerV09": false, "rateLimit": true, "rpcFallback": false },
   "problems": [], "database": "ok",
   "relayer": { "balance": "ok|low|paused|unknown|off", "queue": "ok|busy|stuck|unknown|off", "pending": 0, "oldestPendingSeconds": 0 },
   "paymaster": { "deposit": "ok|low|paused|unknown|off" }, "paymasterV09": { "deposit": "ok|low|paused|unknown|off" }, "sponsorship": "on|paused|off" }
@@ -377,8 +379,24 @@ there is no event, and the account's nonce is unused, so it did not run and cann
 The v0.8 paymaster stays until nothing uses it. To retire it: unset `JEBI_PAYMASTER_SIGNER_KEY`, then
 `withdrawTo` its deposit.
 
-**Not covered yet.** MOI points for v0.9 runs: the claim reads the transaction's sender, which is the
-public bundler.
+**Points.** Runs through an EntryPoint earn no MOI points: `POST /api/points/claim` refuses them.
+
+### Passkey accounts
+
+"Continue with a passkey" on card pages ([web.md](web.md#passkey-accounts)). No table and no migration
+of its own: the server stores nothing about a passkey.
+
+1. Put the v0.9 paymaster and submission live first (above). `JEBI_PAYMASTER_V09_REQUIRE_DOJANG` stays
+   `false`: with `true`, the dialog tells every new visitor that JEBI pays only for Dojang-verified accounts.
+2. On staging, set `JEBI_PASSKEY=true`. The RP ID is the host of `NEXT_PUBLIC_BASE_URL`; passkeys made on
+   one host do not work on another. Run the GOURD card from a real iPhone and a real Android phone.
+3. In production, check that `NEXT_PUBLIC_BASE_URL` is `https://jebi.app`, set `JEBI_PASSKEY=true` and
+   restart. `GET /api/health` shows `features.passkey: true`. Never change `JEBI_PASSKEY_RP_ID` later:
+   every existing account would become unreachable from the site.
+
+**Turn it off**: unset `JEBI_PASSKEY` and restart. The pages are as before; accounts and passkeys stay
+as they are and work again when it is back on. A run already sent finishes on its own. To stop spending
+at once, unset `JEBI_BUNDLER_V09_URL` as well.
 
 ## Which features are safe to enable, and with what limits
 

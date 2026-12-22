@@ -11,6 +11,7 @@ import { baseUrl, demoAttestations, giwaClient, router, routerV2 } from "@/lib/s
 import { cardKind } from "@jebi/ui/src/kind";
 import { jebiPicture } from "@jebi/ui/src/picture";
 import { registryRecords } from "@/lib/onchain-registry";
+import { passkeyOffer } from "@/lib/passkey";
 import { relayerAddress } from "@/lib/relayer";
 import { BakClient } from "./BakClient";
 import { CardDeleted } from "./CardDeleted";
@@ -30,7 +31,7 @@ const loadMeta = cache(async (shortId: string) => {
     ? !!(await prisma.uploadedImage.findFirst({ where: { id: chosen.id, removedAt: null }, select: { id: true } }))
     : false;
   const picture = chosen?.kind === "preset" ? `/img/cards/${chosen.name}.jpg` : live ? meta.icon : `/img/cards/${cardKind(meta).picture}.jpg`;
-  return { deleted: false as const, meta, picture, createdAt: blink.createdAt.toISOString() };
+  return { deleted: false as const, meta, picture, passkey: passkeyOffer(blink, meta), createdAt: blink.createdAt.toISOString() };
 });
 
 type PageParams = { params: Promise<{ shortId: string }> };
@@ -60,5 +61,5 @@ export default async function Page({ params }: PageParams) {
     cardRunCount(shortId),
     readCardUserCount(shortId),
   ]);
-  return <BakClient meta={loaded.meta} shortId={shortId} executions={executions} createdAt={loaded.createdAt} picture={loaded.picture} cardUsers={cardUsers} />;
+  return <BakClient meta={loaded.meta} shortId={shortId} executions={executions} createdAt={loaded.createdAt} picture={loaded.picture} cardUsers={cardUsers} {...(loaded.passkey && { passkey: loaded.passkey })} />;
 }

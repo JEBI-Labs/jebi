@@ -210,3 +210,25 @@
 @media (prefers-reduced-motion: reduce) {
   .cp-chev, .cp-details > summary, .cp-foot-link { transition: none; }
 }
+
+/* ---- Continue with a passkey (JEBI_PASSKEY): the offer under the card and its dialog ---- */
+.cp-passkey { display: flex; flex-direction: column; gap: 6px; }
+.cp-passkey-note { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); text-align: center; }
+/* the phone card gives up the height of the offer, so both are on the first screen */
+@media (max-width: 480px) { .cp-stage:has(.cp-passkey) { --cp-reserve: 178px; } }
+
+.pk { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; font-size: 15px; line-height: 22px; color: var(--text-muted); outline: none; }
+.pk p { margin: 0; }
+.pk-small { font-size: 13px; line-height: 18px; color: var(--text-subtle); }
+.pk-actions { display: flex; flex-direction: column; gap: 8px; }
+.pk-busy { display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--text); }
+.pk-facts { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 20px; }
+.pk-rows { margin: 0; font-size: 14px; }
+.pk-rows > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; box-shadow: inset 0 -1px 0 var(--line); }
+.pk-rows dt { flex: none; color: var(--text-subtle); }
+.pk-rows dd { margin: 0; min-width: 0; text-align: right; color: var(--text); overflow-wrap: anywhere; }
+.pk-rows a, .pk-account a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.pk-account { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 18px; }
+.pk-account a { overflow-wrap: anywhere; }
+@media (max-width: 380px) { .pk-account a { font-size: 12px; } } /* the whole address on one line */
+.pk a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
