@@ -1,0 +1,9 @@
+# JEBI
+
+> JEBI turns GIWA Sepolia (testnet) transactions into shareable cards that run in the X feed or on a web page. The person who opens a card signs with their own wallet.
+
+- [SKILL.md](https://jebi.app/SKILL.md): how an AI agent finds blocks, prepares a card, and reads a card and its counts. No private key is needed.
+- [Publish through the API](https://jebi.app/references/publish-signed.md): for users who sign the publish message in their own wallet tool.
+- [API reference](https://jebi.app/guide/api): every public endpoint.
+- [Docs](https://jebi.app/guide): wallets, network and faucets.
+- [Block list (JSON)](https://jebi.app/api/registry): the blocks cards are made from.

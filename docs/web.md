@@ -12,6 +12,8 @@ apps/web/
 │   └── migrations/                   init, sponsored_call, uploaded_image, security_hardening
 ├── public/
 │   ├── .well-known/calls.json        protocol manifest (static)
+│   ├── SKILL.md, references/, llms.txt  AI agent skill; SKILL.md and references/ are copies of the
+│   │                                 repo root ones (test/skill.test.ts fails when they differ)
 │   ├── img/cards/*.jpg               the six preset card pictures
 │   └── jebi-extension.zip            the HEUNGBU build the site offers for download
 ├── scripts/                          seed-showcase.mjs, resign-showcase.mjs, sign-legacy-cards.mjs, card-signing.mjs,
