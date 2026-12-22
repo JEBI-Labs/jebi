@@ -116,6 +116,7 @@ endpoint, which changes nothing but the signature fields.
 | `call-logic.ts` | The protocol core, framework-free: `toGetResponse`, `toPostResponse`, `stageSummaries`, `reviewOf`, `stageTargets`. Resolves `chain` stages against the seed registry, wraps routable stages in JebiRouter calls, and still serves the legacy templates (`buildForKind`). Throws `CallError(status)`; the route maps `5xx` to "this card cannot be shown/built". |
 | `cards.ts` | Publishing: `validateCreateCard` (strict body, `chain` only, lengths, closed options, icon rules via `normaliseIcon`), `verifyCardSignature` (window, EOA recovery, ERC-1271/EIP-7702 on chain), card listings. |
 | `points.ts`, `points-ledger.ts`, `reservation.ts` | Receipt verification (routed events, re-derived calldata, batch logs), the locked ledger write and daily caps (Postgres advisory locks). |
+| `sealed-receipt.ts` | Reads a receipt and whether its block is sealed (`eth_getBlockByHash` finds it). Used by the points claim, the relayer reconciliation and the bundler's receipt. |
 | `onchain-registry.ts` | JebiRegistry reader: curated Verified/Revoked records, 60 s cache, last good copy for 10 min, then fail closed (`unverifiable`). |
 | `sponsor.ts`, `sponsor-deps.ts`, `relayer.ts`, `relayer-runtime.ts`, `relayer-tx.ts` | Relayer sponsorship: eligibility, typed-data verification, policy, atomic reservation, fixed gas, nonce manager. |
 | `userop.ts`, `erc7677.ts`, `bundler.ts`, `paymaster-deps.ts` | ERC-4337 policy, the ERC-7677 paymaster and the restricted bundler. |
@@ -156,7 +157,8 @@ One press:
    from the wallet becomes a plain retry message. With `NEXT_PUBLIC_FLASHBLOCKS_RPC` set, each
    receipt wait races the canonical RPC against Flashblocks polling (`_lib/flashblocks.ts`); display
    only.
-7. `POST /api/points/claim`, retried on `409`; show `+N MOI`.
+7. `POST /api/points/claim`, retried on `409` (the server credits only once the block is sealed,
+   about 1 s after the Flashblocks tick); show `+N MOI`.
 8. With `next`, offer *Continue*; `onNext` loads the next stage into the same card, with the 1–3
    minute notice around a cross-chain stage.
 

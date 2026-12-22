@@ -36,7 +36,7 @@ const legacyCard = (template: string, params: unknown) => ({ ...chainCard([]), t
 
 type Log = { address: string; topics: string[]; data: string };
 const client = (r: { from: string; to: string | null; input?: Hex; value?: bigint; logs?: Log[]; ts?: bigint }): ReceiptClient => ({
-  getTransactionReceipt: async () => ({ status: 'success', from: r.from, to: r.to, blockNumber: 1n, logs: r.logs ?? [] }),
+  getTransactionReceipt: async () => ({ status: 'success', from: r.from, to: r.to, blockHash: `0x${'b1'.repeat(32)}`, logs: r.logs ?? [] }),
   getTransaction: async () => ({ input: r.input ?? '0x', to: r.to, from: r.from, value: r.value ?? 0n }),
   getBlock: async () => ({ timestamp: r.ts ?? AFTER }),
 });

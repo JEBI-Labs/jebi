@@ -282,8 +282,9 @@ Relayer calls (`apps/web/src/lib/sponsor.ts`) and paymaster signatures (`apps/we
   PostgreSQL advisory lock); failed attempts count. Relayer balance floor; relayer queue health.
 - **Relayer transactions**: fixed gas limit (`JEBI_SPONSOR_GAS_LIMIT`), fees 2 × basefee + tip capped
   by `JEBI_RELAYER_MAX_FEE_WEI`, explicit nonce from the single-writer manager (`lib/relayer-tx.ts`,
-  table `RelayerTx`), receipts reconciled, a stuck transaction replaced (+25%, up to 3×) then marked
-  `stuck`, which pauses sponsorship. EIP-712 signatures at most 1 hour, nonce single use, domain bound
+  table `RelayerTx`), receipts reconciled once their block is sealed (a preconfirmed transaction stays
+  pending, about 1 s), a stuck transaction replaced (+25%, up to 3×) then marked `stuck`, which pauses
+  sponsorship. EIP-712 signatures at most 1 hour, nonce single use, domain bound
   to this deployment (version 2, `verifyingContract` = JebiRouter, `salt` from the site origin).
 - **Change**: edit the environment variables and redeploy (no code change).
 

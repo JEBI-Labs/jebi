@@ -60,7 +60,7 @@ const read = (to: Hex, data: Hex): Call => ({ from: RUNNER, to, data });
 
 /** A receipt client over a simulated call, so the points verifier sees the real logs and calldata. */
 const receiptOf = (sent: Call, logs: SimLog[], batch = false): ReceiptClient => ({
-  getTransactionReceipt: async () => ({ status: 'success', from: RUNNER, to: batch ? RUNNER : sent.to, blockNumber: 1n, logs }),
+  getTransactionReceipt: async () => ({ status: 'success', from: RUNNER, to: batch ? RUNNER : sent.to, blockHash: `0x${'b1'.repeat(32)}`, logs }),
   getTransaction: async () => ({ input: sent.data, to: sent.to, from: RUNNER, value: BigInt(sent.value ?? '0x0') }),
   getBlock: async () => ({ timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
 });

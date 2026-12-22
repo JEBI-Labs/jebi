@@ -6,8 +6,9 @@
  *    transaction, so concurrent requests AND several instances serialise on one nonce sequence;
  *  - explicit nonce = max(chain pending nonce, highest live row + 1), explicit gas and fees: the
  *    transaction is signed locally, its hash is written as a row BEFORE it is broadcast;
- *  - reconciliation: "sent" rows are checked against receipts (mined / reverted) and the matching
- *    SponsoredCall rows follow;
+ *  - reconciliation: "sent" rows are checked against sealed receipts (mined / reverted) and the
+ *    matching SponsoredCall rows follow. A row whose receipt is only preconfirmed, or could not be
+ *    read, is left as it is: not settled, not replaced, not dropped;
  *  - replacement: a transaction unmined after `stuckSeconds` is re-sent with the same nonce and fees
  *    raised by 25% (at most `maxReplacements` times, never above the fee ceiling × 2); after that
  *    it is marked "stuck" and the queue reports unhealthy, which pauses sponsorship until an
@@ -30,8 +31,11 @@ export interface RelayerChain {
   /** Base fee of the latest block (wei). */
   baseFee(): Promise<bigint>;
   sendRaw(serialized: Hex): Promise<Hex>;
-  /** Receipt status, or null while unknown. */
-  receipt(hash: Hex): Promise<'success' | 'reverted' | null>;
+  /**
+   * Status of the sealed receipt; 'preconfirmed' while its block is not sealed (the outcome can
+   * still change); null when there is no receipt. Throws when the RPC fails.
+   */
+  receipt(hash: Hex): Promise<'success' | 'reverted' | 'preconfirmed' | null>;
 }
 
 export interface RelayerSigner {
@@ -199,7 +203,21 @@ export async function sendRelayed(req: RelayRequest, d: RelayerDeps): Promise<He
 }
 
 /**
- * Settles broadcast rows against receipts; replaces (or marks stuck) the ones that waited too long.
+ * The sealed outcome among a row's hashes; 'wait' when one is preconfirmed or could not be read
+ * (nothing may be concluded yet); null when none has a receipt.
+ */
+async function outcomeOf(chain: RelayerChain, hashes: Hex[]): Promise<{ status: 'success' | 'reverted'; hash: Hex } | 'wait' | null> {
+  let wait = false;
+  for (const hash of hashes) {
+    const status = await chain.receipt(hash).catch(() => 'unreadable' as const);
+    if (status === 'success' || status === 'reverted') return { status, hash };
+    if (status !== null) wait = true;
+  }
+  return wait ? 'wait' : null;
+}
+
+/**
+ * Settles broadcast rows against sealed receipts; replaces (or marks stuck) the ones that waited too long.
  * Safe to call from anywhere (each send, GET /api/health); bounded to `limit` rows.
  */
 export async function reconcile(d: RelayerDeps, limit = 10): Promise<{ settled: number; replaced: number; stuck: number }> {
@@ -210,23 +228,23 @@ export async function reconcile(d: RelayerDeps, limit = 10): Promise<{ settled: 
   const now = d.now();
   for (const r of rows) {
     const hashes = [r.txHash, ...r.prevHashes.split(',').filter(Boolean)] as Hex[];
-    let status: 'success' | 'reverted' | null = null;
-    let minedHash: Hex | undefined;
-    for (const h of hashes) {
-      status = await d.chain.receipt(h).catch(() => null);
-      if (status) { minedHash = h; break; }
-    }
-    if (status && minedHash) {
-      const s = status === 'success' ? 'mined' : 'reverted';
-      await d.store.update(null, r.id, { status: s, txHash: minedHash });
-      if (r.refId) await d.store.settle(r.refId, s, minedHash);
-      logEvent('relayer_settled', { kind: r.kind, nonce: r.nonce, txHash: minedHash, status: s });
+    const settle = async (o: { status: 'success' | 'reverted'; hash: Hex }) => {
+      const s = o.status === 'success' ? 'mined' : 'reverted';
+      await d.store.update(null, r.id, { status: s, txHash: o.hash });
+      if (r.refId) await d.store.settle(r.refId, s, o.hash);
+      logEvent('relayer_settled', { kind: r.kind, nonce: r.nonce, txHash: o.hash, status: s });
       out.settled++;
-      continue;
-    }
+    };
+    const outcome = await outcomeOf(d.chain, hashes);
+    if (outcome === 'wait') continue;
+    if (outcome) { await settle(outcome); continue; }
     if (now.getTime() - r.createdAt.getTime() < d.policy.stuckSeconds * 1000 * r.attempts) continue;
-    // The nonce was used by something we did not see (e.g. a replacement by another instance): drop it.
     if ((await d.chain.minedNonce(d.signer.address).catch(() => -1)) > r.nonce) {
+      // Our own transaction may have been mined since the receipts were read: look once more.
+      const late = await outcomeOf(d.chain, hashes);
+      if (late === 'wait') continue;
+      if (late) { await settle(late); continue; }
+      // The nonce was used by something we did not see (e.g. a replacement by another instance): drop it.
       await d.store.update(null, r.id, { status: 'failed' });
       if (r.refId) await d.store.settle(r.refId, 'reverted', r.txHash);
       logEvent('relayer_nonce_consumed', { nonce: r.nonce, txHash: r.txHash }, 'warn');
