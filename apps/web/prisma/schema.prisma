@@ -156,7 +156,13 @@ model SponsoredCall {
   userOpHash String? @unique
   status    String   // 'pending' | 'submitted' | 'mined' | 'reverted' | 'failed' | 'signed' | 'sending'
   /// 'relay' (relayer call) or 'userop' (paymaster signature / bundled operation): separate caps.
+  /// EntryPoint v0.9 operations are 'userop09', or 'userop09-new' when they create the account; their
+  /// nonce is "uop09:<hex nonce>" (then "#2"… for later attempts) and txHash stays null, because the
+  /// public bundler may put several operations in one transaction (lib/reserve-v09.ts).
   kind      String   @default("relay")
+  /// v0.9 only: when the paymaster signature ends, and the most it can cost the deposit (wei).
+  validUntil DateTime?
+  maxCostWei BigInt?
   createdAt DateTime @default(now())
 
   @@unique([account, nonce])

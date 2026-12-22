@@ -47,6 +47,8 @@ const config: HardhatUserConfig = {
   networks: {
     // The local test network needs no size exemption: with the optimizer on, every contract,
     // the vendored test-only EntryPoint included, is under the 24 KB limit.
+    // GIWA has the P-256 precompile (RIP-7212 at 0x100), which passkey accounts verify with.
+    hardhat: { enableRip7212: true },
     giwaSepolia: {
       url: process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/',
       chainId: 91342,

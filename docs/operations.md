@@ -34,6 +34,7 @@ Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deploy
 | JebiNFT | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | none (ownerless sample) | The sponsorable mint |
 | JebiPaymaster (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | owner: **admin**; `verifyingSigner` `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Deposit lives in EntryPoint v0.8 |
 | EntryPoint v0.8 (canonical) | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | — | |
+| JebiPaymasterV09 | not deployed yet | owner: **admin** (constructor argument) | EntryPoint v0.9 `0x433709009B8330FDa32311DF1C2AFA402eD8D009`; see [Paymaster on EntryPoint v0.9](#paymaster-on-entrypoint-v09-passkey-accounts) |
 | Simple7702Account v0.8 (canonical) | `0xe6Cae83BdE06E4c305530e199D7217f42808555B` | — | What EOAs delegate to |
 
 Signing keys are managed by the operator outside the repository:
@@ -96,6 +97,17 @@ sweep (its key is not in this hand-off).
 | `JEBI_PAYMASTER_TTL_SECONDS` | no | `120` | Lifetime of a paymaster signature (≥ 30) | 2 min |
 | `JEBI_PAYMASTER_MIN_DEPOSIT_WEI` | no | `500000000000000` (0.0005 ETH) | Below this EntryPoint deposit nothing is signed | 0.0005 ETH |
 | `JEBI_BUNDLER` | no | `true` | `false` turns off `/api/bundler` while keeping `/api/paymaster` | on with both keys |
+| `JEBI_PAYMASTER_V09` | no | — | Address of JebiPaymasterV09 (EntryPoint v0.9). Must differ from `JEBI_PAYMASTER` | `/api/paymaster/v09` off |
+| `JEBI_PAYMASTER_V09_SIGNER_KEY` | **yes** | — | Its `verifyingSigner` key. Use a key made for v0.9 | `/api/paymaster/v09` off |
+| `JEBI_BUNDLER_V09_URL` | no | — | The public bundler JEBI submits its own v0.9 operations to: `https://sepolia-bundler.giwa.io` | `/api/bundler/v09` off |
+| `JEBI_PAYMASTER_V09_REQUIRE_DOJANG` | no | `true` | Only DOJANG-verified accounts. A new passkey account is never verified, so passkey sponsorship needs `false` | required |
+| `JEBI_PAYMASTER_V09_DAILY_PER_ACCOUNT` | no | `2` | Signed operations per account per rolling 24 h | 2 |
+| `JEBI_PAYMASTER_V09_DAILY_GLOBAL` | no | `50` | Signed operations overall per rolling 24 h | 50 |
+| `JEBI_PAYMASTER_V09_DAILY_NEW_ACCOUNTS` | no | `25` | Signed operations that create an account, overall per rolling 24 h | 25 |
+| `JEBI_PAYMASTER_V09_DAILY_PER_IP` | no | `20` | Signed operations per network (IPv4 address or IPv6 /64) per 24 h; in memory, so a restart clears it | 20 |
+| `JEBI_PAYMASTER_V09_DAILY_BUDGET_WEI` | no | `200000000000000` (0.0002 ETH) | Sum of the worst-case charges signed per rolling 24 h | 0.0002 ETH |
+| `JEBI_PAYMASTER_V09_TTL_SECONDS` | no | `120` | Lifetime of a signature, 60 to 600 | 2 min |
+| `JEBI_PAYMASTER_V09_TIP_CAP_WEI`, `_MAX_FEE_WEI`, `_MAX_OP_COST_WEI`, `_MIN_DEPOSIT_WEI` | no | as v0.8 | Same meaning as the `JEBI_PAYMASTER_*` ones above | as v0.8 |
 | `JEBI_POINTS_DAILY_PER_ACCOUNT` | no | `20` | Credited stages per executor per rolling 24 h | 20 |
 | `JEBI_POINTS_DAILY_PER_ACCOUNT_PER_CARD` | no | `2` | Credited stages per executor on one card per 24 h | 2 |
 | `JEBI_POINTS_FREE_DAILY_PER_ACCOUNT` | no | `5` | Credited free steps (no value moved) per executor per 24 h | 5 |
@@ -139,7 +151,8 @@ Publishing the featured cards: `pnpm --filter @jebi/contracts publish-featured` 
 
 Feature switches, in short: registry = `JEBI_REGISTRY`; relayer sponsorship = `JEBI_RELAYER_KEY`;
 paymaster endpoint = `JEBI_PAYMASTER` + `JEBI_PAYMASTER_SIGNER_KEY`; built-in private bundler = all
-three; wallet paymaster capability = `NEXT_PUBLIC_PAYMASTER_SERVICE_URL`. `render.yaml` carries the
+three; v0.9 paymaster = `JEBI_PAYMASTER_V09` + `JEBI_PAYMASTER_V09_SIGNER_KEY`; v0.9 submission = those two
++ `JEBI_BUNDLER_V09_URL`; wallet paymaster capability = `NEXT_PUBLIC_PAYMASTER_SERVICE_URL`. `render.yaml` carries the
 non-secret values and declares the two secrets with `sync: false`, so the sponsorship pieces stay
 off until an operator pastes the secrets in the Render dashboard.
 
@@ -209,10 +222,10 @@ Two options; JEBI itself needs neither for relayer sponsorship.
 `GET /api/health` (no secrets, no amounts, cached 15 s, 30/min per IP) is the monitoring endpoint:
 
 ```json
-{ "ok": true, "features": { "router": true, "registry": true, "sponsorship": true, "paymaster": false, "bundler": false, "rateLimit": true, "rpcFallback": false },
+{ "ok": true, "features": { "router": true, "registry": true, "sponsorship": true, "paymaster": false, "bundler": false, "paymasterV09": false, "bundlerV09": false, "rateLimit": true, "rpcFallback": false },
   "problems": [], "database": "ok",
   "relayer": { "balance": "ok|low|paused|unknown|off", "queue": "ok|busy|stuck|unknown|off", "pending": 0, "oldestPendingSeconds": 0 },
-  "paymaster": { "deposit": "ok|low|paused|unknown|off" }, "sponsorship": "on|paused|off" }
+  "paymaster": { "deposit": "ok|low|paused|unknown|off" }, "paymasterV09": { "deposit": "ok|low|paused|unknown|off" }, "sponsorship": "on|paused|off" }
 ```
 
 Bands: `ok` ≥ 4 × the floor, `low` ≥ the floor, `paused` below it (`JEBI_RELAYER_MIN_BALANCE_WEI`,
@@ -307,6 +320,66 @@ At today's prices (basefee ≈ 323 wei, tip ≈ 0.001 gwei) one signed op can co
 550k × 2.0e6 wei ≈ 0.0000011 ETH; at the ceilings, 0.00001 ETH (0.5% of a 0.002 ETH deposit).
 Batches (`executeBatch`) and router calls are not sponsored by the paymaster.
 
+### Paymaster on EntryPoint v0.9 (passkey accounts)
+
+GIWA's public bundler accepts EntryPoint v0.9 only, and GIWA's smart accounts (passkeys included) use
+it too. JEBI has a second paymaster for them. It is **off until it is configured**, and the relayer and the
+v0.8 paymaster work the same with it on or off.
+
+- `POST /api/paymaster/v09`: ERC-7677, signs one sponsorable card step (`context: { card, stage }`).
+- `POST /api/bundler/v09`: submits operations JEBI signed, once, and reports the result from the chain.
+  Browsers cannot call the public bundler themselves (it sends no CORS headers).
+
+The call, fee, cost, card and DOJANG rules are the same code as v0.8 (table above). Only this differs:
+
+| Check | Rule on v0.9 |
+| --- | --- |
+| Existing account | its code is exactly the GIWA factory's proxy, and its implementation slot is exactly GIWASmartAccount `0x9134…3189` (read every time: an account can upgrade itself) |
+| New account | `factory` is exactly GIWASmartAccountFactory `0x9134…9a16`, `factoryData` is exactly `createAccount(owners, salt)` with 1 or 2 owners, and that creates `sender` |
+| Nonce | the account's current one |
+| Gas limits | `callGasLimit` ≤ 200k, `verificationGasLimit` ≤ 800k (account creation and the passkey check; GIWA's official SDK always asks for 800k), `preVerificationGas` 45k–150k, `paymasterVerificationGasLimit` ≤ 50k, postOp 0 |
+| How many | per account, per network, new accounts, all operations, and a budget in wei. All but the network one are counted in one locked transaction before signing |
+
+Anyone can make passkey accounts for free. So the per-account limit does not stop a determined
+person; the global limits do. While the signer key is safe, they bound the loss at
+`JEBI_PAYMASTER_V09_DAILY_BUDGET_WEI` per 24 hours; the deposit is the limit if the key leaks. A person who uses the global limits up can stop free gas for everyone until
+the next day. Cards then still work for wallets that pay their own gas.
+
+**Results.** An operation counts as done only when EntryPoint v0.9's `UserOperationEvent` is in a sealed
+block. The bundler's own success flag is not used. If the bundler does not answer, JEBI reports
+`pending`, not a failure, and never sends the operation again. `expired` means: the signature is over,
+there is no event, and the account's nonce is unused, so it did not run and cannot run any more.
+
+**Turning it on**
+
+1. Make a new signer key. Keep it like the other secrets. Its address is `PAYMASTER_V09_SIGNER`.
+2. `PAYMASTER_V09_SIGNER=0x… DEPOSIT=0.001 pnpm --filter @jebi/contracts paymaster-v09 --serve`. It
+   prints the two transactions (deploy, deposit) and serves a local page to sign them with the admin
+   wallet. The script has no key and sends nothing. Check the address, value and gas in the wallet.
+3. `PAYMASTER_V09_SIGNER=0x… DEPLOY_TX=0x… pnpm --filter @jebi/contracts paymaster-v09 --record`, then
+   `pnpm --filter @jebi/contracts verify` and `status`. Commit the manifest.
+4. Deploy the web service. The build applies one additive migration (`20261222120000_sponsored_userop_v09`,
+   two nullable columns on `SponsoredCall`).
+5. Set `JEBI_PAYMASTER_V09`, `JEBI_PAYMASTER_V09_SIGNER_KEY` and `JEBI_BUNDLER_V09_URL`. For passkey
+   accounts, decide on `JEBI_PAYMASTER_V09_REQUIRE_DOJANG=false`. Start with low limits, for example
+   10 operations and 5 new accounts a day.
+6. `GET /api/health`: `paymasterV09` and `bundlerV09` are true, the deposit band is `ok` or `low`, and
+   `problems` is empty. Run one card with a test passkey and compare its cost on the explorer.
+
+**Turning it off**
+
+1. Unset `JEBI_BUNDLER_V09_URL` to stop submission, or `JEBI_PAYMASTER_V09_SIGNER_KEY` to stop signing too.
+   Signatures already given end within `JEBI_PAYMASTER_V09_TTL_SECONDS`.
+2. The admin takes the deposit back with `withdrawTo(admin, amount)` on JebiPaymasterV09, if needed.
+3. Going back to an older release is safe: it ignores the two new columns. The relayer and the v0.8
+   paymaster need no step.
+
+The v0.8 paymaster stays until nothing uses it. To retire it: unset `JEBI_PAYMASTER_SIGNER_KEY`, then
+`withdrawTo` its deposit.
+
+**Not covered yet.** MOI points for v0.9 runs: the claim reads the transaction's sender, which is the
+public bundler.
+
 ## Which features are safe to enable, and with what limits
 
 | Feature | Safe to enable? | Settings |
@@ -315,6 +388,7 @@ Batches (`executeBatch`) and router calls are not sponsored by the paymaster.
 | MOI points | yes, as a capped counter (still not a currency) | `JEBI_POINTS_*` defaults |
 | Relayer sponsorship (`JEBI_RELAYER_KEY`) | yes | per wallet 1–3, global ≤ 100 (the test site runs 10 / 100 since 2026-11-30 for recording; a wallet past its cap sees "Gas only" on the mint card), `JEBI_RELAYER_MIN_BALANCE_WEI` = what you are prepared to lose subtracted from the funded balance, DOJANG on, `DEMO_ATTESTATIONS_JSON={}` |
 | Paymaster (`JEBI_PAYMASTER_SIGNER_KEY`) | yes, on the test service, with a small deposit | per wallet 2, global ≤ 50, defaults for fees/cost/TTL, deposit ≤ 0.002 ETH; keep `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` unset until a wallet sends `context` |
+| v0.9 paymaster and submission | after the deployment and one real test run | defaults or lower; deposit ≤ 0.001 ETH; DOJANG off only for the passkey feature |
 | Private bundler | yes, together with the paymaster | relayer funded ≥ 4 × its floor; `JEBI_BUNDLER=false` to keep only the ERC-7677 endpoint |
 
 **Recommended production posture for the paymaster:** re-enabling `JEBI_PAYMASTER_SIGNER_KEY` on the
@@ -352,6 +426,9 @@ only "internal error"). No key, signature or request body is ever logged.
   the new `PAYMASTER_SIGNER` (it is deployed from `JEBI_ADMIN_KEY`, so the admin owns it), set
   `JEBI_PAYMASTER` and the secret, redeploy the web service, and `withdrawTo` the old deposit with the
   admin key. Rotate immediately if the signer key may have leaked.
+- **v0.9 paymaster signer** (`JEBI_PAYMASTER_V09_SIGNER_KEY`): immutable as well. Run `paymaster-v09` with the
+  new `PAYMASTER_V09_SIGNER` (a new address follows from it), record it, change the two variables, and
+  `withdrawTo` the old deposit.
 - **Admin** (`JEBI_ADMIN_KEY`): every owned contract is Ownable2Step. From the old admin call
   `transferOwnership(newAdmin)` on JebiRouter, JebiRegistry, JebiNames and the VerifyingPaymaster, then
   from the new admin `acceptOwnership()` on each; check `owner()` and `pendingOwner()`.

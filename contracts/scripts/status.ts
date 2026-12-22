@@ -120,13 +120,15 @@ async function main() {
   const nft = c('JebiNFT');
   const paymaster = c('VerifyingPaymaster');
   const entryPoint = getAddress(m.external.entryPoint);
+  const paymasterV09 = m.contracts.JebiPaymasterV09 ? c('JebiPaymasterV09') : undefined; // once deployed and recorded
 
   // Code at every address (manifest + JebiPost).
   const all: [string, Address][] = [...Object.keys(m.contracts).map((n) => [n, c(n)] as [string, Address]), ['JebiPost', JEBI_POST]];
   for (const [n, a] of all) row(n, 'code', (await pub.getCode({ address: a }))?.length ? 'present' : 'NONE', 'present');
 
   // Ownable2Step contracts.
-  for (const [n, a] of [['JebiRouter', router], ['JebiRegistry', registry], ['JebiNames', names], ['VerifyingPaymaster', paymaster]] as const) {
+  for (const [n, a] of [['JebiRouter', router], ['JebiRegistry', registry], ['JebiNames', names], ['VerifyingPaymaster', paymaster],
+    ...(paymasterV09 ? [['JebiPaymasterV09', paymasterV09] as const] : [])] as const) {
     row(n, 'owner()', await read<Address>(a, OWNABLE, 'owner'), expectOwner);
     const pending = await read<Address>(a, OWNABLE, 'pendingOwner');
     warn(n, 'pendingOwner()', pending, pending !== zeroAddress, 'a transfer is pending (acceptOwnership or cancel)');
@@ -174,12 +176,16 @@ async function main() {
   row('JebiNFT', 'name / totalMinted', `${await read<string>(nft, NFT, 'name')} / ${await read<bigint>(nft, NFT, 'totalMinted')}`);
   row('JebiPost', 'name / totalSupply', `${await read<string>(JEBI_POST, POST, 'name')} / ${await read<bigint>(JEBI_POST, POST, 'totalSupply')}`);
 
-  // VerifyingPaymaster + EntryPoint.
-  row('VerifyingPaymaster', 'verifyingSigner', await read<Address>(paymaster, PAYMASTER, 'verifyingSigner'), m.roles.paymasterSigner);
-  row('VerifyingPaymaster', 'entryPoint', await read<Address>(paymaster, PAYMASTER, 'entryPoint'), entryPoint);
-  const info = await read<{ deposit: bigint; staked: boolean; stake: bigint; unstakeDelaySec: number; withdrawTime: number }>(entryPoint, ENTRY_POINT, 'getDepositInfo', [paymaster]);
-  warn('VerifyingPaymaster', 'EntryPoint deposit', eth(info.deposit), info.deposit < DEPOSIT_FLOOR, `below ${eth(DEPOSIT_FLOOR)}: the server stops signing`);
-  row('VerifyingPaymaster', 'stake / staked / unstakeDelay / withdrawTime', `${eth(info.stake)} / ${info.staked} / ${info.unstakeDelaySec}s / ${info.withdrawTime}`);
+  // Paymasters + their EntryPoints.
+  const paymasters: [string, Address, Address, string][] = [['VerifyingPaymaster', paymaster, entryPoint, m.roles.paymasterSigner]];
+  if (paymasterV09) paymasters.push(['JebiPaymasterV09', paymasterV09, getAddress(m.external.entryPointV09), String(m.contracts.JebiPaymasterV09.constructorArgs[1])]);
+  for (const [n, pm, ep, signer] of paymasters) {
+    row(n, 'verifyingSigner', await read<Address>(pm, PAYMASTER, 'verifyingSigner'), signer);
+    row(n, 'entryPoint', await read<Address>(pm, PAYMASTER, 'entryPoint'), ep);
+    const info = await read<{ deposit: bigint; staked: boolean; stake: bigint; unstakeDelaySec: number; withdrawTime: number }>(ep, ENTRY_POINT, 'getDepositInfo', [pm]);
+    warn(n, 'EntryPoint deposit', eth(info.deposit), info.deposit < DEPOSIT_FLOOR, `below ${eth(DEPOSIT_FLOOR)}: the server stops signing`);
+    row(n, 'stake / staked / unstakeDelay / withdrawTime', `${eth(info.stake)} / ${info.staked} / ${info.unstakeDelaySec}s / ${info.withdrawTime}`);
+  }
 
   // Roles.
   row('roles', 'admin balance', `${eth(await pub.getBalance({ address: getAddress(m.roles.admin) }))} (${m.roles.admin})`);

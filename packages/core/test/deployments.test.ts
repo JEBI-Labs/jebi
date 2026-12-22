@@ -12,6 +12,7 @@ describe('deployments', () => {
   it('core addresses match the contracts manifest', () => {
     const map = { router: 'JebiRouter', feeVault: 'JebiFeeVault', registry: 'JebiRegistry', names: 'JebiNames', nft: 'JebiNFT', paymaster: 'VerifyingPaymaster' } as const;
     for (const [k, name] of Object.entries(map)) expect(JEBI_DEPLOYMENTS[k as keyof typeof map], k).toBe(manifest.contracts[name].address);
+    expect(JEBI_DEPLOYMENTS.paymasterV09).toBe(manifest.contracts.JebiPaymasterV09?.address);
     expect(JEBI_DEPLOYMENTS.admin).toBe(manifest.roles.admin);
     expect(JEBI_DEPLOYMENTS.chainId).toBe(manifest.chainId);
     expect(Object.values(JEBI_DEPLOYMENTS.legacy)).toEqual(Object.values(manifest.legacy).map((l: { address: string }) => l.address));

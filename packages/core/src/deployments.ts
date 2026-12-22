@@ -11,6 +11,8 @@ export const JEBI_DEPLOYMENTS = {
   names: '0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc',
   nft: '0xf91DF55310F03943E5aE8737D0F68Fe137819692',
   paymaster: '0x3bbd9429295340fE252F9ceAD9aAFa4763da144a',
+  /** JebiPaymasterV09 on EntryPoint v0.9; undefined until it is deployed and recorded. */
+  paymasterV09: undefined,
   admin: '0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9',
   /** Retired contracts, read-only history. */
   legacy: {
