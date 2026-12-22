@@ -5,6 +5,7 @@ import { AddNetworkButton } from "../_components/AddNetworkButton";
 import { CopyButton } from "../_components/CopyButton";
 import { Address } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
+import { Section } from "./Section";
 import { CONTRACTS, EXTENSION_ZIP, FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, explorerAddressUrl } from "../_lib/site";
 
 export const metadata: Metadata = {
@@ -22,18 +23,6 @@ const SECTIONS = [
   { id: "contracts", title: "Contracts" },
 ];
 
-function Section({ n, id, title, children }: { n: number; id: string; title: string; children: React.ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="reveal grid gap-x-8 gap-y-3 py-10 md:grid-cols-[48px_minmax(0,1fr)]" style={{ boxShadow: "inset 0 1px 0 var(--line)" }}>
-      <span className="step-num md:pt-2">{String(n).padStart(2, "0")}</span>
-      <div className="min-w-0">
-        <h2 id={`${id}-title`} className="h-section">{title}</h2>
-        <div className="mt-4 flex flex-col gap-4 text-[16px] leading-6 text-text-muted">{children}</div>
-      </div>
-    </section>
-  );
-}
-
 export default function GuidePage() {
   return (
     <div className="container-page page">
@@ -46,6 +35,7 @@ export default function GuidePage() {
             ))}
             <Link href="/registry" className="mt-4 rounded-sm py-1 text-text-muted hover:text-text">Block registry</Link>
             <Link href="/registry/performance" className="rounded-sm py-1 text-text-muted hover:text-text">Block performance</Link>
+            <Link href="/guide/chat-apps" className="rounded-sm py-1 text-text-muted hover:text-text">JEBI in chat apps</Link>
             <Link href="/guide/api" className="rounded-sm py-1 text-text-muted hover:text-text">API reference</Link>
           </nav>
         </aside>
@@ -61,6 +51,7 @@ export default function GuidePage() {
               {SECTIONS.map((s) => <span key={s.id}><a className="hover:text-text" href={`#${s.id}`}>{s.title}</a></span>)}
               <span><Link className="hover:text-text" href="/registry">Block registry</Link></span>
               <span><Link className="hover:text-text" href="/registry/performance">Block performance</Link></span>
+              <span><Link className="hover:text-text" href="/guide/chat-apps">JEBI in chat apps</Link></span>
               <span><Link className="hover:text-text" href="/guide/api">API reference</Link></span>
             </p>
           </header>

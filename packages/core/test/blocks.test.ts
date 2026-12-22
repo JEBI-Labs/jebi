@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { decodeFunctionData, encodeFunctionData, parseAbi, parseEther, parseUnits, toFunctionSelector } from 'viem';
 import {
   validateBlockDef, blockCreatorParams, blockUserParams, buildBlockTx, buildBlockApprovals,
-  resolveCreatorParams, renderBlockMessage, blockTarget, BlockError, type BlockDef,
+  creatorParamProblems, resolveCreatorParams, renderBlockMessage, blockTarget, BlockError, type BlockDef,
 } from '../src/blocks';
 import { blockRegistry, createBlockRegistry, resolveChainCard, toBlockInfo } from '../src/registry';
 import {
@@ -146,6 +146,18 @@ describe('input validation', () => {
     expect(() => resolveCreatorParams(stamp, { eventId: 'x'.repeat(257) })).toThrow('Event ID: use up to 256 characters.');
     expect(() => resolveCreatorParams(stamp, { eventId: '' })).toThrow('missing eventId');
     expect(resolveCreatorParams(stamp, { eventId: '  hi  ' })).toEqual({ eventId: 'hi' });
+  });
+  it('creatorParamProblems lists every refused input, and agrees with resolveCreatorParams', () => {
+    const transfer = blockRegistry.get('jebi.eth.transfer')!;
+    expect(creatorParamProblems(transfer, { recipient: '0x12', memo: 'x' })).toEqual([
+      { param: 'memo', message: 'unknown param memo' }, { param: 'recipient', message: 'invalid recipient address: 0x12' },
+    ]);
+    expect(creatorParamProblems(transfer, { recipient: A })).toEqual([]);
+    for (const b of SEED_BLOCKS) {
+      const [first] = creatorParamProblems(b, {});
+      if (first) expect(() => resolveCreatorParams(b, {}), b.id).toThrow(first.message);
+      else expect(() => resolveCreatorParams(b, {}), b.id).not.toThrow();
+    }
   });
   it('resolveCreatorParams rejects unknown keys and non-object params', () => {
     const t = transfer();

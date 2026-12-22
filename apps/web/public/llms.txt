@@ -4,6 +4,8 @@
 
 - [SKILL.md](https://jebi.app/SKILL.md): how an AI agent finds blocks, prepares a card, and reads a card and its counts. No private key is needed.
 - [Publish through the API](https://jebi.app/references/publish-signed.md): for users who sign the publish message in their own wallet tool.
+- [MCP server](https://jebi.app/mcp): the same for chat apps, as tools that find, show and prepare cards. Streamable HTTP, no login. It never signs or sends.
+- [JEBI in chat apps](https://jebi.app/guide/chat-apps): how to add it to Claude, ChatGPT or Gemini.
 - [API reference](https://jebi.app/guide/api): every public endpoint.
 - [Docs](https://jebi.app/guide): wallets, network and faucets.
 - [Block list (JSON)](https://jebi.app/api/registry): the blocks cards are made from.

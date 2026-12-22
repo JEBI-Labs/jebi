@@ -23,9 +23,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
     return [
-      // Everything except /api/*.
-      { source: "/((?!api/).*)", headers: PAGE_HEADERS },
+      // Everything except /api/* and the MCP endpoint, which set their own.
+      { source: "/((?!api/|mcp$).*)", headers: PAGE_HEADERS },
       { source: "/api/:path*", headers: [HSTS] },
+      { source: "/mcp", headers: [HSTS] },
     ];
   },
 };

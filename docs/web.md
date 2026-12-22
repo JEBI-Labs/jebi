@@ -29,7 +29,8 @@ apps/web/
     │   ├── explore/                   /explore      card listing ("Cards" in the menu)
     │   ├── points/                    /points       creator earnings, leaderboard and wallet history
     │   ├── registry/                  /registry     block list + "List your contract"; performance/ and [id]/ dashboard
-    │   ├── guide/                     /guide        setup guide ("Docs" in the menu); api/ = API reference
+    │   ├── guide/                     /guide        setup guide ("Docs" in the menu); api/ = API reference, chat-apps/ = adding /mcp
+    │   ├── mcp/                       /mcp          MCP server for chat apps (below)
     │   ├── dungji/                    /dungji       permanent redirect to /compose
     │   ├── _components/               BakCard wrappers, useCardRunner, wallet picker, landing, ui kit
     │   ├── _lib/                      client helpers: batch (EIP-5792), flashblocks, sponsor-client, open-in-wallet, stats-client, errors, site
@@ -52,6 +53,7 @@ apps/web/
 | `/registry/performance` | `app/registry/performance/page.tsx`, `PerformanceClient.tsx` | Block performance dashboard: totals (runs, wallets, cards, blocks with runs), amounts routed through JebiRouter per asset, a sortable table per block (runs, 7 days, wallets, amount, commission, last run, 14-day sparkline). Polls `GET /api/stats/blocks` every 25 s. |
 | `/registry/{blockId}` | `app/registry/[id]/page.tsx`, `BlockLive.tsx` | One block: its fixed facts (project, target, function, selector, commission, Dojang requirement, on-chain record) and live figures, amounts, recent runs and the cards that use it (`GET /api/stats/blocks/{id}`). Only registry ids have a page. |
 | `/guide` | `app/guide/page.tsx` | Wallet, network and faucet setup ("Docs" in the menu). |
+| `/guide/chat-apps` | `app/guide/chat-apps/page.tsx` | How to add `https://jebi.app/mcp` to Claude, ChatGPT or Gemini. Each app's steps and limits come from its own help page; check them again before editing, and update the date on the page. |
 | `/guide/api` | `app/guide/api/page.tsx`, `endpoints.ts`, `ApiBits.tsx` | API reference: every public endpoint with request and response examples (taken from a running server; `$BASE` becomes the site's origin), errors, EIP-712 types, the image-session message. |
 
 **Security headers.** `next.config.ts` adds HSTS (`max-age=63072000; includeSubDomains`), `nosniff`,
@@ -93,6 +95,35 @@ contract is [protocol.md](./protocol.md).
 | `GET /api/health` | `api/health/route.ts` | Flags, problems (names only), database, relayer and paymaster bands | — |
 | `GET /api/stats` · `/api/stats/blocks` · `/api/stats/blocks/{id}` · `/api/stats/creators/{account}` | `api/stats/**` | Block performance and creator earnings (below) | router figures empty without `JEBI_ROUTER` |
 | `GET /api/stats/creators/{account}/cards` | `api/stats/creators/[account]/cards/route.ts` | A creator's cards for `/dashboard`: per card and in total, runs (the unified count), runs in the last 7 days, runners (wallets other than the creator), last run, creator MOI (`creator_execute` + `card_create` from `PointEvent`) and commission share; a 14-day trend (`creatorCards` in `lib/stats.ts`) | router amounts empty without `JEBI_ROUTER` |
+
+## MCP server
+
+`https://jebi.app/mcp` lets people use JEBI from a chat app: find a card, see it in the chat, open it on jebi.app.
+It is read only. No tool publishes, signs, sends or stores anything. Wallets do not work inside a chat app's
+sandbox, so the card's Run button opens `/b/{shortId}` through the host.
+
+| Tool | What it does | Built on |
+| --- | --- | --- |
+| `find_blocks` | Search the registry: ids, limits, creator and runner inputs, verified or not | `blockRegistry`, `registryRecords` |
+| `find_cards` | Published cards by words or creator, newest first | `lib/card-list.ts` (also `GET /api/cards`) |
+| `show_card` | One card: steps, what the runner is asked, creator, warnings, runs. Shown as a card where the host can | `toGetResponse` for every stage |
+| `prepare_card` | Check blocks and creator inputs, return a prefilled composer link, or every problem at once | `creatorParamProblems` (`@jebi/core`), `readComposePrefill` |
+| `card_runs` | Runs in total and in 7 days, runners, last run | `stats-source.ts` |
+
+- **Transport** (`app/mcp/route.ts`). Streamable HTTP with `@modelcontextprotocol/server`, one server per request, no
+  sessions, no login. It answers protocol 2026-07-28 and the older `initialize` handshake. `GET` and `DELETE` are 405,
+  except that a browser opening the address goes to `/guide/chat-apps`.
+- **Limits.** The 32 KB body cap. Tool calls count against `JEBI_RATE_LIMIT_READ_PER_MIN` per IP address, all messages
+  against five times that. Chat apps call from their own servers, so many of their users share an address.
+- **Origin and Host** (`lib/mcp/http.ts`). An unknown `Origin` or `Host` gets 403. To allow another chat app that calls
+  from the page, add its origin there.
+- **Creator text is untrusted.** It appears only in results, under `creatorText` with a notice, and in quotes in the
+  text form. Tool descriptions are fixed strings.
+- **The card in the chat** (`lib/mcp/view.ts`). One HTML document served as `ui://jebi/card-v1.html` (MCP Apps). It uses
+  the stylesheet and thumbnails of `@jebi/ui`, loads only pictures from this site, and sets every value with
+  `textContent`. Chat apps may cache it: change the `v1` in the address when the document changes in a way that matters.
+
+Tests: `test/mcp.test.ts`.
 
 ## Data model
 
