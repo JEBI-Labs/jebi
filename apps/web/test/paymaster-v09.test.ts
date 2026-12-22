@@ -348,7 +348,7 @@ describe('v0.9 limits and configuration', () => {
     expect(ipBucket('2001:db8::1')).toBe(ipBucket('2001:db8:0:0:5::'));
   });
   const env = { JEBI_PAYMASTER_V09: PM, JEBI_PAYMASTER_V09_SIGNER_KEY: `0x${'12'.repeat(32)}` };
-  it('off by default; on with its own two variables; DOJANG required unless turned off; v0.8 untouched', () => {
+  it('off by default; on with its own two variables; DOJANG not required unless turned on; the relayer and v0.8 still require it', () => {
     for (const e of [{}, { JEBI_PAYMASTER_V09: PM }, { JEBI_PAYMASTER_V09_SIGNER_KEY: env.JEBI_PAYMASTER_V09_SIGNER_KEY }]) {
       const c = loadConfig(e);
       expect(c.paymasterV09).toBeUndefined();
@@ -356,9 +356,10 @@ describe('v0.9 limits and configuration', () => {
       expect(featureFlags(c)).toMatchObject({ paymasterV09: false, bundlerV09: false });
     }
     const c = loadConfig({ ...env, JEBI_BUNDLER_V09_URL: 'https://sepolia-bundler.giwa.io' });
-    expect(c.paymasterV09).toMatchObject({ address: PM, limits: { ...DEFAULT_PAYMASTER_V09_LIMITS, requireDojang: true } });
+    expect(c.paymasterV09).toMatchObject({ address: PM, limits: { ...DEFAULT_PAYMASTER_V09_LIMITS, requireDojang: false } });
+    expect(loadConfig({ ...env, JEBI_RELAYER_KEY: `0x${'34'.repeat(32)}`, JEBI_PAYMASTER_V09_REQUIRE_DOJANG: 'false' }).sponsor?.requireDojang).toBe(true);
     expect(featureFlags(c)).toMatchObject({ paymasterV09: true, bundlerV09: true, paymaster: false, bundler: false });
-    expect(loadConfig({ ...env, JEBI_PAYMASTER_V09_REQUIRE_DOJANG: 'false' }).paymasterV09!.limits.requireDojang).toBe(false);
+    expect(loadConfig({ ...env, JEBI_PAYMASTER_V09_REQUIRE_DOJANG: 'true' }).paymasterV09!.limits.requireDojang).toBe(true);
     expect(featureFlags(loadConfig({ JEBI_BUNDLER_V09_URL: 'https://sepolia-bundler.giwa.io' })).bundlerV09).toBe(false);
   });
   it('a bad value turns v0.9 off and nothing else, and never prints a key', () => {

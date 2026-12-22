@@ -100,7 +100,7 @@ sweep (its key is not in this hand-off).
 | `JEBI_PAYMASTER_V09` | no | — | Address of JebiPaymasterV09 (EntryPoint v0.9). Must differ from `JEBI_PAYMASTER` | `/api/paymaster/v09` off |
 | `JEBI_PAYMASTER_V09_SIGNER_KEY` | **yes** | — | Its `verifyingSigner` key. Use a key made for v0.9 | `/api/paymaster/v09` off |
 | `JEBI_BUNDLER_V09_URL` | no | — | The public bundler JEBI submits its own v0.9 operations to: `https://sepolia-bundler.giwa.io` | `/api/bundler/v09` off |
-| `JEBI_PAYMASTER_V09_REQUIRE_DOJANG` | no | `true` | Only DOJANG-verified accounts. A new passkey account is never verified, so passkey sponsorship needs `false` | required |
+| `JEBI_PAYMASTER_V09_REQUIRE_DOJANG` | no | `false` | `true` limits v0.9 sponsorship to DOJANG-verified accounts. A new passkey account is never verified, so it is off and the daily limits do the work. The relayer and v0.8 keep their own rule (`JEBI_SPONSOR_REQUIRE_DOJANG`) | not required |
 | `JEBI_PAYMASTER_V09_DAILY_PER_ACCOUNT` | no | `2` | Signed operations per account per rolling 24 h | 2 |
 | `JEBI_PAYMASTER_V09_DAILY_GLOBAL` | no | `50` | Signed operations overall per rolling 24 h | 50 |
 | `JEBI_PAYMASTER_V09_DAILY_NEW_ACCOUNTS` | no | `25` | Signed operations that create an account, overall per rolling 24 h | 25 |
@@ -360,8 +360,8 @@ there is no event, and the account's nonce is unused, so it did not run and cann
    `pnpm --filter @jebi/contracts verify` and `status`. Commit the manifest.
 4. Deploy the web service. The build applies one additive migration (`20261222120000_sponsored_userop_v09`,
    two nullable columns on `SponsoredCall`).
-5. Set `JEBI_PAYMASTER_V09`, `JEBI_PAYMASTER_V09_SIGNER_KEY` and `JEBI_BUNDLER_V09_URL`. For passkey
-   accounts, decide on `JEBI_PAYMASTER_V09_REQUIRE_DOJANG=false`. Start with low limits, for example
+5. Set `JEBI_PAYMASTER_V09`, `JEBI_PAYMASTER_V09_SIGNER_KEY` and `JEBI_BUNDLER_V09_URL`. v0.9
+   sponsorship does not ask for DOJANG by default, so start with low limits, for example
    10 operations and 5 new accounts a day.
 6. `GET /api/health`: `paymasterV09` and `bundlerV09` are true, the deposit band is `ok` or `low`, and
    `problems` is empty. Run one card with a test passkey and compare its cost on the explorer.
@@ -388,7 +388,7 @@ public bundler.
 | MOI points | yes, as a capped counter (still not a currency) | `JEBI_POINTS_*` defaults |
 | Relayer sponsorship (`JEBI_RELAYER_KEY`) | yes | per wallet 1–3, global ≤ 100 (the test site runs 10 / 100 since 2026-11-30 for recording; a wallet past its cap sees "Gas only" on the mint card), `JEBI_RELAYER_MIN_BALANCE_WEI` = what you are prepared to lose subtracted from the funded balance, DOJANG on, `DEMO_ATTESTATIONS_JSON={}` |
 | Paymaster (`JEBI_PAYMASTER_SIGNER_KEY`) | yes, on the test service, with a small deposit | per wallet 2, global ≤ 50, defaults for fees/cost/TTL, deposit ≤ 0.002 ETH; keep `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` unset until a wallet sends `context` |
-| v0.9 paymaster and submission | after the deployment and one real test run | defaults or lower; deposit ≤ 0.001 ETH; DOJANG off only for the passkey feature |
+| v0.9 paymaster and submission | after the deployment and one real test run | defaults or lower; deposit ≤ 0.001 ETH; DOJANG not required (v0.9 only) |
 | Private bundler | yes, together with the paymaster | relayer funded ≥ 4 × its floor; `JEBI_BUNDLER=false` to keep only the ERC-7677 endpoint |
 
 **Recommended production posture for the paymaster:** re-enabling `JEBI_PAYMASTER_SIGNER_KEY` on the

@@ -140,7 +140,7 @@ services:
       - key: JEBI_PAYMASTER_V09_MIN_DEPOSIT_WEI
         value: "500000000000000"
       - key: JEBI_PAYMASTER_V09_REQUIRE_DOJANG
-        value: "true"
+        value: "false"
       # MOI points daily limits and the request limits (docs/operations.md).
       - key: JEBI_POINTS_DAILY_PER_ACCOUNT
         value: "20"

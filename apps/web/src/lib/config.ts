@@ -142,7 +142,7 @@ export const DEFAULT_RELAYER_TX: RelayerTxPolicy = {
 };
 
 export const DEFAULT_PAYMASTER_LIMITS: PaymasterLimits = {
-  perWalletDaily: 2, globalDaily: 50, requireDojang: true,
+  perWalletDaily: 2, globalDaily: 50, requireDojang: false,
   tipCap: 2_000_000n, maxFeeCeiling: 20_000_000n, maxOpCostWei: 10_000_000_000_000n,
   ttlSeconds: 120, minDeposit: 500_000_000_000_000n,
 };
@@ -347,7 +347,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     else {
       paymasterV09 = {
         address: pm9 as Hex, signerKey: pm9Key as Hex,
-        limits: { ...n, ...(w as { [K in keyof typeof w]: bigint }), requireDojang: bool('JEBI_PAYMASTER_V09_REQUIRE_DOJANG', true) },
+        limits: { ...n, ...(w as { [K in keyof typeof w]: bigint }), requireDojang: bool('JEBI_PAYMASTER_V09_REQUIRE_DOJANG', false) },
       };
     }
   }
