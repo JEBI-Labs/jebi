@@ -124,6 +124,8 @@ export interface ServerConfig {
   rateLimits: RateLimits;
   maxBodyBytes: number;
   featured: FeaturedConfig;
+  /** JEBI_PASSKEY: "Continue with a passkey" on card pages, for passkeys of this RP ID. Unset = off. */
+  passkey?: { rpId: string };
   /** JEBI_VERIFIED_CREATORS, lowercase: creators JEBI vetted (not DOJANG). */
   verifiedCreators: string[];
   problems: ConfigProblem[];
@@ -415,15 +417,30 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     exclude: list('JEBI_FEATURED_EXCLUDE', (v) => SHORT_ID_RE.test(v), 'a card short id'),
   };
 
+  // ---- passkey accounts (card page) ---------------------------------------------------------------
+  let passkey: ServerConfig['passkey'];
+  if (bool('JEBI_PASSKEY', false)) {
+    let host = '';
+    try { host = new URL(baseUrl).hostname; } catch { /* reported below */ }
+    const rpId = (str('JEBI_PASSKEY_RP_ID') ?? host).toLowerCase();
+    // Browsers accept only the site's host or a registrable parent of it.
+    if (!host || !/^[a-z0-9-]+(\.[a-z0-9-]+)*$/.test(rpId) || (host !== rpId && !host.endsWith(`.${rpId}`)) || (rpId !== 'localhost' && !rpId.includes('.'))) {
+      bad('passkey', 'JEBI_PASSKEY_RP_ID must be the host of NEXT_PUBLIC_BASE_URL or a parent domain of it: passkeys OFF');
+    } else if (!paymasterV09 || !bundlerV09Url) {
+      bad('passkey', 'JEBI_PASSKEY needs JEBI_PAYMASTER_V09, JEBI_PAYMASTER_V09_SIGNER_KEY and JEBI_BUNDLER_V09_URL: passkeys OFF');
+    } else passkey = { rpId };
+  }
+
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, problems,
+    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, passkey, problems,
   };
 }
 
 /** Feature flags for GET /api/health (no values, no secrets). */
 export function featureFlags(c: ServerConfig) {
   return {
+    passkey: !!c.passkey,
     router: !!c.router, registry: !!c.registry, sponsorship: !!c.sponsor, paymaster: !!c.paymaster,
     bundler: c.bundler, paymasterV09: !!c.paymasterV09, bundlerV09: !!c.paymasterV09 && !!c.bundlerV09Url, rateLimit: c.rateLimits.enabled, rpcFallback: !!c.rpc.fallback,
   };

@@ -46,7 +46,7 @@ import {
   type AbiFunction, type AbiParameter, type Hex,
 } from 'viem';
 import {
-  ADDRESSES, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
+  ADDRESSES, ENTRY_POINT_V08, ENTRY_POINT_V09, JEBI_NAMES_ADDRESS, JEBI_ROUTER_ABI, MOI_POINTS, POINT_REASONS, blockRegistry, blockSelector, blockUserParams,
   buildBlockTx, buildMintTx, cardIdOf, encodedParams, hasEncodedArgs, GIWATER_ETH_POOLS, PARTNER_ADDRESSES, pabalAgentOf, resolveTokenRoute,
   type ArgSpec, type BlockDef, type BlockRegistry, type PointReason, type RouterConfig,
   quotedArgs,
@@ -606,6 +606,16 @@ async function fetchReceipt(client: ReceiptClient, hash: `0x${string}`): Promise
   return r;
 }
 
+const ENTRY_POINTS = new Set([ENTRY_POINT_V08, ENTRY_POINT_V09].map((a) => a.toLowerCase()));
+
+/**
+ * A run through an ERC-4337 EntryPoint (a passkey account's, for one) earns nothing. Its sender is a
+ * bundler, not the runner, and passkey accounts are free to make in any number (docs/web.md).
+ */
+function assertNotUserOperation(receipt: Receipt) {
+  if (ENTRY_POINTS.has((receipt.to ?? '').toLowerCase())) throw new PointsError('runs from a passkey or other smart account sent by a bundler do not earn points');
+}
+
 /** The transaction must be mined after the card existed (no claiming old transactions). */
 function assertAfterCreation(block: Block, createdAt: Date | undefined) {
   if (!createdAt) return;
@@ -669,6 +679,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
   }
   if (!found || !client) throw new PointsError(pending ? 'transaction receipt not available yet — retry shortly' : 'transaction not found', 409);
   const { receipt, block } = found;
+  assertNotUserOperation(receipt);
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
   const minedAt = assertAfterCreation(block, args.createdAt ?? blink.createdAt);
 
@@ -782,6 +793,7 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
   const client = args.clientFor(chainId);
   if (!client) throw new PointsError(`unsupported chain ${chainId}`);
   const { receipt, block } = await fetchReceipt(client, hash);
+  assertNotUserOperation(receipt);
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
   const executor = receipt.from.toLowerCase();
   if ((receipt.to ?? '').toLowerCase() !== executor) throw new NotABatchError('transaction is not a batch sent to the sender’s own account');

@@ -205,6 +205,41 @@ in step with `apps/extension/utils/wallets.ts`.
 **Rejections** (`4001`, or "user rejected/denied") return the card to idle silently. Other wallet
 errors are classified in `_lib/errors.ts`.
 
+## Passkey accounts
+
+With `JEBI_PASSKEY=true` a card page offers "Continue with a passkey" to a visitor with no wallet
+connected (`b/[shortId]/PasskeyOffer.tsx`). It runs cards of exactly one free block that JEBI may
+sponsor and that takes no input (today the GOURD mint, `cardCall` in `_lib/passkey/operation.ts`);
+under any other card one line says that it needs a wallet. The code loads on the press.
+
+The account is an official GIWA smart account on EntryPoint v0.9 whose only owner is the passkey
+(P-256, resident, user verification required). The first run creates it, so a new visitor sees two
+prompts: create, run. A returning one sees one. On another device, or with storage cleared, one extra
+prompt finds the account (two if it never ran).
+
+**Finding the account again.** The address follows from the public key, and browsers hand the key over
+only at creation. There is no server record: an ECDSA signature gives its key back (`_lib/passkey/keys.ts`).
+One signature leaves two candidates. If one of them has an account on chain, that is the one (only the
+key's holder can make an account: the factory runs inside a signed operation). Otherwise a second
+signature leaves one. So no write has to be trusted, nothing must be saved before a run, and losing the
+database or `localStorage` loses no account. `localStorage` keeps only the credential id, the public key
+and a run without a result yet.
+
+**Before the prompt** (`flow.ts`, `checkedHash`): the browser builds the call from its own block
+registry, asks the server for fees, gas and the paymaster signature, decodes the finished operation
+again (same account, same call, no ETH, this passkey as only owner, somebody else pays) and hashes it
+itself. The passkey signs that hash. The answer is checked (challenge, site, user verified, key) before
+it is sent through `POST /api/bundler/v09`.
+
+**After it.** The run is written down before it is sent and is never sent twice. Without a result the
+only choice is "Check again"; once the sponsorship is over, an unused nonce proves that it never ran.
+
+**Points.** Runs through an ERC-4337 EntryPoint earn no points: the claim refuses them
+(`assertNotUserOperation` in `lib/points.ts`), and they are not in the card's run count.
+
+Tests: `test/passkey-*.test.ts(x)`, and `test/regression/e2e/passkey-browser.e2e.ts` (Chromium with a
+virtual authenticator, the real routes and a local fork of GIWA Sepolia).
+
 ## Configuration
 
 Every variable is listed with comments in [`apps/web/.env.example`](../apps/web/.env.example); the
@@ -224,6 +259,7 @@ operator view (defaults, secrets, live values) is [operations.md](./operations.m
 | `AMMORA_REFRESH_MINUTES`, `AMMORA_TOP_N`, `AMMORA_MIN_NET_BUY_WETH`, `AMMORA_MAX_PROGRESS_PERCENT` | The live Ammora curve list (15 min, top 20, 0.01 WETH, 90%; `0` minutes = off, static list only). See [registry.md](registry.md#live-options-ammora-curves). |
 | `JEBI_RELAYER_KEY`, `JEBI_SPONSOR_*`, `JEBI_RELAYER_*` | Relayer sponsorship and its policy. |
 | `JEBI_PAYMASTER`, `JEBI_PAYMASTER_SIGNER_KEY`, `JEBI_PAYMASTER_*`, `JEBI_BUNDLER`, `NEXT_PUBLIC_PAYMASTER_SERVICE_URL` | ERC-7677 paymaster, private bundler, and the client hand-off. |
+| `JEBI_PASSKEY`, `JEBI_PASSKEY_RP_ID` | Passkey accounts on card pages (above). Off when empty; needs the v0.9 paymaster and bundler. |
 | `JEBI_IMAGE_*`, `JEBI_ADMIN_TOKEN` | Picture uploads and takedown. |
 | `JEBI_POINTS_*`, `JEBI_RATE_LIMIT*`, `JEBI_MAX_BODY_BYTES` | Points caps, rate limits, body limit. |
 | `STAMP_SCHEMA_UID`, `DEMO_ATTESTATIONS_JSON` | EAS stamp schema for `jebi.eas.stamp`; optional demo Dojang map (keep `{}`; names do not use it). |
