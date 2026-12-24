@@ -11,6 +11,7 @@ export * from './points';
 export * from './onchain';
 export * from './sponsor';
 export * from './paymaster';
+export * from './paymaster-v09';
 export * from './deployments';
 export * from './card-proof';
 export * from './stage-skip';

@@ -53,6 +53,16 @@ export interface PaymasterLimits {
   minDeposit: bigint;
 }
 
+/** EntryPoint v0.9 (lib/reserve-v09.ts): the shared limits plus those that free passkey accounts need. */
+export interface PaymasterV09Limits extends PaymasterLimits {
+  /** Signatures that create an account, overall per rolling 24 h. */
+  newAccountsDaily: number;
+  /** Signatures per client network (IPv4 address, IPv6 /64) per 24 h, in memory. */
+  perIpDaily: number;
+  /** Sum of the worst-case charges signed for per rolling 24 h, wei. */
+  dailyBudgetWei: bigint;
+}
+
 export interface PointsLimits {
   /** Execute credits per account per rolling 24 h. */
   perAccountDaily: number;
@@ -106,6 +116,10 @@ export interface ServerConfig {
   paymaster?: { address: Hex; signerKey: Hex; limits: PaymasterLimits };
   /** The private bundler: needs the relayer and the paymaster, and JEBI_BUNDLER not "false". */
   bundler: boolean;
+  /** EntryPoint v0.9, next to the v0.8 paymaster above. */
+  paymasterV09?: { address: Hex; signerKey: Hex; limits: PaymasterV09Limits };
+  /** The public bundler JEBI forwards its own v0.9 operations to. Unset = submission off. */
+  bundlerV09Url?: string;
   points: PointsLimits;
   rateLimits: RateLimits;
   maxBodyBytes: number;
@@ -128,9 +142,15 @@ export const DEFAULT_RELAYER_TX: RelayerTxPolicy = {
 };
 
 export const DEFAULT_PAYMASTER_LIMITS: PaymasterLimits = {
-  perWalletDaily: 2, globalDaily: 50, requireDojang: true,
+  perWalletDaily: 2, globalDaily: 50, requireDojang: false,
   tipCap: 2_000_000n, maxFeeCeiling: 20_000_000n, maxOpCostWei: 10_000_000_000_000n,
   ttlSeconds: 120, minDeposit: 500_000_000_000_000n,
+};
+
+/** The longest v0.9 signature lifetime accepted: an operation's outcome is known soon after it ends. */
+export const MAX_V09_TTL_SECONDS = 600;
+export const DEFAULT_PAYMASTER_V09_LIMITS: PaymasterV09Limits = {
+  ...DEFAULT_PAYMASTER_LIMITS, newAccountsDaily: 25, perIpDaily: 20, dailyBudgetWei: 200_000_000_000_000n,
 };
 
 export const DEFAULT_POINTS_LIMITS: PointsLimits = {
@@ -297,6 +317,46 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   }
   const bundler = !!paymaster && !!relayerKey && bool('JEBI_BUNDLER', true);
 
+  // ---- paymaster on EntryPoint v0.9 -------------------------------------------------------------
+  let paymasterV09: ServerConfig['paymasterV09'];
+  const pm9 = str('JEBI_PAYMASTER_V09');
+  const pm9Key = str('JEBI_PAYMASTER_V09_SIGNER_KEY');
+  if (pm9 && pm9Key) { // one of the two alone is "off", as for v0.8
+    const f = 'paymaster-v09';
+    const p = DEFAULT_PAYMASTER_V09_LIMITS;
+    const n = {
+      perWalletDaily: int('JEBI_PAYMASTER_V09_DAILY_PER_ACCOUNT', p.perWalletDaily, f, 1000),
+      globalDaily: int('JEBI_PAYMASTER_V09_DAILY_GLOBAL', p.globalDaily, f, 1_000_000),
+      newAccountsDaily: int('JEBI_PAYMASTER_V09_DAILY_NEW_ACCOUNTS', p.newAccountsDaily, f, 1_000_000),
+      perIpDaily: int('JEBI_PAYMASTER_V09_DAILY_PER_IP', p.perIpDaily, f, 1_000_000),
+      ttlSeconds: int('JEBI_PAYMASTER_V09_TTL_SECONDS', p.ttlSeconds, f, MAX_V09_TTL_SECONDS),
+    };
+    const w = {
+      dailyBudgetWei: wei('JEBI_PAYMASTER_V09_DAILY_BUDGET_WEI', p.dailyBudgetWei, f),
+      tipCap: wei('JEBI_PAYMASTER_V09_TIP_CAP_WEI', p.tipCap, f),
+      maxFeeCeiling: wei('JEBI_PAYMASTER_V09_MAX_FEE_WEI', p.maxFeeCeiling, f),
+      maxOpCostWei: wei('JEBI_PAYMASTER_V09_MAX_OP_COST_WEI', p.maxOpCostWei, f),
+      minDeposit: wei('JEBI_PAYMASTER_V09_MIN_DEPOSIT_WEI', p.minDeposit, f),
+    };
+    if (!isAddress(pm9)) bad(f, 'JEBI_PAYMASTER_V09 is not an address: v0.9 sponsorship OFF');
+    else if (pmAddr && pm9.toLowerCase() === pmAddr.toLowerCase()) bad(f, 'JEBI_PAYMASTER_V09 is the v0.8 paymaster (JEBI_PAYMASTER): v0.9 sponsorship OFF');
+    else if (!KEY_RE.test(pm9Key)) bad(f, 'JEBI_PAYMASTER_V09_SIGNER_KEY is malformed (expected 0x + 64 hex): v0.9 sponsorship OFF');
+    else if (Object.values(n).some(Number.isNaN) || Object.values(w).some((x) => x === null)) bad(f, 'v0.9 sponsorship OFF until the JEBI_PAYMASTER_V09_* values above are fixed');
+    else if (n.ttlSeconds < 60) bad(f, 'JEBI_PAYMASTER_V09_TTL_SECONDS must be at least 60: v0.9 sponsorship OFF');
+    else if (w.maxOpCostWei! > 1_000_000_000_000_000_000n) bad(f, 'JEBI_PAYMASTER_V09_MAX_OP_COST_WEI must be at most 1 ETH: v0.9 sponsorship OFF');
+    else {
+      paymasterV09 = {
+        address: pm9 as Hex, signerKey: pm9Key as Hex,
+        limits: { ...n, ...(w as { [K in keyof typeof w]: bigint }), requireDojang: bool('JEBI_PAYMASTER_V09_REQUIRE_DOJANG', false) },
+      };
+    }
+  }
+  let bundlerV09Url = url('JEBI_BUNDLER_V09_URL', 'bundler-v09');
+  if (bundlerV09Url && !/^https:/i.test(bundlerV09Url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(bundlerV09Url)) {
+    bad('bundler-v09', 'JEBI_BUNDLER_V09_URL must be https: v0.9 submission OFF');
+    bundlerV09Url = undefined;
+  }
+
   // ---- points, rate limits, bodies ---------------------------------------------------------------
   const pd = DEFAULT_POINTS_LIMITS;
   const pv = {
@@ -357,7 +417,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
 
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, points, verifiedCreators, rateLimits, maxBodyBytes, featured, problems,
+    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, problems,
   };
 }
 
@@ -365,6 +425,6 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
 export function featureFlags(c: ServerConfig) {
   return {
     router: !!c.router, registry: !!c.registry, sponsorship: !!c.sponsor, paymaster: !!c.paymaster,
-    bundler: c.bundler, rateLimit: c.rateLimits.enabled, rpcFallback: !!c.rpc.fallback,
+    bundler: c.bundler, paymasterV09: !!c.paymasterV09, bundlerV09: !!c.paymasterV09 && !!c.bundlerV09Url, rateLimit: c.rateLimits.enabled, rpcFallback: !!c.rpc.fallback,
   };
 }

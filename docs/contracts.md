@@ -177,6 +177,45 @@ Proof (2026-11-29): `contracts/scripts/dev/sponsored-userop.ts` — type-4 deleg
 `0x41a69271…d728`, then `handleOps` `0x06b741b8…73c8`: the EOA minted a JebiNFT, still has 0 ETH, the
 deposit fell by 0.00000017663 ETH.
 
+## JebiPaymasterV09 (EntryPoint v0.9, prepared, not deployed)
+
+`contracts/contracts/JebiPaymasterV09.sol` pays gas on EntryPoint v0.9
+`0x433709009B8330FDa32311DF1C2AFA402eD8D009`, for GIWA's own smart accounts (passkeys included). It runs
+next to the v0.8 paymaster, which does not change. It is the same VerifyingPaymaster sample on the
+unmodified v0.9.0 `BasePaymaster` (`contracts/vendor/account-abstraction-v0.9/`). GPL-3.0.
+
+A paymaster is bound to one EntryPoint when it is created, so v0.9 needs a new contract, and
+the deposit cannot move by itself. Nobody else has to agree: users choose nothing and approve nothing.
+
+What changed in v0.9 and what the contract does about it:
+
+| v0.9 change | Here |
+| --- | --- |
+| `paymasterAndData` may end with `signature ‖ length ‖ 0x22e325a297439656`. That signature is left out of `userOpHash`, so the account does not sign it and anyone can swap its bytes without changing the hash | Refused. `paymasterAndData` must be exactly 181 bytes and must not end with that marker. Every byte of JEBI's signature is inside the hash the account signs. JEBI signs first, the account second |
+| `BasePaymaster` takes the owner as a constructor argument | The admin owns it from the first block, whoever sends the deployment. Ownable2Step |
+| The packed operation, `UserOperationEvent` and the EIP-712 domain (`ERC4337`, `1`) keep their shape | `getHash` has the same fields as on v0.8. It includes the paymaster's address, so a signature for one paymaster never works on the other |
+
+Also different from the v0.8 contract: `renounceOwnership` is disabled, and a 64-byte signature is
+refused. `verifyingSigner` is immutable, as before.
+
+External contracts it works with (explorer-verified): GIWASmartAccountFactory
+`0x9134AAFC7E4C01db5626e1369A0b1f2AEfaC9a16` and GIWASmartAccount
+`0x9134AA10e788Db0f5846e7eEf26584eE964F3189`.
+
+Proof so far (2026-12-22, **local fork of GIWA Sepolia**, nothing sent to the public chain):
+`apps/web/test/regression/e2e/paymaster-v09-fork.e2e.ts` deploys the paymaster with the admin's unsigned
+transactions, then runs the real routes with a software passkey and viem's own bundler client.
+
+| Step | Gas used | Paid by |
+| --- | --- | --- |
+| Deploy the paymaster | 1,041,478 | admin |
+| Deposit | 45,676 | admin |
+| New passkey account: create it and mint a JebiNFT in one operation | 394,183 (charged: 404,417 gas, 0.00000004 ETH) | paymaster deposit |
+| The same account, second mint | 161,509 (charged: 173,871 gas) | paymaster deposit |
+
+The account held 0 ETH before and after. The fork does not charge the L1 data fee, so real costs are a
+little higher.
+
 ## On-chain proof of the router (2026-11-29, through the local app, demo wallet as user, wallet 2 as card creator)
 
 | Tx | What it proves |

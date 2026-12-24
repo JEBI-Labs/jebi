@@ -17,10 +17,12 @@
  *     worst-case charge to the deposit (every gas limit × maxFeePerGas) ≤ maxOpCostWei;
  *  5. the sender is DOJANG-verified (unless disabled) and within the per-wallet and global daily caps,
  *     reserved atomically before signing (erc7677.ts).
+ * Rules 3, 4 and 5 are the same for every EntryPoint. What differs (the EntryPoint, the gas caps and
+ * how the account is proven) is a `UserOpProfile`: V08_PROFILE here, V09_PROFILE in userop-v09.ts.
  */
 import type { Hex } from 'viem';
 import {
-  CHAIN_ID, ENTRY_POINT_V08, decodeExecuteStrict, isSimple7702Delegation,
+  CHAIN_ID, ENTRY_POINT_V08, PAYMASTER_GAS, decodeExecuteStrict, isSimple7702Delegation,
   type DojangStatus, type RpcUserOperation, type TxPayload,
 } from '@jebi/core';
 import type { BlinkRow } from './call-logic';
@@ -41,6 +43,24 @@ export const USEROP_CAPS = {
   paymasterPostOpGasLimit: 0n,
 } as const;
 
+export type GasCaps = { readonly [K in keyof typeof USEROP_CAPS]: bigint };
+type Refused = { ok: false; reason: string };
+
+/** The parts of the policy that depend on the EntryPoint version and the account it serves. */
+export interface UserOpProfile {
+  version: string;
+  entryPoint: Hex;
+  /** The account's name in refusals. */
+  account: string;
+  caps: GasCaps;
+  /** paymasterVerificationGasLimit quoted, and signed when the operation leaves it out. */
+  paymasterVerificationGas: bigint;
+  /** Factory / authorization fields, without I/O. null = acceptable. */
+  checkInit: (op: RpcUserOperation) => Refused | null;
+  /** The account that will validate and execute, read on chain now; fails closed. null = acceptable. */
+  checkAccount: (op: RpcUserOperation, deps: UserOpPolicyDeps) => Promise<Refused | null>;
+}
+
 /** What the ERC-7677 `context` must carry: the card and the stage being run. */
 export interface SponsorContext { shortId: string; stage: number }
 
@@ -60,6 +80,9 @@ export interface UserOpPolicyDeps {
   baseFee: () => Promise<bigint>;
   /** eth_getCode on the canonical RPC; throws on failure (→ refused). */
   getCode: (address: Hex) => Promise<Hex | undefined>;
+  /** v0.9 only: the ERC-1967 implementation slot, and EntryPoint.getNonce(sender, key). Throw on failure. */
+  getImplementationSlot?: (address: Hex) => Promise<Hex | undefined>;
+  getNonce?: (sender: Hex, key: bigint) => Promise<bigint>;
   dojang: (account: `0x${string}`) => Promise<DojangStatus>;
   loadCard: (shortId: string) => Promise<BlinkRow | null>;
   /** The relayer-path derivation (lib/sponsor.ts deriveSponsoredCall); throws if not sponsorable. */
@@ -73,9 +96,29 @@ const big = (h: Hex | null | undefined): bigint => {
   if (typeof h !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(h)) throw new Error('bad quantity');
   return BigInt(h);
 };
-const no = (reason: string): { ok: false; reason: string } => ({ ok: false, reason });
+const no = (reason: string): Refused => ({ ok: false, reason });
 
-/** Every gas the deposit may be charged for, times maxFeePerGas (EntryPoint v0.8 prefund). */
+/** EntryPoint v0.8: an EOA delegated to Simple7702Account, no deployment in the operation. */
+export const V08_PROFILE: UserOpProfile = {
+  version: 'v0.8',
+  entryPoint: ENTRY_POINT_V08,
+  account: 'Simple7702Account',
+  caps: USEROP_CAPS,
+  paymasterVerificationGas: PAYMASTER_GAS.verificationGasLimit,
+  checkInit: (op) => (op.factory || (op.factoryData && op.factoryData !== '0x')
+    ? no('account deployment or in-op EIP-7702 authorization is not sponsored; delegate to Simple7702Account first') : null),
+  checkAccount: async (op, deps) => {
+    let code: Hex | undefined;
+    try {
+      code = await deps.getCode(op.sender);
+    } catch {
+      return no('could not read the sender account; try again');
+    }
+    return isSimple7702Delegation(code) ? null : no('sender must be an EOA delegated to Simple7702Account (EIP-7702)');
+  },
+};
+
+/** Every gas the deposit may be charged for, times maxFeePerGas (EntryPoint prefund). */
 export function worstCaseCost(op: RpcUserOperation): bigint {
   const gas = big(op.preVerificationGas) + big(op.verificationGasLimit) + big(op.callGasLimit)
     + big(op.paymasterVerificationGasLimit) + big(op.paymasterPostOpGasLimit);
@@ -83,22 +126,24 @@ export function worstCaseCost(op: RpcUserOperation): bigint {
 }
 
 /** Structural and gas-limit checks that need no I/O. `stub`: placeholder gas values allowed. */
-export function checkUserOpShape(op: RpcUserOperation, entryPoint: unknown, chainId: unknown, opts: { stub?: boolean } = {}): { ok: false; reason: string } | null {
+export function checkUserOpShape(op: RpcUserOperation, entryPoint: unknown, chainId: unknown, opts: { stub?: boolean; profile?: UserOpProfile } = {}): { ok: false; reason: string } | null {
+  const { entryPoint: supported, version, caps: limit, checkInit } = opts.profile ?? V08_PROFILE;
   if (!op || typeof op !== 'object' || typeof op.sender !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(op.sender)) return no('invalid userOp');
-  if (typeof entryPoint !== 'string' || entryPoint.toLowerCase() !== ENTRY_POINT_V08.toLowerCase()) return no(`unsupported entryPoint (JEBI sponsors EntryPoint v0.8 ${ENTRY_POINT_V08})`);
+  if (typeof entryPoint !== 'string' || entryPoint.toLowerCase() !== supported.toLowerCase()) return no(`unsupported entryPoint (JEBI sponsors EntryPoint ${version} ${supported} here)`);
   if (chainId === undefined || chainId === null || Number(chainId) !== CHAIN_ID) return no(`unsupported chain ${String(chainId)}`);
-  if (op.factory || (op.factoryData && op.factoryData !== '0x')) return no('account deployment or in-op EIP-7702 authorization is not sponsored; delegate to Simple7702Account first');
+  const init = checkInit(op);
+  if (init) return init;
   if (op.eip7702Auth) return no('in-op EIP-7702 authorization is not sponsored; delegate to Simple7702Account first');
   try {
     big(op.nonce);
     if (opts.stub) return null;
     const caps: [keyof RpcUserOperation, bigint][] = [
-      ['callGasLimit', USEROP_CAPS.callGasLimit], ['verificationGasLimit', USEROP_CAPS.verificationGasLimit],
-      ['preVerificationGas', USEROP_CAPS.preVerificationGas], ['paymasterVerificationGasLimit', USEROP_CAPS.paymasterVerificationGasLimit],
-      ['paymasterPostOpGasLimit', USEROP_CAPS.paymasterPostOpGasLimit],
+      ['callGasLimit', limit.callGasLimit], ['verificationGasLimit', limit.verificationGasLimit],
+      ['preVerificationGas', limit.preVerificationGas], ['paymasterVerificationGasLimit', limit.paymasterVerificationGasLimit],
+      ['paymasterPostOpGasLimit', limit.paymasterPostOpGasLimit],
     ];
     for (const [k, cap] of caps) if (big(op[k] as Hex) > cap) return no(`${k} above the sponsorship cap (${cap})`);
-    if (big(op.preVerificationGas) < USEROP_CAPS.minPreVerificationGas) return no(`preVerificationGas below ${USEROP_CAPS.minPreVerificationGas}`);
+    if (big(op.preVerificationGas) < limit.minPreVerificationGas) return no(`preVerificationGas below ${limit.minPreVerificationGas}`);
     if (big(op.callGasLimit) === 0n || big(op.verificationGasLimit) === 0n) return no('gas limits must be set');
     if (big(op.maxPriorityFeePerGas) > big(op.maxFeePerGas)) return no('maxPriorityFeePerGas above maxFeePerGas');
   } catch {
@@ -127,8 +172,9 @@ export function checkFees(op: RpcUserOperation, baseFee: bigint, limits: Paymast
  * `stub`: for pm_getPaymasterStubData (gas not yet estimated) — everything but gas and fees.
  */
 export async function checkUserOp(
-  op: RpcUserOperation, entryPoint: unknown, chainId: unknown, context: unknown, deps: UserOpPolicyDeps, opts: { stub?: boolean } = {},
+  op: RpcUserOperation, entryPoint: unknown, chainId: unknown, context: unknown, deps: UserOpPolicyDeps, opts: { stub?: boolean; profile?: UserOpProfile } = {},
 ): Promise<UserOpVerdict> {
+  const profile = opts.profile ?? V08_PROFILE;
   const shape = checkUserOpShape(op, entryPoint, chainId, opts);
   if (shape) return shape;
   const ctx = parseContext(context);
@@ -137,7 +183,7 @@ export async function checkUserOp(
 
   // 3. The call: exactly execute(target, value, data), equal to what the card derives for sender.
   const decoded = decodeExecuteStrict(op.callData);
-  if (!decoded) return no('callData must be exactly Simple7702Account.execute(target, value, data)');
+  if (!decoded) return no(`callData must be exactly ${profile.account}.execute(target, value, data)`);
   const blink = await deps.loadCard(ctx.shortId).catch(() => null);
   if (!blink) return no('unknown card');
   let call: TxPayload;
@@ -151,14 +197,9 @@ export async function checkUserOp(
   }
   if (decoded.target.toLowerCase() === sender) return no('an account may not call itself');
 
-  // 2. The account: a Simple7702Account delegation, read now, fail closed.
-  let code: Hex | undefined;
-  try {
-    code = await deps.getCode(op.sender);
-  } catch {
-    return no('could not read the sender account; try again');
-  }
-  if (!isSimple7702Delegation(code)) return no('sender must be an EOA delegated to Simple7702Account (EIP-7702)');
+  // 2. The account, read now, fail closed.
+  const account = await profile.checkAccount(op, deps);
+  if (account) return account;
 
   // 4. Fees against reality.
   let cost = 0n;

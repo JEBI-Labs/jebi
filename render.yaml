@@ -109,6 +109,38 @@ services:
         value: "500000000000000"
       - key: JEBI_BUNDLER
         value: "true"
+      # EntryPoint v0.9 paymaster for GIWA smart accounts (passkeys): OFF until the address (after the
+      # admin deploys it) and the secret key are set; submission also needs JEBI_BUNDLER_V09_URL.
+      # Steps: docs/operations.md "Paymaster on EntryPoint v0.9".
+      - key: JEBI_PAYMASTER_V09
+        sync: false
+      - key: JEBI_PAYMASTER_V09_SIGNER_KEY
+        sync: false
+      # https://sepolia-bundler.giwa.io
+      - key: JEBI_BUNDLER_V09_URL
+        sync: false
+      - key: JEBI_PAYMASTER_V09_DAILY_PER_ACCOUNT
+        value: "2"
+      - key: JEBI_PAYMASTER_V09_DAILY_GLOBAL
+        value: "50"
+      - key: JEBI_PAYMASTER_V09_DAILY_NEW_ACCOUNTS
+        value: "25"
+      - key: JEBI_PAYMASTER_V09_DAILY_PER_IP
+        value: "20"
+      - key: JEBI_PAYMASTER_V09_DAILY_BUDGET_WEI
+        value: "200000000000000"
+      - key: JEBI_PAYMASTER_V09_TTL_SECONDS
+        value: "120"
+      - key: JEBI_PAYMASTER_V09_TIP_CAP_WEI
+        value: "2000000"
+      - key: JEBI_PAYMASTER_V09_MAX_FEE_WEI
+        value: "20000000"
+      - key: JEBI_PAYMASTER_V09_MAX_OP_COST_WEI
+        value: "10000000000000"
+      - key: JEBI_PAYMASTER_V09_MIN_DEPOSIT_WEI
+        value: "500000000000000"
+      - key: JEBI_PAYMASTER_V09_REQUIRE_DOJANG
+        value: "false"
       # MOI points daily limits and the request limits (docs/operations.md).
       - key: JEBI_POINTS_DAILY_PER_ACCOUNT
         value: "20"

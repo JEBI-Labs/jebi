@@ -30,6 +30,18 @@ export function clientIp(req: Request): string {
   return xff ? xff.slice(0, 64) : 'local';
 }
 
+/** The network an IP belongs to, for daily limits: an IPv4 address, or the /64 of an IPv6 one. */
+export function ipBucket(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [head, tail] = ip.toLowerCase().split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 /**
  * Applies the per-IP (and, with `account`, per-account) limits for `name`. Throws HttpError(429).
  * `kind`: 'write' (POST endpoints) or 'read' (RPC-backed GETs).

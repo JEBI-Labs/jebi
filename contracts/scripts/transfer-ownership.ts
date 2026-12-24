@@ -1,6 +1,6 @@
 /**
- * Moves every ownable JEBI contract (JebiRouter, JebiRegistry, JebiNames, VerifyingPaymaster — all
- * Ownable2Step) and the router treasury to NEW_OWNER (a fresh EOA or a Safe).
+ * Moves every ownable JEBI contract (JebiRouter, JebiRegistry, JebiNames, VerifyingPaymaster and,
+ * once recorded, JebiPaymasterV09 — all Ownable2Step) and the router treasury to NEW_OWNER (a fresh EOA or a Safe).
  *
  *   NEW_OWNER=0x… [NEW_TREASURY=0x…] pnpm --filter @jebi/contracts transfer-ownership [flags]
  *   (= pnpm --dir .. dlx vite-node@3.2.4 contracts/scripts/transfer-ownership.ts [flags])
@@ -9,15 +9,15 @@
  *   `cast` equivalent) in order, and simulates each one with eth_call from the address that must
  *   send it. Sends nothing, needs no key.
  * --execute         Step 1, from the CURRENT owner (JEBI_ADMIN_KEY): router `setTreasury(NEW_TREASURY)`
- *                   if it differs, then `transferOwnership(NEW_OWNER)` on the four contracts.
+ *                   if it differs, then `transferOwnership(NEW_OWNER)` on every contract.
  *                   Skips what is already done. Add --withdraw-fees to first pull the old
  *                   treasury's ETH and token fee balances (they go to the old treasury = admin).
  * --accept          Step 2, from the NEW owner (NEW_OWNER_KEY, an EOA): `acceptOwnership()` on every
  *                   contract whose pendingOwner is NEW_OWNER. For a Safe use --safe-json instead.
- * --safe-json=FILE  Writes a Safe{Wallet} Transaction Builder batch with the four acceptOwnership calls.
+ * --safe-json=FILE  Writes a Safe{Wallet} Transaction Builder batch with the acceptOwnership calls.
  * --cancel          From the CURRENT owner: `transferOwnership(address(0))` on every contract with a
  *                   pending owner (OZ Ownable2Step: clears pendingOwner; the owner is unchanged).
- * --write-manifest  After step 2: checks on chain that all four owners are NEW_OWNER and the treasury
+ * --write-manifest  After step 2: checks on chain that every owner is NEW_OWNER and the treasury
  *                   is NEW_TREASURY, then writes roles.admin / roles.treasury into the manifest (and
  *                   packages/core/src/deployments.ts). Local files only.
  *
@@ -86,6 +86,7 @@ async function main() {
     ['JebiRegistry', getAddress(m.contracts.JebiRegistry.address)],
     ['JebiNames', getAddress(m.contracts.JebiNames.address)],
     ['VerifyingPaymaster', getAddress(m.contracts.VerifyingPaymaster.address)],
+    ...(m.contracts.JebiPaymasterV09 ? [['JebiPaymasterV09', getAddress(m.contracts.JebiPaymasterV09.address)] as [string, Address]] : []),
   ];
   const ours = new Set([...Object.values(m.contracts).map((c) => c.address.toLowerCase())]);
   if (ours.has(newOwner.toLowerCase()) || ours.has(newTreasury.toLowerCase())) throw new Error('NEW_OWNER / NEW_TREASURY must not be a JEBI contract');
