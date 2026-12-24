@@ -177,7 +177,7 @@ Proof (2026-11-29): `contracts/scripts/dev/sponsored-userop.ts` — type-4 deleg
 `0x41a69271…d728`, then `handleOps` `0x06b741b8…73c8`: the EOA minted a JebiNFT, still has 0 ETH, the
 deposit fell by 0.00000017663 ETH.
 
-## JebiPaymasterV09 (EntryPoint v0.9, prepared, not deployed)
+## JebiPaymasterV09 (EntryPoint v0.9)
 
 `contracts/contracts/JebiPaymasterV09.sol` pays gas on EntryPoint v0.9
 `0x433709009B8330FDa32311DF1C2AFA402eD8D009`, for GIWA's own smart accounts (passkeys included). It runs

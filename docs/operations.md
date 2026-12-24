@@ -34,7 +34,7 @@ Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deploy
 | JebiNFT | `0xf91DF55310F03943E5aE8737D0F68Fe137819692` | none (ownerless sample) | The sponsorable mint |
 | JebiPaymaster (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | owner: **admin**; `verifyingSigner` `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Deposit lives in EntryPoint v0.8 |
 | EntryPoint v0.8 (canonical) | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | — | |
-| JebiPaymasterV09 | not deployed yet | owner: **admin** (constructor argument) | EntryPoint v0.9 `0x433709009B8330FDa32311DF1C2AFA402eD8D009`; see [Paymaster on EntryPoint v0.9](#paymaster-on-entrypoint-v09-passkey-accounts) |
+| JebiPaymasterV09 | `0x3d883E6d62786C6E3AD2647A61afdC8E56074b82` | owner: **admin** (constructor argument) | EntryPoint v0.9 `0x433709009B8330FDa32311DF1C2AFA402eD8D009`; see [Paymaster on EntryPoint v0.9](#paymaster-on-entrypoint-v09-passkey-accounts) |
 | Simple7702Account v0.8 (canonical) | `0xe6Cae83BdE06E4c305530e199D7217f42808555B` | — | What EOAs delegate to |
 
 Signing keys are managed by the operator outside the repository:
