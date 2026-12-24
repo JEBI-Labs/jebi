@@ -1048,6 +1048,30 @@ export function resolveCreatorParams(block: BlockDef, input: unknown): Record<st
   return out;
 }
 
+/** One reason a creator input would be refused. */
+export interface ParamProblem { param: string; message: string }
+
+/**
+ * Everything resolveCreatorParams would refuse, one entry per input, instead of only the first.
+ * Empty exactly when resolveCreatorParams accepts the same input.
+ */
+export function creatorParamProblems(block: BlockDef, input: Record<string, unknown>): ParamProblem[] {
+  const fields = blockCreatorParams(block);
+  const known = new Set(fields.map((f) => f.name));
+  const out: ParamProblem[] = Object.keys(input).filter((k) => !known.has(k)).map((k) => ({ param: k, message: `unknown param ${k}` }));
+  const occ = occurrences(block);
+  for (const f of fields) {
+    const o = occ.find((x) => x.spec.param === f.name)!;
+    try {
+      coerceParam(f, o.role === 'arg' ? o.abiType : undefined, input[f.name], o.spec.optionsFrom);
+    } catch (e) {
+      if (!(e instanceof BlockError)) throw e;
+      out.push({ param: f.name, message: e.message });
+    }
+  }
+  return out;
+}
+
 interface Resolved {
   values: Map<string, bigint | string | boolean>;
   rawValues: Record<string, string>;

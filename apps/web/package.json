@@ -13,6 +13,7 @@
   "dependencies": {
     "@jebi/core": "workspace:*",
     "@jebi/ui": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0",
     "@prisma/client": "^6.19.3",
     "@tanstack/react-query": "^5.101.4",
     "connectkit": "^1.9.2",
@@ -22,15 +23,19 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "viem": "^2.55.8",
-    "wagmi": "^2.19.5"
+    "wagmi": "^2.19.5",
+    "zod": "4.4.3"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@tailwindcss/postcss": "^4",
+    "@types/jsdom": "21.1.7",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
+    "jsdom": "^25.0.1",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5",

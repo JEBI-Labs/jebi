@@ -57,6 +57,11 @@ Base URL `https://jebi.app`. Reads are JSON and need no key or login.
 | Totals | `GET /api/stats` |
 | Service status | `GET /api/health` |
 
+The same reads are available as MCP tools at `https://jebi.app/mcp` (Streamable HTTP, no login): `find_blocks`,
+`find_cards`, `show_card`, `prepare_card` and `card_runs`. If you have them, use them instead of these requests.
+`prepare_card` checks every value and returns the composer link from step 4 below. No tool publishes, signs or
+sends. Setup for chat apps: https://jebi.app/guide/chat-apps
+
 Categories: `transfer`, `mint`, `swap`, `bridge`, `stake`, `identity`, `attest`, `other`.
 Full API reference: https://jebi.app/guide/api
 

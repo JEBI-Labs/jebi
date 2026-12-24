@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server';
-import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { errorReply, fail, json, options, rateLimit } from '@/lib/http';
-import { ADDRESS_RE, addressVariants, parseLimit, toCardListItem } from '@/lib/cards';
-import { CONFIG, baseUrl, insensitive, router, routerV2 } from '@/lib/server-config';
+import { ADDRESS_RE, parseLimit, toCardListItem } from '@/lib/cards';
+import { listCards } from '@/lib/card-list';
+import { CONFIG, baseUrl, router, routerV2 } from '@/lib/server-config';
 import { registryRecords } from '@/lib/onchain-registry';
 import { heroCache, heroRows } from '@/lib/featured';
 import { safeStageSummaries } from '@/lib/call-logic';
@@ -55,28 +55,5 @@ export async function GET(req: NextRequest) {
   const cursor = sp.get('cursor') || undefined;
   if (cursor && !/^[0-9a-z]{4,16}$/.test(cursor)) return bad('invalid cursor');
 
-  const where: Prisma.BlinkWhereInput = {
-    AND: [
-      q ? { OR: [
-        { title: { contains: q, ...insensitive } as Prisma.StringFilter },
-        { description: { contains: q, ...insensitive } as Prisma.StringFilter },
-      ] } : {},
-      creator ? { creator: { in: addressVariants(creator) } } : {},
-      { deletedAt: null },
-    ],
-  };
-  const rows = await prisma.blink.findMany({
-    where,
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: limit + 1,
-    ...(cursor ? { cursor: { shortId: cursor }, skip: 1 } : {}),
-  });
-  const page = rows.slice(0, limit);
-  // Runs as every surface counts them (lib/card-runs.ts).
-  const byId = page.length ? await cardRunCounts() : new Map<string, number>();
-  const onchain = await registryRecords();
-  return json({
-    items: page.map((r) => toCardListItem(r, byId.get(r.shortId) ?? 0, { baseUrl, router, routerV2, onchain, partners: partnerSet() })),
-    nextCursor: rows.length > limit ? page[page.length - 1].shortId : null,
-  });
+  return json(await listCards({ q, creator, cursor, limit }));
 }

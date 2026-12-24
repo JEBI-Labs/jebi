@@ -1,4 +1,4 @@
-import { PRESETS, type Preset } from "@jebi/ui";
+import { PRESETS, type Preset } from "@jebi/ui/src/picture";
 
 /**
  * What a compose link may prefill besides `blocks=` (the landing composer, the featured-card
