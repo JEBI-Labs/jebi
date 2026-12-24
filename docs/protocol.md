@@ -436,7 +436,8 @@ After a stage confirms, the reference renderers send `POST /api/points/claim
 the receipt on the stage's chain and credits MOI only for a successful transaction mined after the
 card was created that is provably this card's call: the router event naming this card, stage
 target and selector, or, for a direct stage, calldata re-derived from the card for the sender.
-`409` means the receipt is not visible yet: retry with back-off. Values: +10 to the executor, +5 to
+`409` means there is no receipt from a sealed block yet (a Flashblocks preconfirmation does not
+count): retry with back-off. Values: +10 to the executor, +5 to
 the creator when someone else runs the card, and +20 to the creator once per card on its first
 verified run by someone else; daily caps apply. Full rules: [registry.md](./registry.md#moi-points).
 

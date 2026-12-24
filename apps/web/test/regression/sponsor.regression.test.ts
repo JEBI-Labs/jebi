@@ -246,4 +246,42 @@ describe('REGRESSION relayer transaction lifecycle (web audit: nonce wedge, prod
     expect(r.rows[1]).toMatchObject({ status: 'mined', txHash: h1 });
     expect(bumpFees(100n, 10n, 1000n)).toEqual({ maxFeePerGas: 126n, maxPriorityFeePerGas: 13n });
   });
+
+  it('a preconfirmed or unreadable receipt settles nothing, and the row is neither replaced, marked stuck nor dropped', async () => {
+    const opts: Parameters<typeof relayerWorld>[0] = {};
+    const r = relayerWorld(opts);
+    const settled: string[] = [];
+    r.d.store.settle = async (_id, s) => { settled.push(s); };
+    const hash = await sendRelayed({ ...req, refId: 'call1' }, r.d);
+    const chain = r.d.chain as { receipt: typeof r.d.chain.receipt };
+    chain.receipt = async () => 'preconfirmed';
+    expect(await reconcile(r.d)).toEqual({ settled: 0, replaced: 0, stuck: 0 });
+    // Long past the replacement window, with the nonce already used on chain.
+    opts.minedNonce = 1;
+    r.advance(DEFAULT_RELAYER_TX.stuckSeconds * 10);
+    await reconcile(r.d);
+    chain.receipt = async () => { throw new Error('rpc down'); };
+    await reconcile(r.d);
+    expect(r.rows[0]).toMatchObject({ status: 'sent', attempts: 1, txHash: hash });
+    expect(r.broadcast).toHaveLength(1);
+    expect(settled).toEqual([]);
+    // It then seals as reverted: that is the recorded outcome.
+    chain.receipt = async () => 'reverted';
+    await reconcile(r.d);
+    expect(r.rows[0].status).toBe('reverted');
+    expect(settled).toEqual(['reverted']);
+  });
+
+  it('mined between the receipt read and the nonce read: settled, not dropped; a nonce used elsewhere is still dropped', async () => {
+    for (const [late, status] of [['success', 'mined'], ['preconfirmed', 'sent'], [null, 'failed']] as const) {
+      const r = relayerWorld({ minedNonce: 1 });
+      await sendRelayed(req, r.d);
+      r.advance(DEFAULT_RELAYER_TX.stuckSeconds + 1);
+      let reads = 0;
+      (r.d.chain as { receipt: typeof r.d.chain.receipt }).receipt = async () => (reads++ === 0 ? null : late);
+      await reconcile(r.d);
+      expect(r.rows[0].status).toBe(status);
+      expect(r.broadcast).toHaveLength(1);
+    }
+  });
 });

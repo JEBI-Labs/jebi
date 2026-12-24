@@ -7,6 +7,7 @@ import { CHAIN_ID } from '@jebi/core';
 import { prisma } from './db';
 import { CONFIG, giwaClient } from './server-config';
 import { relayerAccount } from './relayer';
+import { lookupReceipt } from './sealed-receipt';
 import { prismaRelayerDeps, prismaRelayerStore, reconcile, type QueueHealth, type RelayerChain, type RelayerDeps } from './relayer-tx';
 
 export const relayerChain: RelayerChain = {
@@ -16,12 +17,8 @@ export const relayerChain: RelayerChain = {
   baseFee: async () => (await giwaClient.getBlock({ blockTag: 'latest' })).baseFeePerGas ?? 0n,
   sendRaw: (serialized) => giwaClient.sendRawTransaction({ serializedTransaction: serialized }),
   receipt: async (hash) => {
-    try {
-      return (await giwaClient.getTransactionReceipt({ hash })).status;
-    } catch (e) {
-      if (/could not be found|not found/i.test(String((e as Error)?.message))) return null;
-      throw e;
-    }
+    const r = await lookupReceipt(giwaClient, hash);
+    return r.state === 'sealed' ? r.receipt.status : r.state === 'preconfirmed' ? 'preconfirmed' : null;
   },
 };
 

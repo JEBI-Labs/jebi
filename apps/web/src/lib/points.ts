@@ -4,7 +4,8 @@
  * the one-claim-per-transaction rule and the daily limits are in lib/points-ledger.ts.
  *
  * A claim is bound to the card (web audit M-2, M-3, V2-04):
- *  - every claimed transaction succeeded and was mined AFTER the card was created;
+ *  - every claimed transaction succeeded in a SEALED block (a Flashblocks preconfirmed receipt is
+ *    "not available yet": lib/sealed-receipt.ts) mined AFTER the card was created;
  *  - a ROUTED stage is evidenced only by the JebiRouter's own event (emitter = router) that names
  *    this card's `cardId`, the stage's target, the stage's selector (CallRouted / TokenCallRouted,
  *    with the block's tokenIn) or a `Paid` to the stage's recipient, sent by the executor, and —
@@ -51,6 +52,7 @@ import {
   quotedArgs,
 } from '@jebi/core';
 import { stageTargets, isStageTarget, CallError, type BlinkRow, type StageTarget } from './call-logic';
+import { lookupReceipt, type ReceiptLookup } from './sealed-receipt';
 
 export class PointsError extends Error {
   constructor(msg: string, public status = 400) { super(msg); }
@@ -64,11 +66,11 @@ type Log = { address: string; topics?: readonly string[]; data?: string };
 export interface ReceiptClient {
   getTransactionReceipt(args: { hash: `0x${string}` }): Promise<{
     status: 'success' | 'reverted'; from: string; to: string | null;
-    blockNumber?: bigint;
+    blockHash?: `0x${string}` | null;
     logs?: ReadonlyArray<Log>;
   }>;
   getTransaction(args: { hash: `0x${string}` }): Promise<{ input: `0x${string}`; to: string | null; from?: string; value?: bigint }>;
-  getBlock?(args: { blockNumber: bigint }): Promise<{ timestamp: bigint }>;
+  getBlock(args: { blockHash: `0x${string}` }): Promise<{ timestamp: bigint }>;
 }
 
 export interface VerifiedExecution {
@@ -85,12 +87,6 @@ export interface VerifiedExecution {
 
 const TX_RE = /^0x[0-9a-fA-F]{64}$/;
 export const ACCOUNT_RE = /^0x[0-9a-fA-F]{40}$/;
-
-function isNotFound(e: unknown): boolean {
-  const name = (e as { name?: string })?.name ?? '';
-  const msg = (e as Error)?.message ?? '';
-  return /NotFound/.test(name) || /could not be found|not found/i.test(msg);
-}
 
 /** Card-creation bonus (+20 to the creator), credited once per card on its first verified run by someone else. */
 export function cardCreateCredit(creator: string): Credit {
@@ -592,29 +588,28 @@ function matchRoutedProgram(m: StageModel, tx: { input: Hex; value?: bigint }, a
 // Receipts
 // ---------------------------------------------------------------------------
 
-async function fetchReceipt(client: ReceiptClient, hash: `0x${string}`) {
+type Receipt = Awaited<ReturnType<ReceiptClient['getTransactionReceipt']>>;
+type Block = Awaited<ReturnType<ReceiptClient['getBlock']>>;
+
+/**
+ * The sealed receipt and its block. A preconfirmed receipt is "not yet" whatever its status says,
+ * so the clients retry (409); a failed RPC request is a 502.
+ */
+async function fetchReceipt(client: ReceiptClient, hash: `0x${string}`): Promise<{ receipt: Receipt; block: Block }> {
+  let r: ReceiptLookup<Receipt, Block>;
   try {
-    return await client.getTransactionReceipt({ hash });
-  } catch (e) {
-    if (isNotFound(e)) throw new PointsError('transaction receipt not available yet — retry shortly', 409);
+    r = await lookupReceipt(client, hash);
+  } catch {
     throw new PointsError('rpc error reading the receipt', 502);
   }
+  if (r.state !== 'sealed') throw new PointsError('transaction receipt not available yet — retry shortly', 409);
+  return r;
 }
 
 /** The transaction must be mined after the card existed (no claiming old transactions). */
-async function assertAfterCreation(client: ReceiptClient, receipt: { blockNumber?: bigint }, createdAt: Date | undefined) {
+function assertAfterCreation(block: Block, createdAt: Date | undefined) {
   if (!createdAt) return;
-  if (receipt.blockNumber === undefined || !client.getBlock) throw new PointsError('cannot tell when the transaction was mined', 502);
-  let ts: bigint;
-  try {
-    ts = (await client.getBlock({ blockNumber: BigInt(receipt.blockNumber) })).timestamp;
-  } catch (e) {
-    // GIWA's RPC serves the receipt of a flashblock-preconfirmed transaction before its block can
-    // be read: that is "not yet", not a failure, so the clients retry (they retry on 409 only).
-    if (isNotFound(e)) throw new PointsError('transaction receipt not available yet — retry shortly', 409);
-    throw new PointsError('rpc error reading the block', 502);
-  }
-  const minedAt = new Date(Number(ts) * 1000);
+  const minedAt = new Date(Number(block.timestamp) * 1000);
   if (minedAt < createdAt) throw new PointsError('this transaction was mined before the card was created');
   return minedAt;
 }
@@ -641,7 +636,7 @@ export interface VerifyArgs {
 
 /**
  * Verifies that `txHash` executed (one stage of) this card and returns the credits to write.
- * Throws PointsError: 400 bad input / mismatch / revert, 409 receipt not yet available, 502 RPC failure.
+ * Throws PointsError: 400 bad input / mismatch / revert, 409 no sealed receipt yet, 502 RPC failure.
  */
 export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecution> {
   const { blink } = args;
@@ -655,7 +650,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
 
   const chainIds = [...new Set(models.map((m) => m.t.chainId))];
   if (!chainIds.some((id) => args.clientFor(id))) throw new PointsError(`unsupported chain ${chainIds.join(', ')}`);
-  let receipt: Awaited<ReturnType<ReceiptClient['getTransactionReceipt']>> | undefined;
+  let found: Awaited<ReturnType<typeof fetchReceipt>> | undefined;
   let client: ReceiptClient | undefined;
   let chainId = chainIds[0];
   let pending = false;
@@ -663,7 +658,7 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
     const c = args.clientFor(id);
     if (!c) continue;
     try {
-      receipt = await fetchReceipt(c, hash);
+      found = await fetchReceipt(c, hash);
       client = c;
       chainId = id;
       break;
@@ -672,9 +667,10 @@ export async function verifyExecution(args: VerifyArgs): Promise<VerifiedExecuti
       throw e;
     }
   }
-  if (!receipt || !client) throw new PointsError(pending ? 'transaction receipt not available yet — retry shortly' : 'transaction not found', 409);
+  if (!found || !client) throw new PointsError(pending ? 'transaction receipt not available yet — retry shortly' : 'transaction not found', 409);
+  const { receipt, block } = found;
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
-  const minedAt = await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+  const minedAt = assertAfterCreation(block, args.createdAt ?? blink.createdAt);
 
   const to = (receipt.to ?? '').toLowerCase();
   const from = receipt.from.toLowerCase();
@@ -785,11 +781,11 @@ export async function verifyBatchExecution(args: Omit<VerifyArgs, 'stage' | 'spo
 
   const client = args.clientFor(chainId);
   if (!client) throw new PointsError(`unsupported chain ${chainId}`);
-  const receipt = await fetchReceipt(client, hash);
+  const { receipt, block } = await fetchReceipt(client, hash);
   if (receipt.status !== 'success') throw new PointsError('transaction reverted');
   const executor = receipt.from.toLowerCase();
   if ((receipt.to ?? '').toLowerCase() !== executor) throw new NotABatchError('transaction is not a batch sent to the sender’s own account');
-  const minedAt = await assertAfterCreation(client, receipt, args.createdAt ?? blink.createdAt);
+  const minedAt = assertAfterCreation(block, args.createdAt ?? blink.createdAt);
 
   const logs = (receipt.logs ?? []) as Log[];
   const used = new Set<number>();

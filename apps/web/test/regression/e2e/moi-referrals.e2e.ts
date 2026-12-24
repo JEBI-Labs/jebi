@@ -148,7 +148,7 @@ describe('MOI referrals with PostgreSQL', () => {
       icon: `${origin}/card-icon.png`, params: JSON.stringify({ recipient: creator.address }), legacy: true,
       createdAt: new Date(Date.now() - 60_000),
     } });
-    const receipt = { status: 'success', from: invitee.address, to: creator.address, blockNumber: 123n } as const;
+    const receipt = { status: 'success', from: invitee.address, to: creator.address, blockHash: `0x${'b1'.repeat(32)}` } as const;
     const timestamp = BigInt(Math.ceil(Date.now() / 1000) + 1);
     receiptClient = {
       getTransactionReceipt: async () => receipt,

@@ -142,8 +142,9 @@ describe('points for a sponsored tx', () => {
   const TX = `0x${'ee'.repeat(32)}` as const;
   // The relayed transaction carries mint(signer); an ordinary one mint(sender).
   const client = (from: string, to: string = user.address): ReceiptClient => ({
-    getTransactionReceipt: vi.fn(async () => ({ status: 'success' as const, from, to: JEBI_NFT_ADDRESS })),
+    getTransactionReceipt: vi.fn(async () => ({ status: 'success' as const, from, to: JEBI_NFT_ADDRESS, blockHash: `0x${'b1'.repeat(32)}` as const })),
     getTransaction: vi.fn(async () => ({ input: buildMintTx({ nftContract: JEBI_NFT_ADDRESS, account: to }).data, to: JEBI_NFT_ADDRESS, from })),
+    getBlock: vi.fn(async () => ({ timestamp: 0n })),
   });
 
   it('credits the signer recorded for the relayed tx, not the relayer', async () => {

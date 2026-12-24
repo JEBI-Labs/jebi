@@ -77,7 +77,7 @@ async function post(blink: BlinkRow, query: Record<string, string>, runner: Hex,
 }
 
 const receiptOf = (runner: Hex, sent: Call, logs: SimLog[], batch = false): ReceiptClient => ({
-  getTransactionReceipt: async () => ({ status: 'success', from: runner, to: batch ? runner : sent.to, blockNumber: 1n, logs }),
+  getTransactionReceipt: async () => ({ status: 'success', from: runner, to: batch ? runner : sent.to, blockHash: `0x${'b1'.repeat(32)}`, logs }),
   getTransaction: async () => ({ input: sent.data, to: sent.to, from: runner, value: BigInt(sent.value ?? '0x0') }),
   getBlock: async () => ({ timestamp: nowS() }),
 });

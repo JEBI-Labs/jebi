@@ -116,8 +116,9 @@ describe('token routing — POST', () => {
 
 function mockClient(receipt: unknown, tx?: unknown): ReceiptClient {
   return {
-    getTransactionReceipt: vi.fn(async () => receipt as Awaited<ReturnType<ReceiptClient['getTransactionReceipt']>>),
+    getTransactionReceipt: vi.fn(async () => ({ blockHash: `0x${'b1'.repeat(32)}`, ...(receipt as object) }) as Awaited<ReturnType<ReceiptClient['getTransactionReceipt']>>),
     getTransaction: vi.fn(async () => tx as Awaited<ReturnType<ReceiptClient['getTransaction']>>),
+    getBlock: vi.fn(async () => ({ timestamp: 0n })),
   };
 }
 

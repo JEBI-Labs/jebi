@@ -8,6 +8,7 @@ import { relayerAccount } from '@/lib/relayer';
 import { relayerDeps } from '@/lib/relayer-runtime';
 import { sendRelayed } from '@/lib/relayer-tx';
 import { withLock } from '@/lib/reservation';
+import { lookupReceipt } from '@/lib/sealed-receipt';
 import { paymaster, uopKey, userOpDeps } from '@/lib/paymaster-deps';
 import { handleBundlerRpc, type BundlerDeps } from '@/lib/bundler';
 import { RpcError } from '@/lib/erc7677';
@@ -50,10 +51,12 @@ function deps(): BundlerDeps | undefined {
       const r = await prisma.sponsoredCall.findUnique({ where: { userOpHash: hash.toLowerCase() } });
       return r?.txHash ? { txHash: r.txHash as Hex } : null;
     },
+    // null (still pending for the wallet, which polls) until the block is sealed.
     receipt: async (txHash) => {
       try {
-        const rc = await giwaClient.getTransactionReceipt({ hash: txHash });
-        return JSON.parse(JSON.stringify(rc, (_k, v) => (typeof v === 'bigint' ? `0x${v.toString(16)}` : v)));
+        const r = await lookupReceipt(giwaClient, txHash);
+        if (r.state !== 'sealed') return null;
+        return JSON.parse(JSON.stringify(r.receipt, (_k, v) => (typeof v === 'bigint' ? `0x${v.toString(16)}` : v)));
       } catch {
         return null;
       }

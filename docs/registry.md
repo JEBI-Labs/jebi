@@ -630,7 +630,9 @@ credit) and `PointClaim` (one row per credited transaction, primary key `txHash`
 credits exactly one card, once**). Claims are written in one locked transaction (`lib/points-ledger.ts`).
 
 `POST /api/points/claim` `{ shortId, txHash, stage? }` fetches the receipt on the stage's chain and
-requires `status: success` and that the block was mined **after the card was created**. Then:
+requires `status: success` and that the block was mined **after the card was created**. The receipt
+counts only when `eth_getBlockByHash` finds its block: a Flashblocks preconfirmed receipt has a
+provisional block hash and can still change, so it is `409` (retry) until the block is sealed. Then:
 
 - **routed stage** (`to` = JebiRouter): the router's own event must name this card's `cardId`, the
   stage's target and selector (`CallRouted`, or `TokenCallRouted` with the block's `tokenIn`), or be a
@@ -657,7 +659,7 @@ requires `status: success` and that the block was mined **after the card was cre
 - a transaction sent by the relayer (sponsored) is credited to the signer recorded for it.
 
 Without `stage`, any matching stage counts. Repeats return `alreadyClaimed: true`; the same
-transaction against another card is `409`. Errors: `409` receipt not yet available (retry), `400`
+transaction against another card is `409`. Errors: `409` no sealed receipt yet (retry), `400`
 reverted / mismatch / bad input, `404` unknown card, `429` rate limited, `502` RPC failure. The
 response may list `capped` reasons when a daily limit reduced the credit. The card page and the
 extension claim automatically after a confirmed tx and retry on 409.
