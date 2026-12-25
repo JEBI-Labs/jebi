@@ -100,6 +100,13 @@ export function isUserRejection(err: unknown): boolean {
   return /user rejected|user denied/i.test(message);
 }
 
+/** Wallets may report a pending approval by code or only in the message. */
+export function isWalletRequestPending(err: unknown): boolean {
+  if ((err as { code?: number })?.code === -32002) return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return /(?:wallet_requestPermissions|eth_requestAccounts).*already pending/i.test(message);
+}
+
 /** Wallet events (`accountsChanged`, `chainChanged`) forwarded by the page script. Returns an unsubscribe. */
 export function onBridgeEvent(listener: (event: string, payload: unknown) => void): () => void {
   const onMessage = (ev: MessageEvent) => {

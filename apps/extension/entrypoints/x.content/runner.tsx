@@ -19,7 +19,7 @@ import { Callout, toast } from './ui/kit';
 import { useIcon } from './icons';
 import {
   atomicBatchSupported, balanceOf, connectWallet, rpcRead, sendCalls, sendTx, signTypedData, switchChain, tokenBalanceOf, useWallet,
-  waitForCalls, waitForReceipt,
+  waitForCalls, waitForReceipt, WalletConnectionPendingError,
 } from './wallet';
 
 /**
@@ -32,6 +32,7 @@ export type RunnerHelp =
   | { kind: 'wrong-network'; chainId: number }
   | { kind: 'insufficient-funds'; chainId: number; afterBridge: boolean }
   | { kind: 'no-wallet' }
+  | { kind: 'wallet-connection-pending'; message: string }
   | { kind: 'rpc'; message: string }
   /** The relayer answered "paused" after the signature: nothing was sent; the next press pays as usual. */
   | { kind: 'sponsor-paused'; message: string }
@@ -409,6 +410,11 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
           setHelp({ kind: 'no-wallet' });
           return;
         }
+        if (err instanceof WalletConnectionPendingError) {
+          setState({ phase: 'idle' });
+          setHelp({ kind: 'wallet-connection-pending', message: err.message });
+          return;
+        }
         if (isInsufficientFunds(err)) {
           setState({ phase: 'idle' });
           setHelp({ kind: 'insufficient-funds', chainId: stageChainId, afterBridge: arrivingFrom !== null });
@@ -516,6 +522,13 @@ function HelpNote({ help }: { help: NonNullable<RunnerHelp> }) {
     return (
       <Callout tone="warn" title={`Switch your wallet to ${chainName(help.chainId)}`} testId="help-wrong-network">
         This step runs on {chainName(help.chainId)}. Approve the network switch in your wallet, then press the button again.
+      </Callout>
+    );
+  }
+  if (help.kind === 'wallet-connection-pending') {
+    return (
+      <Callout tone="warn" title="Wallet approval pending" testId="help-wallet-pending">
+        {help.message}
       </Callout>
     );
   }
