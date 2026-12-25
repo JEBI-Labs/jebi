@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ImageError, MAX_IMAGE_BYTES, SESSION_HEADER, decodeSessionHeader, handleUpload, readBodyCapped } from '@/lib/images';
 import { uploadDeps } from '@/lib/image-deps';
+import { HttpError, rateLimit } from '@/lib/http';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,8 @@ export async function POST(req: NextRequest) {
   try {
     const deps = uploadDeps(req.nextUrl.origin);
     if (!deps.config.uploads) throw new ImageError(404, 'disabled', 'Uploads are off on this server. Pick a preset.');
+    // Before the session check, which asks the RPC when the signer may be a contract wallet.
+    rateLimit(req, 'images', 'write');
     // Refuse a declared oversize body before reading any of it; the read itself is capped too.
     const declared = Number(req.headers.get('content-length') ?? '');
     if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) throw new ImageError(413, 'too_large', `The picture is larger than ${MAX_IMAGE_BYTES / 1024} KB.`);
@@ -32,6 +35,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(await handleUpload(session, bytes, deps), { headers: NO_STORE });
   } catch (e) {
     if (e instanceof ImageError) return errorResponse(e);
+    if (e instanceof HttpError) return NextResponse.json({ error: e.message, code: 'rate_limited' }, { status: e.status, headers: { ...NO_STORE, ...e.headers } });
     console.error('[images] upload failed', e instanceof Error ? e.name : 'unknown');
     return NextResponse.json({ error: 'The picture could not be saved. Try again.', code: 'failed' }, { status: 500, headers: NO_STORE });
   }

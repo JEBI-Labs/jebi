@@ -589,13 +589,13 @@ export const GROUPS: Group[] = [
   "mime": "image/webp", "size": 19614, "width": 1024, "height": 768,
   "perWallet": 10, "remaining": 9
 }`,
-        responseNotes: ["Errors carry { error, code } with code session, disabled, too_large, invalid, wallet_cap, global_cap or cooldown; 429s also send Retry-After."],
+        responseNotes: ["Errors carry { error, code } with code session, disabled, too_large, invalid, wallet_cap, global_cap, cooldown or rate_limited; 429s also send Retry-After."],
         errors: [
           { status: "401", when: "session: \"Sign the image session with your wallet first.\"" },
           { status: "404", when: "disabled" },
           { status: "413", when: "too_large" },
           { status: "415", when: "invalid (not an accepted image)" },
-          { status: "429", when: "wallet_cap, global_cap, cooldown" },
+          { status: "429", when: "wallet_cap, global_cap, cooldown, rate_limited" },
         ],
         rate: "images",
         curl: `curl -X POST $BASE/api/images \\

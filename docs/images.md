@@ -96,10 +96,10 @@ the signer (ecrecover); contract wallets fall back to ERC-1271/6492 via GIWA (`v
 - Header: `X-Jebi-Image-Session`.
 - `200 { id, url, mime, size, width, height, perWallet, remaining }`
 - Errors `{ error, code, retryAfter?, perWallet?, remaining? }`: `401 session`, `404 disabled`
-  (`JEBI_IMAGE_UPLOADS=false`), `413 too_large`, `415 invalid`, `429 wallet_cap | global_cap | cooldown`
-  (with `Retry-After`).
+  (`JEBI_IMAGE_UPLOADS=false`), `413 too_large`, `415 invalid`, `429 wallet_cap | global_cap | cooldown |
+  rate_limited` (with `Retry-After`).
 
-Order: flag → declared `Content-Length` > 400 KB refused before reading → session → body read with a
+Order: flag → requests per IP (`JEBI_RATE_LIMIT_WRITE_PER_MIN`) → declared `Content-Length` > 400 KB refused before reading → session → body read with a
 hard 400 KB cap (the stream is cancelled at the first byte over) → validation → caps + insert.
 
 ### Validation (`validateImage`, `apps/web/src/lib/images.ts`)
