@@ -20,7 +20,7 @@ function rateText(rate: Endpoint["rate"]): string {
   const rl = CONFIG.rateLimits;
   if (rate === "none") return "No per-request limit.";
   if (rate === "health") return "30 requests per minute per IP.";
-  if (rate === "images") return "Uploads per wallet and overall per UTC day, and a short cool-down between two uploads from one wallet (see GET /api/images/config).";
+  if (rate === "images") return "Requests per IP per minute, uploads per wallet and overall per UTC day, and a short cool-down between two uploads from one wallet (see GET /api/images/config).";
   if (!rl.enabled) return "Rate limiting is off on this server.";
   const ip = (kind: "read" | "write") => `${kind === "read" ? rl.readPerMinute : rl.writePerMinute} per minute per IP`;
   switch (rate) {
