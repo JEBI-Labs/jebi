@@ -167,7 +167,8 @@ migrations, all additive: `20261129150000_sponsored_call` (`SponsoredCall`),
 `20261129180000_uploaded_image`, and `20261130100000_security_hardening` (web audit fixes: card
 proof columns on `Blink` with every existing card marked `legacy`; `SponsoredCall.kind`; the
 `PointClaim` table, back-filled from existing execute credits; a partial unique index making the
-creation bonus once per card; the `RelayerTx` table). Locally:
+creation bonus once per card; the `RelayerTx` table), up to `20261228120000_chat_run` (`ChatRun` and
+`ChatRunStep`: runs started from a chat app, deleted after a day). Locally:
 
 ```bash
 pnpm install
@@ -389,7 +390,8 @@ of its own: the server stores nothing about a passkey.
 1. Put the v0.9 paymaster and submission live first (above). `JEBI_PAYMASTER_V09_REQUIRE_DOJANG` stays
    `false`: with `true`, the dialog tells every new visitor that JEBI pays only for Dojang-verified accounts.
 2. On staging, set `JEBI_PASSKEY=true`. The RP ID is the host of `NEXT_PUBLIC_BASE_URL`; passkeys made on
-   one host do not work on another. Run the GOURD card from a real iPhone and a real Android phone.
+   one host do not work on another. Run the GOURD card from a real iPhone and a real Android phone, once
+   from its card page and once from a chat app (Run in the chat opens `/b/{card}/run`).
 3. In production, check that `NEXT_PUBLIC_BASE_URL` is `https://jebi.app`, set `JEBI_PASSKEY=true` and
    restart. `GET /api/health` shows `features.passkey: true`. Never change `JEBI_PASSKEY_RP_ID` later:
    every existing account would become unreachable from the site.

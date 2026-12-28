@@ -100,6 +100,11 @@ export default function ChatAppsPage() {
             The card appears in the chat if your app can show it. If not, you get its link. To make a card, you get a link
             to the <Link className="link" href="/compose">composer</Link> with everything filled in: check it, then sign to publish.
           </p>
+          <p>
+            To run a card, type the amount on it if it asks for one and choose <B>Run on jebi.app</B>. Check the card
+            there and sign with your wallet. When you come back, the card in the chat shows each finished step and its
+            transaction.
+          </p>
         </Section>
 
         <Section n={5} id="safety" title="Before you sign">

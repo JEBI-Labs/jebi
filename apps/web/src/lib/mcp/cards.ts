@@ -1,5 +1,6 @@
 /** One published card, and its runs, as the MCP tools show them. */
 import { blockCreatorParams, blockRegistry, checkDojang, type CallGetResponse, type CallParameter } from '@jebi/core';
+import { amountFieldOf } from '@jebi/ui/src/amount';
 import { cardAmount, cardKind } from '@jebi/ui/src/kind';
 import { jebiPicture } from '@jebi/ui/src/picture';
 import { chainName } from '../../app/_lib/site';
@@ -9,6 +10,8 @@ import { JEBI_ORIGINS } from '../cards';
 import { prisma } from '../db';
 import { registryRecords } from '../onchain-registry';
 import { isPartner } from '../partners';
+import { passkeyOffer } from '../passkey';
+import { relayerAddress } from '../relayer';
 import { baseUrl, demoAttestations, giwaClient, router, routerV2 } from '../server-config';
 import { statsSnapshotWithin } from '../stats-source';
 
@@ -61,6 +64,10 @@ export interface CardView {
   allBlocksVerified: boolean;
   warning: string | null;
   steps: CardStep[];
+  /** The one amount the first step asks for: it can be typed in the chat and is filled in on the signing page. */
+  firstAmount: { unit: string | null; decimals: number; required: boolean } | null;
+  /** The card can be run with a passkey, without a wallet or gas (only while JEBI_PASSKEY is on). */
+  passkey: boolean;
   runs: number;
   publishedAt: string;
   testnet: true;
@@ -116,10 +123,11 @@ export async function readCard(card: string): Promise<CardView> {
     cardRunCount(shortId),
   ]);
   const partner = isPartner(blink.creator);
-  const at = (stage: number) => toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, partner, stage, router, routerV2, onchain });
+  const at = (stage: number) => toGetResponse(blink, { baseUrl, dojang, signed: !blink.legacy, partner, stage, router, routerV2, onchain, sponsor: !!relayerAddress });
   const meta = at(0);
   const stages = meta.stages ?? [];
   const verified = meta.trust?.blocksVerified ?? false;
+  const amounts = (meta.links.calls[0]?.parameters ?? []).flatMap((p) => amountFieldOf(meta, 0, p) ?? []);
   const chosen = jebiPicture(meta.icon, [baseUrl]);
   return {
     shortId, url: `${baseUrl}/b/${shortId}`, kind: cardKind(meta).label,
@@ -139,6 +147,8 @@ export async function readCard(card: string): Promise<CardView> {
         approvals: (s.approve ?? []).map((a) => ({ token: a.symbol, spender: a.spender, spenderName: a.spenderName })),
       };
     }),
+    firstAmount: amounts.length === 1 ? { unit: amounts[0].unit, decimals: amounts[0].decimals, required: amounts[0].required } : null,
+    passkey: passkeyOffer(blink, meta)?.runnable ?? false,
     runs, publishedAt: blink.createdAt.toISOString(), testnet: true,
   };
 }

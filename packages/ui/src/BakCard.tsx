@@ -43,6 +43,8 @@ export interface BakCardProps {
    * action when the step has no presets. Only offered while idle.
    */
   onSkip?: () => void;
+  /** What the inputs start with, keyed `${stage}:${name}` (an amount typed before the card opened). The runner can change it. */
+  initialValues?: Record<string, string>;
   /** Optional on-chain/reputation figures, shown as one muted line under the meta line. */
   stats?: Array<{ label: string; value: string }>;
 
@@ -206,14 +208,14 @@ export function BakCard({
   showStages, skipped, showTrust, showCommission, preview, buttonLabel, notice, txUrl,
   batch, onExecuteBatch,
   variant = 'compact', pictureBase, picture, imageOrigins, fill, openHref, onOpen, lit, amount, sponsored, creatorName, points, inert, lazy,
-  getBalance,
+  getBalance, initialValues,
 }: BakCardProps) {
   const sponsoredView = !!sponsored || /\bsponsored\b/i.test(amount ?? '');
   const action = meta.links.calls[0];
   const parameters = action?.parameters ?? [];
   // Typed values, always keyed `${stage}:${name}` (single step or batch alike), so the runner's
   // batch plan arriving or being withdrawn while idle never drops what was typed.
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => ({ ...initialValues }));
   const [iconFailed, setIconFailed] = useState(false);
   // 0: the chosen picture; 1: it failed, the call-type photograph instead; 2: that failed too.
   const [photoFailed, setPhotoFailed] = useState(0);

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createMcpHandler } from '@modelcontextprotocol/server';
+import { RUN_ID_RE } from '@/lib/chat-run';
 import { HttpError, clientIp, rateLimit, readJson } from '@/lib/http';
 import { logError, logEvent } from '@/lib/log';
 import { limiter } from '@/lib/rate-limit';
@@ -24,6 +25,16 @@ const handler = createMcpHandler(createJebiMcpServer, {
  * Tool calls, which reach the database, also count against the plain read limit.
  */
 const MESSAGE_ALLOWANCE = 5;
+
+/**
+ * The card in a chat asks every few seconds how its run went, from the chat app's shared address. That is
+ * one read by primary key, so it counts per run and not against everyone's tool calls.
+ */
+const RUN_CHECKS_PER_MINUTE = 30;
+function runAsked(params: unknown): string | null {
+  const p = params as { name?: unknown; arguments?: { run?: unknown } } | null | undefined;
+  return p?.name === 'run_result' && typeof p.arguments?.run === 'string' && RUN_ID_RE.test(p.arguments.run) ? p.arguments.run : null;
+}
 
 const rpcError = (req: Request, status: number, code: number, message: string, extra: Record<string, string> = {}, id: unknown = null) =>
   NextResponse.json({ jsonrpc: '2.0', error: { code, message }, id }, { status, headers: { ...mcpHeaders(req.headers.get('origin')), ...extra } });
@@ -51,9 +62,14 @@ export async function POST(req: NextRequest) {
     }
     const body = await readJson(req);
     // Clients on protocol 2025-03-26 may send a batch: every call in it counts.
-    const messages = (Array.isArray(body) ? body : [body]) as { id?: unknown; method?: unknown }[];
+    const messages = (Array.isArray(body) ? body : [body]) as { id?: unknown; method?: unknown; params?: unknown }[];
     if (!Array.isArray(body)) id = (body as { id?: unknown } | null)?.id ?? null;
-    for (const m of messages) if (m?.method === 'tools/call') rateLimit(req, 'mcp-call', 'read');
+    for (const m of messages) {
+      if (m?.method !== 'tools/call') continue;
+      const run = runAsked(m.params);
+      if (!run) rateLimit(req, 'mcp-call', 'read');
+      else if (rl.enabled && !limiter.hit(`mcp-run:${run}`, RUN_CHECKS_PER_MINUTE).ok) throw new HttpError(429, 'too many requests: slow down and retry in a minute', { 'Retry-After': '30' });
+    }
 
     const res = await handler.fetch(req, { parsedBody: body });
     const headers = new Headers(res.headers);

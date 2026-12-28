@@ -33,7 +33,7 @@ const STATES: ViewState[] = [
   ...(['create', 'find', 'prepare', 'sign', 'send'] as const).map((step) => ({ at: 'working' as const, step })),
   { at: 'limit', account, message: 'Used up.' }, { at: 'waiting', account, other: false }, { at: 'waiting', account, other: true },
   { at: 'unknown', account, other: false, over: false }, { at: 'unknown', account, other: false, over: true },
-  { at: 'done', account, txHash: TX, other: false }, { at: 'done', account, txHash: TX, other: true }, { at: 'failed', account, message: 'No.' }, { at: 'failed', account, message: 'No.', txHash: TX },
+  { at: 'done', account, txHash: TX, opHash: TX, other: false }, { at: 'done', account, txHash: TX, opHash: TX, other: true }, { at: 'failed', account, message: 'No.' }, { at: 'failed', account, message: 'No.', txHash: TX },
 ];
 
 describe('the dialog', () => {
@@ -64,7 +64,7 @@ describe('the dialog', () => {
     expect(h).not.toMatch(/Run with passkey|Start again|Try again/);
     expect(html({ at: 'waiting', account, other: false })).not.toContain('<button');
   });
-  it('success links to the transaction', () => expect(html({ at: 'done', account, txHash: TX, other: false })).toContain(`/tx/${TX}`));
+  it('success links to the transaction', () => expect(html({ at: 'done', account, txHash: TX, opHash: TX, other: false })).toContain(`/tx/${TX}`));
   it('a prompt that was closed is announced', () => expect(html({ at: 'start', note: 'Closed.' })).toMatch(/role="alert"[^>]*>.*Closed\./));
 });
 

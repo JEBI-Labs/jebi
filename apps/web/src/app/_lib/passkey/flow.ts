@@ -28,7 +28,7 @@ export type PasskeyState =
   | { at: "waiting"; account: Hex; other: boolean }
   /** `over`: the account has moved on, so the old run can no longer happen; it may have happened. */
   | { at: "unknown"; account: Hex; other: boolean; over: boolean }
-  | { at: "done"; account: Hex; txHash: Hex; other: boolean }
+  | { at: "done"; account: Hex; txHash: Hex; opHash: Hex; other: boolean }
   | { at: "failed"; account: Hex; message: string; txHash?: Hex };
 
 export interface ChainReads {
@@ -178,7 +178,7 @@ export function createPasskeyFlow(deps: FlowDeps) {
     const s = await service.status(p.hash).catch(() => ({ state: "unknown" as const }));
     if (s.state === "sealed") {
       store.savePending(null);
-      set(s.success ? { at: "done", account: p.account, txHash: s.transactionHash, other }
+      set(s.success ? { at: "done", account: p.account, txHash: s.transactionHash, opHash: p.hash, other }
         : { at: "failed", account: p.account, txHash: s.transactionHash, message: "The call failed on chain. It cost you nothing." });
       return true;
     }

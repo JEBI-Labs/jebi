@@ -44,7 +44,7 @@ describe('first run', () => {
     const account = accountOf(t.device.passkeys[0].key);
     expect(t.flow.state).toEqual({ at: 'review', account, isNew: true, note: undefined });
     await t.flow.run();
-    expect(await t.until('done')).toEqual({ at: 'done', account, txHash: TX, other: false });
+    expect(await t.until('done')).toEqual({ at: 'done', account, txHash: TX, opHash: expect.stringMatching(/^0x[0-9a-f]{64}$/), other: false });
     expect(prompts(t.device)).toEqual(['create', 'confirm']);
 
     const [op] = t.world.sent;
