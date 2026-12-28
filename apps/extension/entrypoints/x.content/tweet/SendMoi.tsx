@@ -15,7 +15,7 @@ type Step =
   | { kind: 'amount' }
   | { kind: 'message' }
   | { kind: 'wallet' }
-  | { kind: 'pending'; hash: string }
+  | { kind: 'pending'; hash: string; preconfirmed?: boolean }
   | { kind: 'done'; hash: string; amount: string };
 
 /**
@@ -72,10 +72,14 @@ export function SendMoi({ handle, resolution, onBack }: {
     const tx = buildTransferTx({ recipient: to, token: null, amountEth: amt });
     setStep({ kind: 'wallet' });
     try {
-      const { hash, outcome } = await transferOnGiwa(tx, (h) => setStep({ kind: 'pending', hash: h }));
+      const { hash, outcome } = await transferOnGiwa(
+        tx,
+        (hash) => setStep({ kind: 'pending', hash }),
+        (hash) => setStep({ kind: 'pending', hash, preconfirmed: true }),
+      );
       if (outcome === 'success') {
         setStep({ kind: 'done', hash, amount: amt });
-        toast({ tone: 'success', title: `Sent ${amt} ETH to @${handle}`, body: 'Confirmed on GIWA Sepolia.' });
+        toast({ tone: 'success', title: `Sent ${amt} ETH to @${handle}`, body: 'Block confirmed on GIWA Sepolia.' });
       }
       else {
         setStep({ kind: 'message' });
@@ -125,7 +129,7 @@ export function SendMoi({ handle, resolution, onBack }: {
             {step.kind === 'wallet' ? 'Confirm in your wallet…' : step.kind === 'pending' ? 'Confirming…' : `Send ${amount.trim()} ETH`}
           </button>
         </div>
-        {step.kind === 'pending' && <PendingStrip hash={step.hash} label="Waiting for GIWA Sepolia" />}
+        {step.kind === 'pending' && <PendingStrip hash={step.hash} label="Waiting for GIWA Sepolia" preconfirmed={step.preconfirmed} />}
       </div>
     );
   }

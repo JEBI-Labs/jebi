@@ -123,6 +123,19 @@ describe('BakCard', () => {
     expect(onExecute).toHaveBeenCalledWith(meta.links.calls[0], { amount: '0.5' });
   });
 
+  it('shows preconfirmation as pending and gates rewards and continuation on the confirmed state', () => {
+    const txHash = '0xabc';
+    const props = { meta, onExecute: vi.fn(), onRetry: vi.fn(), onNext: vi.fn(), points: 10 };
+    const { rerender } = render(<BakCard {...props} state={{ phase: 'pending', txHash, preconfirmed: true }} />);
+    expect(screen.getByTestId('bak-pending').textContent).toContain('Preconfirmed');
+    expect(screen.queryByTestId('bak-success')).toBeNull();
+    expect(screen.queryByTestId('bak-next')).toBeNull();
+    rerender(<BakCard {...props} state={{ phase: 'success', txHash, blockConfirmed: true, hasNext: true }} />);
+    expect(screen.getByText('Block confirmed')).toBeTruthy();
+    expect(screen.getByTestId('bak-success').textContent).toContain('+10 MOI');
+    expect(screen.getByTestId('bak-next')).toBeTruthy();
+  });
+
   it('disables the button and shows Executing… while executing', () => {
     render(<BakCard meta={meta} state={{ phase: 'executing' }} onExecute={() => {}} onRetry={() => {}} />);
     const btn = screen.getByRole('button', { name: /Executing/i }) as HTMLButtonElement;

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { flashblocksRpc, raceReceipt, type ReceiptOutcome } from '../utils/flashblocks';
+import { describe, expect, it, vi } from 'vitest';
+import { flashblocksRpc, waitForSealedReceipt, type RpcReceipt } from '../utils/flashblocks';
 import { paymasterServiceFor, sendCallsRequest, supportsPaymasterService } from '../utils/wallets';
 
-const after = (ms: number, v: ReceiptOutcome) => () => new Promise<ReceiptOutcome>((r) => setTimeout(() => r(v), ms));
+const hash = `0x${'a'.repeat(64)}` as const;
+const provisionalHash = `0x${'b'.repeat(64)}` as const;
+const blockHash = `0x${'c'.repeat(64)}` as const;
 
 describe('flashblocks', () => {
   it('is off unless an http(s) URL is configured', () => {
@@ -12,17 +14,65 @@ describe('flashblocks', () => {
     expect(flashblocksRpc('not a url')).toBeUndefined();
     expect(flashblocksRpc('https://sepolia-rpc-flashblocks.giwa.io')).toBe('https://sepolia-rpc-flashblocks.giwa.io');
   });
-  it('takes the first receipt; a fast timeout never decides', async () => {
-    expect(await raceReceipt(after(5, 'success'), undefined)).toEqual({ outcome: 'success', source: 'canonical' });
-    expect(await raceReceipt(after(50, 'success'), after(5, 'success'))).toEqual({ outcome: 'success', source: 'flashblocks' });
-    expect(await raceReceipt(after(5, 'reverted'), after(50, 'success'))).toEqual({ outcome: 'reverted', source: 'canonical' });
-    expect(await raceReceipt(after(30, 'success'), after(5, 'timeout'))).toEqual({ outcome: 'success', source: 'canonical' });
-    expect(await raceReceipt(after(30, 'success'), () => Promise.reject(new Error('down')))).toEqual({ outcome: 'success', source: 'canonical' });
+  it.each([
+    ['0x1', '0x0', 'reverted'],
+    ['0x0', '0x1', 'success'],
+  ])('shows early progress when %s arrives and uses sealed %s to report %s', async (early, final, outcome) => {
+    const onPreconfirmed = vi.fn();
+    const getTransactionReceipt = vi.fn<() => Promise<RpcReceipt | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue({ blockHash, status: final });
+    const getBlock = vi.fn().mockResolvedValue({ hash: blockHash });
+    const result = await waitForSealedReceipt(hash, { getTransactionReceipt, getBlock }, {
+      fast: async () => ({ blockHash: provisionalHash, status: early }),
+      onPreconfirmed,
+      intervalMs: 0,
+      attempts: 2,
+    });
+    expect(onPreconfirmed).toHaveBeenCalledTimes(1);
+    expect(getBlock).toHaveBeenCalledExactlyOnceWith({ blockHash });
+    expect(result).toBe(outcome);
   });
-  it('aborts the loser', async () => {
-    let aborted = false;
-    await raceReceipt(after(5, 'success'), (signal) => new Promise((r) => { signal.addEventListener('abort', () => { aborted = true; r('timeout'); }); }));
-    expect(aborted).toBe(true);
+
+  it('keeps waiting when the standard RPC returns provisional receipts or a transient error', async () => {
+    const onPreconfirmed = vi.fn();
+    const getTransactionReceipt = vi.fn<() => Promise<RpcReceipt | null>>()
+      .mockRejectedValueOnce(new Error('RPC temporarily unavailable'))
+      .mockResolvedValueOnce({ blockHash: provisionalHash, status: '0x1' })
+      .mockResolvedValueOnce({ blockHash: provisionalHash, status: '0x1' })
+      .mockResolvedValue({ blockHash, status: '0x1' });
+    const getBlock = vi.fn(async ({ blockHash: requested }) => requested === blockHash ? { hash: blockHash } : null);
+    expect(await waitForSealedReceipt(hash, { getTransactionReceipt, getBlock }, {
+      onPreconfirmed, intervalMs: 0, attempts: 4,
+    })).toBe('success');
+    expect(onPreconfirmed).toHaveBeenCalledTimes(1);
+    expect(getBlock.mock.calls).toEqual([[{ blockHash: provisionalHash }], [{ blockHash: provisionalHash }], [{ blockHash }]]);
+  });
+
+  it('times out if only a fast receipt is available', async () => {
+    const onPreconfirmed = vi.fn();
+    expect(await waitForSealedReceipt(hash, {
+      getTransactionReceipt: async () => null,
+      getBlock: vi.fn(),
+    }, {
+      fast: async () => ({ status: '0x1' }),
+      onPreconfirmed,
+      attempts: 1,
+    })).toBe('timeout');
+    expect(onPreconfirmed).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores early progress received after the sealed outcome', async () => {
+    const onPreconfirmed = vi.fn();
+    const fast = Promise.withResolvers<RpcReceipt>();
+    expect(await waitForSealedReceipt(hash, {
+      getTransactionReceipt: async () => ({ blockHash, status: '0x1' }),
+      getBlock: async () => ({ hash: blockHash }),
+    }, { fast: () => fast.promise, onPreconfirmed, attempts: 1 })).toBe('success');
+    fast.resolve({ blockHash: provisionalHash, status: '0x0' });
+    await fast.promise;
+    await Promise.resolve();
+    expect(onPreconfirmed).not.toHaveBeenCalled();
   });
 });
 

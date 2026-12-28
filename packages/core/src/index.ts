@@ -15,6 +15,7 @@ export * from './paymaster-v09';
 export * from './deployments';
 export * from './card-proof';
 export * from './stage-skip';
+export * from './sealed-receipt';
 export * from './txflow';
 export * from './ammora';
 export * from './pabal';

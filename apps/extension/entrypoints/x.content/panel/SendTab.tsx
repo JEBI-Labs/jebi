@@ -13,7 +13,7 @@ type SendState =
   | { phase: 'idle' }
   | { phase: 'resolving' }
   | { phase: 'confirm-wallet' }
-  | { phase: 'pending'; hash: string }
+  | { phase: 'pending'; hash: string; preconfirmed?: boolean }
   | { phase: 'success'; hash: string; to: string; amount: string; display: string }
   | { phase: 'error'; message: string; funds?: boolean };
 
@@ -74,11 +74,11 @@ export function SendTab({ initialTo = '' }: { initialTo?: string }) {
       setState({ phase: 'confirm-wallet' });
       const hash = await sendTx(tx, GIWA_ID);
       setState({ phase: 'pending', hash });
-      const outcome = await waitForReceipt(hash, GIWA_ID);
+      const outcome = await waitForReceipt(hash, GIWA_ID, () => setState({ phase: 'pending', hash, preconfirmed: true }));
       if (outcome === 'success') {
         const display = parsed.kind === 'name' ? parsed.display : shortAddress(address);
         setState({ phase: 'success', hash, to: address, amount: amount.trim(), display });
-        toast({ tone: 'success', title: `Sent ${amount.trim()} ETH to ${display}`, body: 'Confirmed on GIWA Sepolia.' });
+        toast({ tone: 'success', title: `Sent ${amount.trim()} ETH to ${display}`, body: 'Block confirmed on GIWA Sepolia.' });
       } else {
         setState({ phase: 'error', message: outcome === 'reverted' ? 'The transfer reverted on-chain.' : 'Timed out waiting for confirmation. Check the explorer.' });
       }
@@ -130,7 +130,7 @@ export function SendTab({ initialTo = '' }: { initialTo?: string }) {
         </button>
       </div>
       <div aria-live="polite" style={{ marginTop: 12 }}>
-        {state.phase === 'pending' && <PendingStrip hash={state.hash} label="Sent. Waiting for GIWA Sepolia" />}
+        {state.phase === 'pending' && <PendingStrip hash={state.hash} label="Sent. Waiting for GIWA Sepolia" preconfirmed={state.preconfirmed} />}
         {state.phase === 'success' && (
           <Callout tone="success" title={`Sent ${state.amount} ETH to ${state.display}`} testId="send-success" role="status"
             links={[{ label: 'View on explorer', href: explorerTxUrl(state.hash) }]} />

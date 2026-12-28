@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { browser } from 'wxt/browser';
 import { toHexQuantity, type RpcRead, type TxPayload } from '@jebi/core';
+import type { Hex } from 'viem';
 import { callBridge, isWalletRequestPending, onBridgeEvent } from '../../utils/bridge';
 import { isBackgroundError, rpc, walletSeen } from '../../utils/messages';
 import { GIWA_ID } from '../../utils/chains';
-import { raceReceipt } from '../../utils/flashblocks';
+import { waitForSealedReceipt, type ReceiptOutcome, type RpcReceipt } from '../../utils/flashblocks';
 import { FLASHBLOCKS_ON, PAYMASTER_SERVICE_URL } from './config';
 import {
   paymasterServiceFor, readCallsStatus, resolveChoice, sendCallsRequest, supportsAtomicBatch, type Call, type CallsOutcome, type WalletInfo,
@@ -361,49 +362,33 @@ export async function tokenBalanceOf(address: string, token: string, chainId: nu
   }
 }
 
-export type ReceiptOutcome = 'success' | 'reverted' | 'timeout';
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/**
- * Follows a transaction to its receipt on the chain it was sent on. Polls the public RPC
- * through the background worker; when that fails it asks the wallet itself (which knows the
- * tx it just sent). Sepolia blocks are 12 s, so the budget is three minutes.
- */
-export async function waitForReceipt(hash: string, chainId: number, pollMs = 2_500, tries = 72): Promise<ReceiptOutcome> {
-  // WXT_FLASHBLOCKS_RPC (GIWA only): the first receipt from either RPC decides what the card shows.
-  const fast = FLASHBLOCKS_ON && chainId === GIWA_ID ? (signal: AbortSignal) => pollFlashblocks(hash, signal) : undefined;
-  return (await raceReceipt((signal) => pollCanonical(hash, chainId, pollMs, tries, signal), fast)).outcome;
+/** Read the canonical RPC, or the wallet's RPC if it is on the right chain. */
+async function readReceiptRpc<T>(method: string, params: unknown[], chainId: number): Promise<T | null> {
+  const result = await rpc<T | null>(method, params, chainId);
+  if (!isBackgroundError(result)) return result;
+  if (snapshot.chainId === chainId) {
+    return callBridge<T | null>('read', { method, params }, 10_000);
+  }
+  throw new Error(result.error);
 }
 
-/** Polls the Flashblocks RPC (through the worker) every 250 ms for up to a minute. */
-async function pollFlashblocks(hash: string, signal: AbortSignal): Promise<ReceiptOutcome> {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline && !signal.aborted) {
-    const res = await rpc<{ status?: string } | null>('eth_getTransactionReceipt', [hash], GIWA_ID, true);
-    if (!isBackgroundError(res) && res && typeof res.status === 'string') return res.status === '0x1' ? 'success' : 'reverted';
-    await sleep(250);
-  }
-  return 'timeout';
-}
-
-async function pollCanonical(hash: string, chainId: number, pollMs: number, tries: number, signal: AbortSignal): Promise<ReceiptOutcome> {
-  for (let i = 0; i < tries; i++) {
-    await sleep(pollMs);
-    if (signal.aborted) return 'timeout';
-    let receipt: { status?: string } | null = null;
-    const res = await rpc<{ status?: string } | null>('eth_getTransactionReceipt', [hash], chainId);
-    if (!isBackgroundError(res)) receipt = res;
-    else if (snapshot.chainId === chainId) {
-      receipt = await callBridge<{ status?: string } | null>(
-        'read',
-        { method: 'eth_getTransactionReceipt', params: [hash] },
-        10_000,
-      ).catch(() => null);
-    }
-    if (receipt && typeof receipt.status === 'string') return receipt.status === '0x1' ? 'success' : 'reverted';
-  }
-  return 'timeout';
+/** Follows the exact block hash of the receipt before confirming any transaction. */
+export function waitForReceipt(hash: string, chainId: number, onPreconfirmed?: () => void): Promise<ReceiptOutcome> {
+  return waitForSealedReceipt(hash as Hex, {
+    getTransactionReceipt: ({ hash }) => readReceiptRpc<RpcReceipt>('eth_getTransactionReceipt', [hash], chainId),
+    getBlock: async ({ blockHash }) => {
+      const block = await readReceiptRpc<{ hash: Hex }>('eth_getBlockByHash', [blockHash, false], chainId);
+      return block?.hash?.toLowerCase() === blockHash.toLowerCase() ? block : null;
+    },
+  }, {
+    onPreconfirmed,
+    ...(FLASHBLOCKS_ON && chainId === GIWA_ID ? {
+      fast: async () => {
+        const result = await rpc<RpcReceipt | null>('eth_getTransactionReceipt', [hash], GIWA_ID, true);
+        return isBackgroundError(result) ? null : result;
+      },
+    } : {}),
+  });
 }
 
 /** Raised before the wallet opens when the GIWA balance cannot cover a transfer. */
@@ -420,7 +405,7 @@ export class InsufficientFundsError extends Error {
  * GIWA and checking the balance; then followed to a receipt. `onHash` fires once broadcast.
  */
 export async function transferOnGiwa(
-  tx: TxPayload, onHash?: (hash: string) => void,
+  tx: TxPayload, onHash?: (hash: string) => void, onPreconfirmed?: (hash: string) => void,
 ): Promise<{ hash: string; outcome: ReceiptOutcome }> {
   const account = snapshot.status === 'connected' && snapshot.account ? snapshot.account : await connectWallet();
   const balance = await balanceOf(account, GIWA_ID);
@@ -428,5 +413,5 @@ export async function transferOnGiwa(
   await switchChain(GIWA_ID);
   const hash = await sendTx(tx, GIWA_ID);
   onHash?.(hash);
-  return { hash, outcome: await waitForReceipt(hash, GIWA_ID) };
+  return { hash, outcome: await waitForReceipt(hash, GIWA_ID, () => onPreconfirmed?.(hash)) };
 }
