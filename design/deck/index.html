@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JEBI — GIWA Phase 4</title>
+<link rel="icon" href="../logo/favicon.svg">
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../ui.css">
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1 · cover -->
+  <section class="slide" data-steps="1" data-ground="dark">
+    <img class="photo" src="../img/hero.jpg" alt="">
+    <div class="shade"></div>
+    <img src="../logo/jebi-lockup-dark.svg" alt="JEBI" style="left:96px;top:72px;height:64px">
+    <h1 class="d" style="left:96px;top:214px;width:1040px;font-size:136px">Any GIWA transaction, one shareable card.</h1>
+    <div class="rise" data-at="1" style="left:0;top:800px;width:1920px;height:280px;background:var(--brass);color:var(--ink)">
+      <p class="d" style="position:absolute;left:96px;top:60px;font-size:96px">Run it right in the feed.</p>
+      <p class="s" style="position:absolute;left:96px;top:196px">Team JEBI</p>
+    </div>
+  </section>
+
+  <!-- 2 · problem: the dot has to cross all seven -->
+  <section class="slide" data-steps="2" data-ground="dark">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>The problem</div>
+    <h2 class="d" style="left:96px;top:140px;width:1500px;font-size:124px">Seven steps from a post to a transaction.</h2>
+    <p class="t" data-at="1" style="left:96px;top:398px">In the feed</p>
+    <p class="t" data-at="1" style="left:592px;top:398px;color:#F0766A">Outside the feed</p>
+    <div class="steps">
+      <div class="in-feed"><span class="d">1</span><span class="t">See the post</span></div>
+      <div class="in-feed"><span class="d">2</span><span class="t">Tap the link</span></div>
+      <div class="out"><span class="d">3</span><span class="t">Land on a site</span></div>
+      <div class="out"><span class="d">4</span><span class="t">Connect a wallet</span></div>
+      <div class="out"><span class="d">5</span><span class="t">Switch network</span></div>
+      <div class="out"><span class="d">6</span><span class="t">Bridge for gas</span></div>
+      <div class="out"><span class="d">7</span><span class="t">Sign</span></div>
+    </div>
+    <i class="runner" data-at="1"></i>
+    <p class="d" data-at="2" style="left:96px;top:836px;font-size:96px">Five of them, somewhere else.</p>
+  </section>
+
+  <!-- 3 · solution -->
+  <section class="slide paper" data-steps="3" data-ground="paper" id="solution">
+    <div class="where"><svg width="34" height="17" style="--tg:#17140F"><use href="#tag"/></svg>The answer</div>
+    <h2 class="d" style="left:96px;top:176px;font-size:200px">One link.<br><span data-at="1" style="display:inline-block">One card.</span><br><span data-at="2" style="display:inline-block">One tap.</span></h2>
+    <div class="post" data-until="1">
+      <div class="by"><i></i><p><b>mina.jebi</b><span>@mina · 2m</span></p></div>
+      <p class="say">Bridge to GIWA and buy DexGate. One card, right here.</p>
+      <div class="linkchip">jebi.app/b/3x6rvjjb</div>
+      <div class="acts"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="bigcard wipe" data-at="1" id="livecard"></div>
+    <p class="s muted" data-at="3" style="left:968px;top:920px">Simulation of the card's states</p>
+  </section>
+
+  <!-- 4 · demo: four real captures, one per chapter -->
+  <section class="slide" data-steps="3" data-ground="dark" id="demo">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>Live demo</div>
+    <h2 class="d" style="left:96px;top:112px;font-size:92px">Live on GIWA Sepolia. Try it yourself.</h2>
+    <div class="screen">
+      <img data-i="1" src="shots/demo-browse.jpg" alt="Cards on the jebi.app home page">
+      <img data-i="2" src="shots/demo-chain.jpg" alt="A three-step chain call card with a Skip bridge link">
+      <img data-i="3" src="shots/demo-compose.jpg" alt="The composer: three blocks on the left, the live card preview on the right">
+      <img data-i="4" src="shots/demo-x.jpg" alt="A JEBI card opened inside a post by the HEUNGBU extension">
+    </div>
+    <div class="chap">
+      <div data-i="1"><span class="d">1</span><span class="t">Browse</span><small>Each card shows its creator and its steps.</small></div>
+      <div data-i="2"><span class="d">2</span><span class="t">Run a chain call</span><small>Bridge, wrap, buy. Already bridged? Skip that step.</small></div>
+      <div data-i="3"><span class="d">3</span><span class="t">Compose and publish</span><small>Stack up to five blocks and see the card as you go.</small></div>
+      <div data-i="4"><span class="d">4</span><span class="t">The card inside X</span><small>HEUNGBU, on the Chrome Web Store.</small></div>
+    </div>
+    <p class="s muted" style="left:96px;top:996px">Product captures, GIWA Sepolia testnet. The post in 4 is a sample.</p>
+  </section>
+
+  <!-- 5 · the gap: headline, three rows, one visual -->
+  <section class="slide" data-steps="1" data-ground="dark" id="gap">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>The gap</div>
+    <h2 class="d" data-until="1" style="left:96px;top:140px;width:840px;font-size:96px">Contracts connect.<br><span style="color:var(--dim)">Sites don't.</span></h2>
+    <h2 class="d" data-at="1" style="left:96px;top:140px;width:840px;font-size:96px"><span>One card</span><br><span>connects them.</span></h2>
+    <p class="t muted" data-until="1" style="left:96px;top:400px;width:740px">Every contract on GIWA is open. Every project still ships its own front end.</p>
+    <p class="t muted" data-at="1" style="left:96px;top:400px;width:740px">Anyone composes verified contracts from different projects into a card that runs where it is posted.</p>
+    <ol class="rows" data-until="1" style="left:96px;top:540px;width:780px">
+      <li><b>One site for every project</b><span>Bridge here, swap there, mint somewhere else.</span></li>
+      <li><b>Users hop from site to site</b><span>Each hop is another wallet connection.</span></li>
+      <li><b>Projects compete for visits</b><span>Nothing links one project to the next.</span></li>
+    </ol>
+    <ol class="rows" data-at="1" style="left:96px;top:540px;width:780px">
+      <li><b>Several projects in one card</b><span>Bridge, wrap and buy in a single flow.</span></li>
+      <li><b>Users stay in the feed</b><span>No site to visit.</span></li>
+      <li><b>Projects send each other users</b><span>Each keeps its contract and its fees.</span></li>
+    </ol>
+    <div class="sites" data-until="1"><div><b class="d">Bridge</b></div><div><b class="d">Swap</b></div><div><b class="d">Mint</b></div><div><b class="d">Name</b></div></div>
+    <svg class="zig" data-until="1" viewBox="0 0 1920 1080"><path d="M1172 440H1612L1172 720H1612"/></svg>
+    <i class="zigdot" data-until="1"></i>
+    <div class="tag l" data-at="1"><b class="d">GIWA</b></div>
+    <div class="tag r" data-at="1"><b class="d">Ammora</b></div>
+    <figure class="gapcard" data-at="1"><img src="shots/gapcard.jpg" alt="One chain call card with three steps: bridge to GIWA, wrap ETH, buy tAMM on Ammora"><i class="ring"></i></figure>
+    <p class="s muted cap" data-at="1" style="left:1166px;top:1004px">Product capture, GIWA Sepolia testnet</p>
+  </section>
+
+  <!-- 6 · what exists today: four needs, one row that meets them all -->
+  <section class="slide" data-steps="2" data-ground="dark" id="compare">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>What exists today</div>
+    <h2 class="d" style="left:96px;top:124px;font-size:124px">Existing tools do half.</h2>
+    <p class="t muted" style="left:96px;top:282px">Four things it takes to turn a post into a transaction. Only one does all four.</p>
+    <div class="cmp four-col">
+      <div class="hd"><span></span><span>Combines<br>projects</span><span>Runs in<br>the feed</span><span>No code<br>to make one</span><span>Pays the<br>creator</span><span></span></div>
+      <div class="r"><p><b class="d">Project sites</b><span>A bridge site, a swap site, a mint page</span></p><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><em class="d">0<small>/4</small></em></div>
+      <div class="r"><p><b class="d">Combo builders</b><span>Furucombo, DeFi Saver</span></p><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><em class="d">2<small>/4</small></em></div>
+      <div class="r" data-at="1"><p><b class="d">Feed mini apps</b><span>Farcaster Frames</span></p><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><i class="no"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></i><em class="d">1<small>/4</small></em></div>
+      <div class="r us" data-at="2"><p><b class="d">JEBI cards</b><span>Verified contracts, composed by anyone</span></p><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><i class="yes"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><em class="d">4<small>/4</small></em></div>
+    </div>
+  </section>
+
+  <!-- 7 · what no one else has: four rows, the product beside them -->
+  <section class="slide paper" data-steps="4" data-ground="paper" id="only">
+    <div class="where"><svg width="34" height="17" style="--tg:#17140F"><use href="#tag"/></svg>Only on JEBI</div>
+    <h2 class="d" style="left:96px;top:124px;font-size:124px">Four things no one else has.</h2>
+    <ol class="rows" style="left:96px;top:330px;width:780px">
+      <li data-at="1"><b>Open composing</b><span>Anyone builds a card from verified contracts.</span></li>
+      <li data-at="2"><b>Chain calls across projects</b><span>Contracts from different projects run in one card.</span></li>
+      <li data-at="3"><b>Creators get paid</b><span>70% of the 1% commission, on ETH and token calls.</span></li>
+      <li data-at="4"><b>Nothing taken away</b><span>Each project keeps its contract and its fees.</span></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" data-at="1"><img src="shots/compose.jpg" alt="Composing a card from verified blocks"></figure>
+      <figure class="shot" data-at="2"><img src="shots/chain.jpg" alt="A three-stage chain call card"></figure>
+      <figure class="shot" data-at="3"><img src="shots/commission.jpg" alt="A tip card showing the 1% fee"></figure>
+      <figure class="shot" data-at="4"><img src="shots/registry.jpg" alt="Giwater Finance blocks in the registry, each with its own contract address"></figure>
+    </div>
+    <p class="s muted" data-at="1" style="left:936px;top:966px">Product captures, GIWA Sepolia testnet</p>
+  </section>
+
+  <!-- 8 · what shipped: four rows, the product beside them -->
+  <section class="slide" data-steps="4" data-ground="dark" id="shipped">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>New</div>
+    <h2 class="d" style="left:96px;top:124px;font-size:124px">Shipped in December.</h2>
+    <ol class="rows" style="left:96px;top:330px;width:780px">
+      <li data-at="1"><b>Points and a Genesis season</b><span>MOI for runs, cards and invites, with a leaderboard.</span></li>
+      <li data-at="2"><b>A dashboard for creators</b><span>Runs, runners and commission, in ETH and in tokens.</span></li>
+      <li data-at="3"><b>38 blocks from 14 projects</b><span>Up from 16. Owners can propose their own contract.</span></li>
+      <li data-at="4"><b>Cards open in your wallet app</b><span>On a phone, pick a wallet and the card opens there.</span></li>
+    </ol>
+    <div class="shots">
+      <figure class="shot" data-at="1"><img src="shots/points.jpg" alt="The Points page with how MOI is earned"></figure>
+      <figure class="shot" data-at="2"><img src="shots/dashboard.jpg" alt="The creator dashboard with runs per day and earnings in ETH, tETH, USDC and WETH"></figure>
+      <figure class="shot" data-at="3"><img src="shots/projects.jpg" alt="The block registry: 38 blocks from 14 projects"></figure>
+      <figure class="shot phones" data-at="4"><img src="shots/phone-card.jpg" alt="A card on a phone"><img src="shots/phone-wallets.jpg" alt="The wallet list: Open in MetaMask, Open in OKX Wallet"></figure>
+    </div>
+    <p class="s muted" data-at="1" style="left:96px;top:966px;width:780px">Also live: step skip, quoted minimums, live Ammora tokens<br>and an ERC-4337 v0.9 paymaster.</p>
+    <p class="s muted" data-at="1" style="left:936px;top:966px">Product captures, GIWA Sepolia testnet</p>
+  </section>
+
+  <!-- 9 · chat apps: the card view the MCP server returns -->
+  <section class="slide paper" data-steps="1" data-ground="paper" id="chat">
+    <div class="where"><svg width="34" height="17" style="--tg:#17140F"><use href="#tag"/></svg>New</div>
+    <h2 class="d" style="left:96px;top:140px;width:900px;font-size:112px">Ask for a card in your chat app.</h2>
+    <p class="t muted" style="left:96px;top:400px;width:820px">JEBI answers with the card itself: what it does, who made it and what you will be asked to sign.</p>
+    <ol class="rows" style="left:96px;top:540px;width:820px">
+      <li><b>One address to add</b><span>jebi.app/mcp, for Claude, ChatGPT and Gemini.</span></li>
+      <li><b>Find, show or prepare</b><span>See each step and its cost, or draft a new card.</span></li>
+      <li><b>Signing stays in your wallet</b><span>The chat can't sign or send. You run it on jebi.app.</span></li>
+    </ol>
+    <p class="ask">Show me this JEBI card: jebi.app/b/9s8rjz36</p>
+    <figure class="shot wipe" data-at="1" style="left:1160px;top:240px;width:664px;height:748px"><img src="shots/chat.jpg" alt="The JEBI card in a chat, with what you will be asked at each step"></figure>
+    <p class="s muted" data-at="1" style="left:1160px;top:1008px">Card view from jebi.app/mcp, in a sample chat</p>
+  </section>
+
+  <!-- 10 · business model -->
+  <section class="slide" data-steps="2" data-ground="brass">
+    <div class="field"></div>
+    <div class="where" style="color:var(--ink)"><svg width="34" height="17" style="--tg:#17140F;--dt:#F3EFE4"><use href="#tag"/></svg>Business model</div>
+    <span class="d" style="left:80px;top:96px;font-size:560px;line-height:.9;color:var(--ink)">1%</span>
+    <h2 class="d" style="left:1000px;top:180px;width:760px;font-size:112px;color:var(--ink)">Every run pays the creator.</h2>
+    <p class="t" style="left:1000px;top:436px;width:830px;color:var(--ink)">On ETH and token calls, inside the amount you enter. Fixed prices add it on top, so projects are paid in full.</p>
+    <div class="bar wipe" data-at="1">
+      <div style="flex:70;background:var(--paper);color:var(--ink)"><span class="t">Creator</span><span class="d">70%</span></div>
+      <div style="flex:30;background:#2A2620"><span class="t">JEBI</span><span class="d">30%</span></div>
+    </div>
+    <p class="t fig flow3" data-at="2" style="left:96px;top:880px;font-size:30px"><span>0.05 ETH to the project</span><span>&nbsp;&nbsp;→&nbsp; 0.0005 ETH commission</span><span>&nbsp;&nbsp;→&nbsp; 0.00035 ETH to the creator</span></p>
+  </section>
+
+  <!-- 11 · go-to-market: the loop, with a line under each stop -->
+  <section class="slide" data-steps="3" data-ground="dark">
+    <div class="where"><svg width="34" height="17"><use href="#tag"/></svg>Go-to-market</div>
+    <h2 class="d" style="left:96px;top:124px;font-size:124px">Creators are the distribution.</h2>
+    <svg class="loop" viewBox="0 0 1920 1080">
+      <g data-at="1"><path pathLength="1" class="arrow" d="M466 580H814"/><path class="head" d="M798 556l28 24-28 24"/><text class="lab" x="645" y="546">blocks</text></g>
+      <g data-at="2"><path pathLength="1" class="arrow" d="M1096 580H1444"/><path class="head" d="M1428 556l28 24-28 24"/><text class="lab" x="1275" y="546">cards</text></g>
+      <g data-at="3"><path pathLength="1" class="arrow pay" d="M1590 452C1590 300 960 300 960 452"/><text class="lab pay" x="1275" y="408">paid, posts again</text>
+        <circle class="token" r="14"><animateMotion dur="3.2s" repeatCount="indefinite" path="M960 580H1590V452C1590 300 960 300 960 452Z"/></circle></g>
+      <circle class="node" cx="330" cy="580" r="124"/><text class="nt" x="330" y="598">Projects</text>
+      <circle class="node hot" cx="960" cy="580" r="124"/><text class="nt ink" x="960" y="598">Creators</text>
+      <g data-at="2"><circle class="node" cx="1590" cy="580" r="124"/><text class="nt" x="1590" y="598">Followers</text></g>
+    </svg>
+    <div class="stops">
+      <div data-at="1"><i>01</i><b>Projects register contracts</b><span>Our GIWA cohort first. Each contract becomes a block.</span></div>
+      <div data-at="2"><i>02</i><b>Creators compose and post</b><span>A card is a reason to post, and it pays.</span></div>
+      <div data-at="3"><i>03</i><b>Followers run it in the feed</b><span>The creator is paid, and posts the next one.</span></div>
+    </div>
+    <p class="s muted" data-at="1" style="left:96px;top:990px">Blocks live today: GIWA, JEBI, Ammora, SAE, Giwater, Quadrix, Pabal, Giwa Signals, Naru, Joseon.fun, Homos, Flizy, Custos and IEUM</p>
+  </section>
+
+  <!-- 12 · vision: the same card, more places -->
+  <section class="slide" data-steps="2" data-ground="brass" style="background:var(--brass);color:var(--ink)">
+    <div class="where"><svg width="34" height="17" style="--tg:#17140F;--dt:#F3EFE4"><use href="#tag"/></svg>Vision</div>
+    <h2 class="d" style="left:96px;top:128px;width:1640px;font-size:164px">Every feed becomes GIWA's front end.</h2>
+    <p class="t" style="left:96px;top:486px;width:1500px;font-size:36px">Projects get distribution without building a front end. Creators get paid. Users tap once.</p>
+    <div class="grow">
+      <div class="now" style="width:400px;height:230px"><span class="s">Today</span><b class="d">X, card site, chat apps</b></div>
+      <div data-at="1" style="width:560px;height:310px"><span class="s">Next</span><b class="d">GIWA Wallet</b></div>
+      <div data-at="2" style="width:736px;height:390px"><span class="s">Then</span><b class="d">Telegram, embeds, pay</b></div>
+    </div>
+  </section>
+
+  <!-- 13 · team: a trophy shelf and a terminal -->
+  <section class="slide paper" data-steps="1" data-ground="paper" id="team">
+    <div class="where"><svg width="34" height="17" style="--tg:#17140F"><use href="#tag"/></svg>Team</div>
+    <h2 class="d" style="left:96px;top:124px;font-size:104px">Two builders who ship and win.</h2>
+    <svg width="0" height="0"><symbol id="cup" viewBox="0 0 64 64"><path d="M16 8h32v16a16 16 0 0 1-32 0z"/><path d="M16 12H7v5a11 11 0 0 0 11 11M48 12h9v5a11 11 0 0 1-11 11" fill="none" stroke="currentColor" stroke-width="5"/><rect x="28" y="38" width="8" height="10"/><rect x="18" y="48" width="28" height="8" rx="3"/></symbol></svg>
+    <div class="duo">
+      <div>
+        <p class="d nm">James Kim</p><p class="t muted">Business and strategy · Polyquest founder, Superteam Korea</p>
+        <div class="shelf"><span class="sig"><b class="d" id="wins8">8</b></span><div class="cups"><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i></div></div>
+        <p class="t cap" id="winscap">hackathon awards, 2024 to 2025</p>
+        <ul class="medals">
+          <li><i>1st</i><span>Wormhole Sigma Sprint</span><small>Solana track, 2nd overall · 2024</small></li>
+          <li><i>1st</i><span>SOON Genesis Hackathon</span><small>SVM layer 2 · 2024</small></li>
+          <li><i>1st</i><span>Sonic SVM Mobius</span><small>Gaming track · 2025</small></li>
+          <li><i>1st</i><span>Radar Hackathon</span><small>Superteam Vietnam track · 2024</small></li>
+          <li><i>2×</i><span>Solana Blinks Consumer Hackathon</span><small>two awards · 2024</small></li>
+          <li><i>2nd</i><span>Solana Bootcamp Korea</span><small>2025</small></li>
+          <li><i>Top 5</i><span>Bitget x Solana Hackathon</span><small>2024</small></li>
+        </ul>
+      </div>
+      <div data-at="1">
+        <p class="d nm">Chong Lee</p><p class="t muted">Engineering · Superteam Korea core builder</p>
+        <div class="term">
+          <div class="chrome"><i></i><i></i><i></i><span>track-record</span></div>
+          <dl>
+            <dt>tx processed</dt><dd class="big"><span id="txn">10.7</span>M+</dd>
+            <dt>custody</dt><dd>USD 200M, top-tier Korean exchange</dd>
+            <dt>staking</dt><dd>USD 100M</dd>
+            <dt>led</dt><dd>Korea's largest Web3 wallet, in 6 months</dd>
+            <dt>shipped</dt><dd>Korea's first native EIP-7702 wallet</dd>
+            <dt>stack</dt><dd>ERC-4337, EIP-7702, key mgmt, anti-Sybil</dd>
+            <dt>before</dt><dd>Yes24, consumer commerce engineering</dd>
+          </dl>
+        </div>
+        <div class="wins"><div class="cups"><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i><i class="hot"><svg><use href="#cup"/></svg></i></div><p class="t">3× Solana hackathons, OpenAI Hackathon</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14 · close: the mark, the line, and where to reach us -->
+  <section class="slide" data-steps="1" data-ground="dark" id="close">
+    <img class="photo" src="../img/seed.jpg" alt="">
+    <div class="shade"></div>
+    <img class="mark" src="../logo/jebi-lockup-dark.svg" alt="JEBI">
+    <h2 class="d" style="left:96px;top:330px;width:1100px;font-size:148px">Run it right in the feed.</h2>
+    <p class="t" style="left:96px;top:672px;font-size:40px">Any GIWA transaction, one shareable card.</p>
+    <div class="links" data-at="1" id="reach">
+      <div><span>X</span><span class="fig">@jebi_giwa</span></div>
+      <div><span>Site</span><span class="fig">jebi.app</span></div>
+    </div>
+    <div class="reachus" data-at="1"><svg class="qr" viewBox="0 0 25 25" shape-rendering="crispEdges"><path d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM13 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM20 0h1v1h-1zM21 0h1v1h-1zM22 0h1v1h-1zM23 0h1v1h-1zM24 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM11 1h1v1h-1zM12 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM12 2h1v1h-1zM13 2h1v1h-1zM15 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM21 2h1v1h-1zM22 2h1v1h-1zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM14 3h1v1h-1zM18 3h1v1h-1zM20 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM18 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM19 6h1v1h-1zM20 6h1v1h-1zM21 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM24 6h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM10 8h1v1h-1zM11 8h1v1h-1zM16 8h1v1h-1zM19 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM11 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM18 9h1v1h-1zM21 9h1v1h-1zM23 9h1v1h-1zM24 9h1v1h-1zM0 10h1v1h-1zM1 10h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM13 10h1v1h-1zM14 10h1v1h-1zM15 10h1v1h-1zM19 10h1v1h-1zM20 10h1v1h-1zM21 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM2 11h1v1h-1zM4 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM10 11h1v1h-1zM14 11h1v1h-1zM18 11h1v1h-1zM19 11h1v1h-1zM21 11h1v1h-1zM3 12h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM18 12h1v1h-1zM24 12h1v1h-1zM1 13h1v1h-1zM2 13h1v1h-1zM3 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM7 13h1v1h-1zM8 13h1v1h-1zM10 13h1v1h-1zM13 13h1v1h-1zM15 13h1v1h-1zM16 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM23 13h1v1h-1zM24 13h1v1h-1zM0 14h1v1h-1zM1 14h1v1h-1zM2 14h1v1h-1zM3 14h1v1h-1zM4 14h1v1h-1zM6 14h1v1h-1zM8 14h1v1h-1zM9 14h1v1h-1zM11 14h1v1h-1zM13 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM24 14h1v1h-1zM10 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM0 16h1v1h-1zM1 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM11 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM16 16h1v1h-1zM17 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM23 16h1v1h-1zM8 17h1v1h-1zM12 17h1v1h-1zM13 17h1v1h-1zM14 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM24 17h1v1h-1zM0 18h1v1h-1zM1 18h1v1h-1zM2 18h1v1h-1zM3 18h1v1h-1zM4 18h1v1h-1zM5 18h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM12 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM20 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM3 20h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM12 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM23 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM10 21h1v1h-1zM15 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM20 21h1v1h-1zM22 21h1v1h-1zM23 21h1v1h-1zM0 22h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM12 22h1v1h-1zM14 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM20 22h1v1h-1zM21 22h1v1h-1zM23 22h1v1h-1zM24 22h1v1h-1zM0 23h1v1h-1zM6 23h1v1h-1zM10 23h1v1h-1zM14 23h1v1h-1zM16 23h1v1h-1zM17 23h1v1h-1zM19 23h1v1h-1zM20 23h1v1h-1zM0 24h1v1h-1zM1 24h1v1h-1zM2 24h1v1h-1zM3 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM21 24h1v1h-1zM24 24h1v1h-1z"/></svg><p class="d">Business inquiries</p><p class="fig">Telegram · Team JEBI</p></div>
+  </section>
+
+  <div id="count"><span class="time">0:00</span><span class="pos"></span></div>
+  <div id="cam">camera</div>
+  <div id="bar"></div>
+</div>
+<script src="../cards.js"></script>
+<script src="deck.js"></script>
+<script src="slides.js"></script>
+</body>
+</html>

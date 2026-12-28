@@ -11,7 +11,7 @@ needs is in this folder; nothing here depends on the app.
 | `img/` | Generated photographs: one object per call type, `hero.jpg` (swallow over a giwa roof), `seed.jpg` |
 | `logo/` | Mark, bare tag, lockups (SVG, wordmark outlined), `favicon.svg`, `favicon.ico`, PNGs in `logo/png/` |
 | `fonts/` | Geist and Geist Mono (UI), Gabarito (wordmark source only). All OFL |
-| `deck/` | Interactive pitch deck (open `deck/index.html`). Keys: → next step, ← back, C camera-safe zone, H hide footer, T reset timer, F fullscreen. Drop the screen recording at `deck/demo.mp4`. `node design/deck/shoot.js` renders `deck/previews/` |
+| `deck/` | Interactive pitch deck, live at deck.jebi.app (open `deck/index.html`). Keys, files and publishing: [`deck/README.md`](./deck/README.md). `node design/deck/shoot.js` renders `deck/previews/` |
 | `mobile/` | Phone prototype for browsing cards by swiping (open `mobile/index.html`, add `?slow=4` to study the motion). Storyboard in `mobile/previews/storyboard.png` |
 | `directions/` | The three directions that were compared, and `motion.html` (swallow motion study) |
 | `previews/` | Screenshots. `b-*.png` is the chosen direction |
