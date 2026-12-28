@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { browser } from 'wxt/browser';
 import { toHexQuantity, type RpcRead, type TxPayload } from '@jebi/core';
-import { callBridge, onBridgeEvent } from '../../utils/bridge';
+import { callBridge, isWalletRequestPending, onBridgeEvent } from '../../utils/bridge';
 import { isBackgroundError, rpc, walletSeen } from '../../utils/messages';
 import { GIWA_ID } from '../../utils/chains';
 import { raceReceipt } from '../../utils/flashblocks';
@@ -35,6 +35,7 @@ export interface WalletSnapshot {
 let snapshot: WalletSnapshot = { status: 'checking', account: null, chainId: null, wallets: [], chosen: null, walletName: null };
 const listeners = new Set<() => void>();
 let ready: Promise<boolean> = Promise.resolve(false);
+let connecting: Promise<`0x${string}`> | null = null;
 
 let lastSeen: string | null = null;
 
@@ -179,7 +180,7 @@ export async function refreshWallet(): Promise<void> {
       return;
     }
     if (id !== snapshot.chosen) await chooseWallet(id);
-    const account = await callBridge<`0x${string}` | null>('accounts', undefined, 10_000);
+    const account = await readAccount();
     const chainId = await callBridge<number>('chainId', undefined, 10_000).catch(() => null);
     set({ status: account ? 'connected' : 'disconnected', account, chainId });
   } catch {
@@ -187,11 +188,36 @@ export async function refreshWallet(): Promise<void> {
   }
 }
 
-/** Prompts the chosen wallet (asking which one first, when there is a choice) for an account. */
-export async function connectWallet(): Promise<`0x${string}`> {
+function readAccount() {
+  return callBridge<`0x${string}` | null>('accounts', undefined, 10_000);
+}
+
+export class WalletConnectionPendingError extends Error {
+  constructor(cause: unknown) {
+    super('Open your wallet and finish or cancel the existing connection request for x.com, then try again.', { cause });
+  }
+}
+
+/** Cards and the panel share one connection request per tab. */
+export function connectWallet(): Promise<`0x${string}`> {
+  connecting ??= connectChosenWallet().finally(() => { connecting = null; });
+  return connecting;
+}
+
+async function connectChosenWallet(): Promise<`0x${string}`> {
   await bridgeReady();
   await ensureChosen();
-  const account = await callBridge<`0x${string}`>('connect');
+  let account = await readAccount().catch(() => null);
+  if (!account) {
+    try {
+      account = await callBridge<`0x${string}`>('connect');
+    } catch (err) {
+      if (!isWalletRequestPending(err)) throw err;
+      // Another tab's approval may have settled since the wallet reported it as pending.
+      account = await readAccount().catch(() => null);
+      if (!account) throw new WalletConnectionPendingError(err);
+    }
+  }
   const chainId = await callBridge<number>('chainId', undefined, 10_000).catch(() => null);
   set({ status: 'connected', account, chainId });
   return account;
