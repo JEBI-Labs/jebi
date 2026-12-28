@@ -15,7 +15,7 @@ export const IMAGE_ORIGINS = hostOrigins(HOSTS);
 /** JebiNames registrar. Unset means MOI stays off — no tip buttons, and Send takes addresses only. */
 export const JEBI_NAMES: string = import.meta.env.WXT_JEBI_NAMES ?? '';
 
-/** WXT_FLASHBLOCKS_RPC: when set, a GIWA receipt from Flashblocks also counts as confirmed (display only). */
+/** WXT_FLASHBLOCKS_RPC enables early progress from GIWA Flashblocks. */
 export const FLASHBLOCKS_ON = !!flashblocksRpc(import.meta.env.WXT_FLASHBLOCKS_RPC);
 
 /** WXT_PAYMASTER_SERVICE_URL: ERC-7677 paymaster passed in wallet_sendCalls when the wallet offers it. Off when unset. */

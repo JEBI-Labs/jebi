@@ -27,7 +27,7 @@ type View = 'menu' | 'send' | 'reply' | 'compose';
 
 type MintState =
   | { phase: 'checking' | 'idle' | 'wallet' }
-  | { phase: 'pending'; hash: string }
+  | { phase: 'pending'; hash: string; preconfirmed?: boolean }
   | { phase: 'done' | 'before'; tokenId: string; hash?: string }
   | { phase: 'error'; message: string };
 
@@ -89,7 +89,7 @@ function TweetMenu({ ctx, view, setView }: { ctx: TweetContext; view: View; setV
       await switchChain(GIWA_ID);
       const hash = await sendTx({ to: JPOST_ADDRESS, data: jpostMintData(postId), value: '0', chainId: GIWA_ID }, GIWA_ID);
       setMint({ phase: 'pending', hash });
-      const outcome = await waitForReceipt(hash, GIWA_ID);
+      const outcome = await waitForReceipt(hash, GIWA_ID, () => setMint({ phase: 'pending', hash, preconfirmed: true }));
       if (outcome !== 'success') {
         setMint({ phase: 'error', message: outcome === 'reverted' ? 'The mint reverted on-chain.' : 'Timed out waiting for confirmation.' });
         return;
@@ -140,7 +140,7 @@ function TweetMenu({ ctx, view, setView }: { ctx: TweetContext; view: View; setV
               {mint.phase === 'wallet' ? 'Confirm in your wallet…' : mint.phase === 'pending' ? 'Minting…' : 'Mint this post as an NFT'}
             </button>
           )}
-          {mint.phase === 'pending' && <div className="jt-pad"><PendingStrip hash={mint.hash} label="Minting on GIWA Sepolia" /></div>}
+          {mint.phase === 'pending' && <div className="jt-pad"><PendingStrip hash={mint.hash} label="Minting on GIWA Sepolia" preconfirmed={mint.preconfirmed} /></div>}
           {mint.phase === 'error' && <p className="jx-msg jx-msg--err jt-pad" role="alert">{mint.message}</p>}
         </li>
       )}

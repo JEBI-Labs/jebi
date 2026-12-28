@@ -100,6 +100,9 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
   /** The server's plain-words review of what the wallet is about to ask (approvals, spender, call), as on the site. */
   const [review, setReview] = useState<string | null>(null);
   const busy = useRef(false);
+  const showPreconfirmation = useCallback((hash: string) => {
+    setState((s) => s.phase === 'pending' && s.txHash === hash ? { ...s, preconfirmed: true } : s);
+  }, []);
   /** Stages skipped in this run (a bridge the wallet did not need). */
   const [skipped, setSkipped] = useState<number[]>([]);
   const wallet = useWallet();
@@ -197,16 +200,25 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
       }
       throw err;
     }
-    setState({ phase: 'pending', txHash: '', ...(steps > 1 ? { steps } : {}) });
+    setState({ phase: 'pending', txHash: '', steps });
     const out = await waitForCalls(id);
-    if (out.state === 'success') {
-      setLastTx({ hash: out.txHash, chainId });
-      return out.txHash;
+    if (out.state !== 'pending' && out.txHash) {
+      const hash = out.txHash;
+      setLastTx({ hash, chainId });
+      setState({ phase: 'pending', txHash: hash, steps });
+      const receipt = await waitForReceipt(hash, chainId, () => showPreconfirmation(hash));
+      if (receipt === 'success' && out.state === 'success') return hash;
+      if (receipt !== 'success') {
+        setState({
+          phase: 'error',
+          message: receipt === 'reverted' ? 'The batch reverted on-chain.' : 'Timed out waiting for the batch block to seal. Check the explorer before retrying.',
+        });
+        return null;
+      }
     }
-    if (out.state === 'failed' && out.txHash) setLastTx({ hash: out.txHash, chainId });
     setState({ phase: 'error', message: out.state === 'failed' ? out.reason : 'Timed out waiting for the batch.' });
     return null;
-  }, []);
+  }, [showPreconfirmation]);
 
   const onExecute = useCallback(
     async (call: LinkedCall, values: Record<string, string>, batchValues?: Record<number, Record<string, string>>) => {
@@ -261,7 +273,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
             const hash = outcome.txHash;
             setState({ phase: 'pending', txHash: hash });
             setLastTx({ hash, chainId: GIWA_ID });
-            const receipt = await waitForReceipt(hash, GIWA_ID);
+            const receipt = await waitForReceipt(hash, GIWA_ID, () => showPreconfirmation(hash));
             if (receipt !== 'success') {
               setState({
                 phase: 'error',
@@ -276,7 +288,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
             void claimPoints(shortId, hash, one === undefined ? undefined : [one], account).then(setClaim);
             const next = (meta.stages?.length ?? 1) > stageIndex + 1 ? `/api/calls/${shortId}?stage=${stageIndex + 1}` : null;
             setNextHref(next);
-            setState({ phase: 'success', txHash: hash, hasNext: !!next });
+            setState({ phase: 'success', txHash: hash, hasNext: !!next, blockConfirmed: true });
             if (!next) setFinished(true);
             return;
           }
@@ -315,7 +327,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
             const next = payloads[payloads.length - 1].next?.href ?? null;
             setNextHref(next);
             // `steps` makes the card mark every batched step done and count past them.
-            setState({ phase: 'success', txHash: hash, hasNext: !!next, steps: n });
+            setState({ phase: 'success', txHash: hash, hasNext: !!next, steps: n, blockConfirmed: true });
             if (!next) setFinished(true);
             return;
           }
@@ -366,7 +378,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
               setLastTx({ hash, chainId: tx.chainId ?? stageChainId });
               return hash;
             },
-            wait: (hash, tx) => waitForReceipt(hash, tx.chainId ?? stageChainId),
+            wait: (hash, tx) => waitForReceipt(hash, tx.chainId ?? stageChainId, () => showPreconfirmation(hash)),
           }, approvals, res.transaction, stageChainId);
           if (out.kind === 'funds') {
             setState({ phase: 'idle' });
@@ -398,7 +410,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
         void claimPoints(shortId, finalHash, one === undefined ? undefined : [one], account).then(setClaim);
         const next = res.next?.href ?? null;
         setNextHref(next);
-        setState({ phase: 'success', txHash: finalHash, hasNext: !!next });
+        setState({ phase: 'success', txHash: finalHash, hasNext: !!next, blockConfirmed: true });
         if (!next) setFinished(true);
       } catch (err) {
         if (isUserRejection(err)) {
@@ -436,7 +448,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
         busy.current = false;
       }
     },
-    [arrivingFrom, batchOff, meta, plan, runSponsored, sendBatch, shortId, sponsored, stageChainId, stageIndex, wallet.account, wallet.chainId, wallet.status],
+    [arrivingFrom, batchOff, meta, plan, runSponsored, sendBatch, shortId, showPreconfirmation, sponsored, stageChainId, stageIndex, wallet.account, wallet.chainId, wallet.status],
   );
 
   /** The card's "Run all N steps": every batched stage's inputs, keyed by stage index. */
@@ -487,7 +499,7 @@ export function useCardRunner(shortId: string, initialMeta: CallGetResponse) {
   const onRetry = useCallback(() => {
     setHelp(null);
     // Retrying after a failed next-stage load retries the load, not the stage.
-    setState(nextHref ? { phase: 'success', txHash: lastTx?.hash ?? '', hasNext: true } : { phase: 'idle' });
+    setState(nextHref ? { phase: 'success', txHash: lastTx?.hash ?? '', hasNext: true, blockConfirmed: true } : { phase: 'idle' });
   }, [lastTx, nextHref]);
 
   return {

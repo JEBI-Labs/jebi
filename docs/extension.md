@@ -44,8 +44,8 @@ runs of your cards, and a popup that lists the most recent ones.
 
 The zip is built for production: it talks to `https://jebi.app` and recognises links on
 `jebi.app`, `www.jebi.app` (which redirects to `jebi.app`), `api.jebi.app` (the API alias of the same
-service) and `jebi-app.onrender.com`. The zip committed at `apps/web/public/jebi-extension.zip` was
-rebuilt this way (`WXT_API_BASE=https://jebi.app`; checked 2026-11-29). An older zip built for
+service) and `jebi-app.onrender.com`. The 1.3.1 zip at `apps/web/public/jebi-extension.zip` uses
+`WXT_API_BASE=https://jebi.app`. An older zip built for
 `www.jebi.app` would depend on the redirect keeping the method of its POST requests, so always ship a
 build with the values under "Configuration". To update, replace the folder and press the
 reload arrow on the extension's tile in `chrome://extensions`, then reload x.com.
@@ -83,7 +83,7 @@ apps/extension/
 │   ├── tweet.ts                     tweet id, MOI amounts/texts, popover placement, JPOST codec
 │   ├── wallets.ts                   wallet choice (EIP-6963), capabilities, grouping, call flattening, calls status (EIP-5792), paymaster capability
 │   ├── sponsor.ts                   sponsored gas: eligibility, EIP-712 SponsoredCall request, fallback decisions
-│   ├── flashblocks.ts               WXT_FLASHBLOCKS_RPC switch and the receipt race
+│   ├── flashblocks.ts               WXT_FLASHBLOCKS_RPC switch and receipt polling
 │   ├── picture.ts                   which picture a timeline card shows (preset thumbnail, fetched upload, icon)
 │   ├── bridge.ts                    content-script half of the wallet bridge
 │   ├── messages.ts                  content-script ↔ background message contract
@@ -444,17 +444,14 @@ both into `HEUNGBU was updated — refresh this page to reconnect.`
 **Receipt polling.** MV3 workers have no `waitForTransactionReceipt`, so the content script polls
 `eth_getTransactionReceipt` **on the chain the transaction was sent on**, every **2.5 seconds, up
 to 72 times** (three minutes — Sepolia blocks are 12 s). When the public RPC fails and the wallet
-is on that chain, the receipt is asked from the wallet itself (`read`). A transient failure
-`continue`s rather than aborting — the transaction is already broadcast. Outcomes are `success`
-(`status === '0x1'`), `reverted`, or `timeout`.
+is on that chain, it tries the wallet RPC. It also uses `eth_getBlockByHash` to check whether the
+receipt's block is sealed. Temporary RPC failures are retried. A sealed receipt determines
+`success` or `reverted`. The UI shows a timeout if the block is still unavailable after polling.
 
-**Flashblocks (optional, `WXT_FLASHBLOCKS_RPC`).** The extension's mirror of the site's
-`NEXT_PUBLIC_FLASHBLOCKS_RPC` (`apps/web/src/app/_lib/flashblocks.ts`). When the build sets it, a
-GIWA receipt wait also polls that endpoint every 250 ms (for up to a minute) and the first receipt
-from either source decides what the card shows (`utils/flashblocks.ts` `raceReceipt`, unit-tested;
-a Flashblocks timeout or error never decides — the canonical wait does). Display only: points are
-still claimed against the server's canonical RPC, with the usual `409` retries. Unset → nothing
-changes and no extra host permission is requested.
+**Flashblocks (optional, `WXT_FLASHBLOCKS_RPC`).** On GIWA the extension can poll Flashblocks every
+250 ms for up to a minute. A provisional receipt switches the pending display to **Preconfirmed**.
+A successful sealed receipt displays **Block confirmed** and lets the card continue and claim MOI.
+The extension also shows preconfirmation if the standard RPC returns a receipt before its block seals.
 
 ## Run badge
 
@@ -835,7 +832,7 @@ stays only because its tests still reference it and can be deleted with them.
 | `WXT_API_BASE` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `http://localhost:3000` · `https://jebi.app` | Defaults to `http://localhost:3000`. The API every request goes to, the origin of shared card links, and the first card host. |
 | `WXT_EXTRA_HOSTS` | `x.content/config.ts`, `wxt.config.ts` | `www.jebi.app,api.jebi.app,jebi-app.onrender.com` | Only the API host is detected. Comma-separated hosts (or URLs) whose `/b/{id}` links are the same cards; each is detected in the timeline and gets a host permission. |
 | `WXT_JEBI_NAMES` | `x.content/config.ts` | `0x77750c7f9DBA2D4E71e9EF0Fd36bAa83085Ce6cc` | **Name lookups are silently off**: the tweet menu still appears, but *Send MOI* never prefills a recipient, *View profile* is hidden, and Send takes addresses only. |
-| `WXT_FLASHBLOCKS_RPC` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `https://sepolia-rpc-flashblocks.giwa.io` | Off: GIWA receipts come from the canonical RPC only. When set, the first receipt from either counts as confirmed on the card (display only) and the endpoint's origin is added to the host permissions. Both shipped zips set it. |
+| `WXT_FLASHBLOCKS_RPC` | `background.ts`, `x.content/config.ts`, `wxt.config.ts` | `https://sepolia-rpc-flashblocks.giwa.io` | Enables fast preconfirmation and adds the endpoint's origin to the host permissions. Both release ZIPs enable it. |
 | `WXT_PAYMASTER_SERVICE_URL` | `x.content/config.ts` | `https://jebi.app/api/paymaster` | Off (as on the site): `wallet_sendCalls` carries no paymaster capability. When set, passed only to wallets that advertise `paymasterService`. |
 
 The production build (the zip on the site) uses `apps/extension/.env` (gitignored):

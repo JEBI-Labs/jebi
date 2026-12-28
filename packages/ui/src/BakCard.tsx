@@ -16,9 +16,9 @@ export type BakState =
   | { phase: 'loading' }
   // steps: how many stages run in this one confirmation (a batched chain call); absent = one.
   | { phase: 'executing'; steps?: number }
-  | { phase: 'pending'; txHash: string; steps?: number }
+  | { phase: 'pending'; txHash: string; steps?: number; preconfirmed?: boolean }
   // hasNext: a JEBI calls flow that has another stage waiting behind this one.
-  | { phase: 'success'; txHash: string; hasNext?: boolean; steps?: number }
+  | { phase: 'success'; txHash: string; hasNext?: boolean; steps?: number; blockConfirmed?: boolean }
   | { phase: 'error'; message: string };
 
 /** A chain call whose same-chain stages the wallet can run in one confirmation (EIP-5792). */
@@ -858,8 +858,8 @@ export function BakCard({
               <button type="button" className="jebi-bak__button" disabled>
                 <span className="jebi-bak__button-label"><Spinner /> {stepsNote ?? `${stepPrefix}Confirming…`}</span>
               </button>
-              <p className="jebi-bak__line jebi-bak__pending" data-testid="bak-pending">
-                <span>Waiting for the network</span>
+              <p className="jebi-bak__line jebi-bak__pending" data-testid="bak-pending" aria-live="polite">
+                <span>{state.preconfirmed ? 'Preconfirmed · waiting for the block to seal' : 'Waiting for the network'}</span>
                 {state.txHash && (
                   <a href={href(state.txHash)} target="_blank" rel="noreferrer noopener" className="jebi-bak__hash">
                     {shortHex(state.txHash)} <Icon name="open" size={12} />
@@ -887,6 +887,7 @@ export function BakCard({
                 </a>
                 {points !== undefined && <span className="jebi-bak__points">+{points} MOI</span>}
               </div>
+              {state.blockConfirmed && <p className="jebi-bak__line" role="status">Block confirmed</p>}
               {state.hasNext && (
                 <button
                   type="button"

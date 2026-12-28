@@ -84,13 +84,13 @@ export function Callout({ tone = 'neutral', title, children, links, action, test
 // ---- pending strip ----------------------------------------------------------------------
 
 /** "Waiting for GIWA Sepolia · 0xabcd…1234" (with the open icon) while a transaction confirms. */
-export function PendingStrip({ hash, chainId = GIWA_ID, label = 'Waiting for the network' }: {
-  hash: string; chainId?: number; label?: string;
+export function PendingStrip({ hash, chainId = GIWA_ID, label = 'Waiting for the network', preconfirmed }: {
+  hash: string; chainId?: number; label?: string; preconfirmed?: boolean;
 }) {
   return (
     <p className="jx-pending" data-testid="pending-strip" role="status">
       <Spinner />
-      <span>{label}</span>
+      <span>{preconfirmed ? 'Preconfirmed · waiting for the block to seal' : label}</span>
       <a href={explorerTxUrl(hash, chainId)} target="_blank" rel="noopener noreferrer" className="jx-hash">
         {shortAddress(hash)} <Icon name="open" size={12} />
       </a>

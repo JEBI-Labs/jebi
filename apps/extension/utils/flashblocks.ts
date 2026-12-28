@@ -1,12 +1,7 @@
-/**
- * Flashblocks-fast confirmation (build variable WXT_FLASHBLOCKS_RPC, the extension's mirror of the
- * site's NEXT_PUBLIC_FLASHBLOCKS_RPC). GIWA's Flashblocks RPC serves receipts from ~200 ms
- * preconfirmations; when the variable is set, a GIWA receipt from it also counts as "confirmed"
- * for the card's display. Points are still claimed against the canonical RPC (the server checks),
- * and when the variable is unset nothing here runs. Pure, so it is unit-tested.
- */
+import { lookupReceipt, type SealedReceiptClient } from '@jebi/core';
+import type { Hex } from 'viem';
 
-/** The configured Flashblocks endpoint, or undefined (feature off). Same rule as the site. */
+/** The configured endpoint for early progress, or undefined. */
 export function flashblocksRpc(env: string | undefined): string | undefined {
   const url = env?.trim();
   if (!url) return undefined;
@@ -20,25 +15,55 @@ export function flashblocksRpc(env: string | undefined): string | undefined {
 
 export type ReceiptOutcome = 'success' | 'reverted' | 'timeout';
 
-/**
- * The first settled answer of a canonical wait and an optional fast wait. A fast wait that times out
- * (or fails) never decides: the canonical wait does. Losers are told to stop through the signal.
- */
-export function raceReceipt(
-  canonical: (signal: AbortSignal) => Promise<ReceiptOutcome>,
-  fast: ((signal: AbortSignal) => Promise<ReceiptOutcome>) | undefined,
-): Promise<{ outcome: ReceiptOutcome; source: 'canonical' | 'flashblocks' }> {
-  const controller = new AbortController();
-  if (!fast) return canonical(controller.signal).then((outcome) => ({ outcome, source: 'canonical' as const }));
-  return new Promise((resolve, reject) => {
-    let done = false;
-    const finish = (outcome: ReceiptOutcome, source: 'canonical' | 'flashblocks') => {
-      if (done) return;
-      done = true;
-      controller.abort();
-      resolve({ outcome, source });
-    };
-    canonical(controller.signal).then((o) => finish(o, 'canonical'), (e) => { if (!done) { done = true; controller.abort(); reject(e); } });
-    fast(controller.signal).then((o) => { if (o !== 'timeout') finish(o, 'flashblocks'); }, () => {});
-  });
+export interface RpcReceipt {
+  blockHash?: Hex | null;
+  status?: string;
+}
+
+const hasStatus = (receipt: RpcReceipt | null): receipt is RpcReceipt & { status: '0x1' | '0x0' } =>
+  receipt?.status === '0x1' || receipt?.status === '0x0';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A fast receipt may signal progress. Only the receipt's sealed block decides the outcome. */
+export async function waitForSealedReceipt(
+  hash: Hex,
+  canonical: SealedReceiptClient<RpcReceipt, { hash: Hex }>,
+  options: {
+    fast?: () => Promise<RpcReceipt | null>;
+    onPreconfirmed?: () => void;
+    intervalMs?: number;
+    attempts?: number;
+  } = {},
+): Promise<ReceiptOutcome> {
+  const { fast, onPreconfirmed, intervalMs = 2_500, attempts = 72 } = options;
+  let complete = false;
+  let sawPreconfirmation = false;
+  const announce = () => {
+    if (complete || sawPreconfirmation) return;
+    sawPreconfirmation = true;
+    onPreconfirmed?.();
+  };
+  if (fast && onPreconfirmed) {
+    void (async () => {
+      for (let i = 0; i < 240 && !complete && !sawPreconfirmation; i++) {
+        const receipt = await fast().catch(() => null);
+        if (hasStatus(receipt)) return announce();
+        if (!complete && !sawPreconfirmation) await sleep(250);
+      }
+    })();
+  }
+  try {
+    for (let i = 0; i < attempts; i++) {
+      if (i > 0) await sleep(intervalMs);
+      const found = await lookupReceipt(canonical, hash).catch(() => null);
+      if (found?.state === 'preconfirmed') announce();
+      if (found?.state === 'sealed' && hasStatus(found.receipt)) {
+        return found.receipt.status === '0x1' ? 'success' : 'reverted';
+      }
+    }
+    return 'timeout';
+  } finally {
+    complete = true;
+  }
 }

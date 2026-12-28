@@ -24,7 +24,7 @@ const ADD_CHAIN_PARAMS: Record<number, unknown> = {
 };
 
 /** Read-only methods the content script may ask the wallet for (receipt fallback, balance, chain). */
-const READ_METHODS = new Set(['eth_chainId', 'eth_accounts', 'eth_getBalance', 'eth_getTransactionReceipt']);
+const READ_METHODS = new Set(['eth_chainId', 'eth_accounts', 'eth_getBalance', 'eth_getTransactionReceipt', 'eth_getBlockByHash']);
 
 const toHex = (n: number) => `0x${n.toString(16)}`;
 
