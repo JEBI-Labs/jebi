@@ -270,3 +270,25 @@ model KvState {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+/// One run started from a chat app's card (lib/chat-run.ts, docs/web.md): the random id the chat view
+/// made, so that view can show how the run went. Kept for a day.
+model ChatRun {
+  id        String        @id // 32 lowercase hex characters
+  shortId   String
+  createdAt DateTime      @default(now())
+  steps     ChatRunStep[]
+
+  @@index([createdAt])
+}
+
+/// A step of a chat run that is over: a transaction the server checked on chain, or a skipped step.
+model ChatRunStep {
+  runId   String
+  stage   Int
+  txHash  String? // lowercase; null when the runner skipped the step
+  chainId Int
+  run     ChatRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, stage])
+}

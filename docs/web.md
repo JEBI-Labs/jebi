@@ -48,6 +48,7 @@ apps/web/
 | `/dungji` | `app/dungji/page.tsx` | `permanentRedirect("/compose")`. The old builder no longer exists. |
 | `/dashboard` | `app/dashboard/page.tsx`, `DashboardClient.tsx` | Creator dashboard: the connected wallet's cards (or `?account=0x…`, read only): cards, runs, runners and creator MOI, runs per day over 14 days, a table per card (runs, 7 days, runners, earned, MOI, last run), the **Creator earnings** card from `/points` (withdraw only for your own wallet) and recent runs by other wallets (`GET /api/stats/creators/{account}/cards`, `GET /api/points/runs`). |
 | `/explore` | `app/explore/` | Published cards, newest first, with stage summaries and run counts (`GET /api/cards`). |
+| `/b/{shortId}/run` | `app/b/[shortId]/run/` | The signing page a chat app's card opens: the card at the step the run has reached, with the chat's amount filled in, and where the result goes. Not indexed. See [MCP server](#mcp-server) |
 | `/points` | `app/points/page.tsx`, `PointsClient.tsx`, `Earnings.tsx` | **Creator earnings** (commission ready to withdraw, read from JebiRouter `claimable` / `claimableToken` in one multicall every 30 s; a Withdraw button per asset sending `withdraw()` / `withdrawToken(token)`; lifetime share per asset and per card from `GET /api/stats/creators/{account}`), the MOI leaderboard and a wallet's events. `?account=0x…` shows another wallet read only (no Withdraw). |
 | `/registry` | `app/registry/page.tsx`, `ListContract.tsx`, `RegistryNav.tsx` | The seed blocks with their on-chain marks, proposals, and the self-registration form; tabs "Blocks" / "Performance". |
 | `/registry/performance` | `app/registry/performance/page.tsx`, `PerformanceClient.tsx` | Block performance dashboard: totals (runs, wallets, cards, blocks with runs), amounts routed through JebiRouter per asset, a sortable table per block (runs, 7 days, wallets, amount, commission, last run, 14-day sparkline). Polls `GET /api/stats/blocks` every 25 s. |
@@ -87,6 +88,7 @@ contract is [protocol.md](./protocol.md).
 | `GET /api/registry?q=&category=&project=` | `api/registry/route.ts` | Blocks with creator/user params and `onchain` | — |
 | `GET /api/registry/{slug}` | `api/registry/[id]/route.ts` | One block's canonical JSON and `specHash` | — |
 | `POST /api/points/claim` | `api/points/claim/route.ts` | Verify a run, credit MOI | — |
+| `POST /api/chat-runs` | `api/chat-runs/route.ts` | The signing page reports a finished step of a run started in a chat; written only after the chain check (below) | — |
 | `GET /api/points?account=` · `GET /api/points/leaderboard` · `GET /api/points/runs?account=` | `api/points/**` | Points reads; `runs` lists verified runs of a creator's cards (HEUNGBU's run badge) | — |
 | `GET /api/sponsor/eligibility` · `POST /api/sponsor` | `api/sponsor/**` | Relayer-sponsored calls | `JEBI_RELAYER_KEY` unset |
 | `POST /api/paymaster` | `api/paymaster/route.ts` | ERC-7677 paymaster (JSON-RPC) | `JEBI_PAYMASTER` or `JEBI_PAYMASTER_SIGNER_KEY` unset |
@@ -100,7 +102,8 @@ contract is [protocol.md](./protocol.md).
 
 `https://jebi.app/mcp` lets people use JEBI from a chat app: find a card, see it in the chat, open it on jebi.app.
 It is read only. No tool publishes, signs, sends or stores anything. Wallets do not work inside a chat app's
-sandbox, so the card's Run button opens `/b/{shortId}` through the host.
+sandbox, so the card's Run button opens the signing page `/b/{shortId}/run` through the host, and the card in the
+chat then shows how that run goes.
 
 | Tool | What it does | Built on |
 | --- | --- | --- |
@@ -109,21 +112,34 @@ sandbox, so the card's Run button opens `/b/{shortId}` through the host.
 | `show_card` | One card: steps, what the runner is asked, creator, warnings, runs. Shown as a card where the host can | `toGetResponse` for every stage |
 | `prepare_card` | Check blocks and creator inputs, return a prefilled composer link, or every problem at once | `creatorParamProblems` (`@jebi/core`), `readComposePrefill` |
 | `card_runs` | Runs in total and in 7 days, runners, last run | `stats-source.ts` |
+| `run_result` | One run started from the card in the chat: each step, done, skipped or waiting, with its transaction. For the card itself (`visibility: ["app"]`) | `lib/chat-run.ts` |
+
+**A run from the chat.** The view (`lib/mcp/view.ts`) makes a random 128-bit run id and opens
+`/b/{shortId}/run?r={id}&amount={amount}`; the amount is what the person typed in the chat, when the first step takes
+exactly one. The page (`app/b/[shortId]/run/`) shows the card with that amount filled in, still editable, and the
+person signs as on any card page, or with a [passkey](#passkey-accounts) when that is on. After each step it calls
+`POST /api/chat-runs` with the transaction hash. The server checks it like a points claim (`verifyExecution`: final
+block, this card, this step) and also that it is not older than the run; a passkey run is checked by its EntryPoint
+event. Only then is the step written (`ChatRun`, `ChatRunStep`; kept for a day, no wallet address). The view asks
+`run_result` every 4 to 10 seconds while it is visible, and at once when the person comes back. When the last step is
+done it tells the assistant with `ui/update-model-context`: fixed words and hashes, nothing the creator wrote. A
+reopened link goes on at the step the run has reached. Without `serverTools` in the host there is no run id, and the
+result stays on jebi.app.
 
 - **Transport** (`app/mcp/route.ts`). Streamable HTTP with `@modelcontextprotocol/server`, one server per request, no
   sessions, no login. It answers protocol 2026-07-28 and the older `initialize` handshake. `GET` and `DELETE` are 405,
   except that a browser opening the address goes to `/guide/chat-apps`.
 - **Limits.** The 32 KB body cap. Tool calls count against `JEBI_RATE_LIMIT_READ_PER_MIN` per IP address, all messages
-  against five times that. Chat apps call from their own servers, so many of their users share an address.
+  against five times that. `run_result` counts per run (30 a minute) instead. Chat apps call from their own servers, so many of their users share an address.
 - **Origin and Host** (`lib/mcp/http.ts`). An unknown `Origin` or `Host` gets 403. To allow another chat app that calls
   from the page, add its origin there.
 - **Creator text is untrusted.** It appears only in results, under `creatorText` with a notice, and in quotes in the
   text form. Tool descriptions are fixed strings.
-- **The card in the chat** (`lib/mcp/view.ts`). One HTML document served as `ui://jebi/card-v1.html` (MCP Apps). It uses
+- **The card in the chat** (`lib/mcp/view.ts`). One HTML document served as `ui://jebi/card-v2.html` (MCP Apps; `card-v1` gets the same document). It uses
   the stylesheet and thumbnails of `@jebi/ui`, loads only pictures from this site, and sets every value with
-  `textContent`. Chat apps may cache it: change the `v1` in the address when the document changes in a way that matters.
+  `textContent`. Chat apps may cache it: change the version in the address when the document changes in a way that matters.
 
-Tests: `test/mcp.test.ts`.
+Tests: `test/mcp.test.ts`, `test/chat-run.test.tsx`, and the last case of `test/regression/e2e/passkey-browser.e2e.ts`.
 
 ## Data model
 

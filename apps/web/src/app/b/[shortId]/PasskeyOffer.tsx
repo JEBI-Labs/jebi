@@ -12,7 +12,7 @@ import type { PasskeySheetProps } from "./PasskeySheet";
  * Under the card, for a visitor with no wallet connected: run it with a passkey, or a plain line
  * saying that this card needs a wallet. All the passkey code loads on the press, not with the page.
  */
-export function PasskeyOffer({ offer, meta, shortId }: { offer: PasskeyOfferInfo; meta: CallGetResponse; shortId: string }) {
+export function PasskeyOffer({ offer, meta, shortId, onDone }: { offer: PasskeyOfferInfo; meta: CallGetResponse; shortId: string; onDone?: (opHash: string) => void }) {
   const { status } = useAccount();
   const mounted = useMounted();
   const [Sheet, setSheet] = useState<ComponentType<PasskeySheetProps> | null>(null);
@@ -50,7 +50,7 @@ export function PasskeyOffer({ offer, meta, shortId }: { offer: PasskeyOfferInfo
       <p className="cp-passkey-note" role={failed ? "alert" : undefined}>
         {failed ? "This did not load. Check your connection and try again." : "No wallet needed. JEBI pays the gas."}
       </p>
-      {Sheet && <Sheet open={open} onClose={() => setOpen(false)} meta={meta} shortId={shortId} rpId={offer.rpId} />}
+      {Sheet && <Sheet open={open} onClose={() => setOpen(false)} meta={meta} shortId={shortId} rpId={offer.rpId} onDone={onDone} />}
     </div>
   );
 }

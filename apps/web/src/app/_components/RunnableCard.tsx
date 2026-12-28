@@ -11,6 +11,9 @@ import { useBalanceReader } from "./useBalanceReader";
 import { Icon } from "./ui/Icon";
 import { useToast } from "./ui/Toast";
 
+/** A step of the card that is over: run in a transaction (one may hold several steps), or skipped. */
+export type CardStepOver = { txHash: string; stages: number[] } | { skipped: number };
+
 /** Where the card photographs live (pre-sized copies of design/img, one per call type). */
 export const CARD_PICTURES = "/img/cards";
 /**
@@ -42,6 +45,8 @@ export function RunnableCard({
   lazy,
   openLink = true,
   doneNudge,
+  initialValues,
+  onStep,
 }: {
   meta: CallGetResponse;
   showComposeNudge?: boolean;
@@ -57,6 +62,10 @@ export function RunnableCard({
   delivered?: boolean;
   lazy?: boolean;
   openLink?: boolean;
+  /** What the inputs start with, keyed `${stage}:${name}`. */
+  initialValues?: Record<string, string>;
+  /** Called once for each finished transaction (with the steps it ran) and each skipped step. */
+  onStep?: (step: CardStepOver) => void;
 }) {
   const r = useCardRunner(initialMeta);
   const { meta, state, help } = r;
@@ -79,6 +88,22 @@ export function RunnableCard({
       body: <>Points credited for this run. <Link className="link" href="/points">See your points</Link></>,
     });
   }, [r.claim, r.lastTx, toast]);
+
+  // A finished step, told once: by transaction, since a retry shows the same success again.
+  const told = useRef(new Set<string>());
+  const txHash = state.phase === "success" ? state.txHash : "";
+  const steps = state.phase === "success" ? (state.steps ?? 1) : 0;
+  const stage = meta.stage ?? 0;
+  const lastSkipped = r.skipped.at(-1);
+  useEffect(() => {
+    const once = (key: string, step: CardStepOver) => {
+      if (told.current.has(key)) return;
+      told.current.add(key);
+      onStep?.(step);
+    };
+    if (lastSkipped !== undefined) once(`skip:${lastSkipped}`, { skipped: lastSkipped });
+    if (txHash) once(txHash, { txHash, stages: Array.from({ length: steps }, (_, i) => stage + i) });
+  }, [lastSkipped, onStep, stage, steps, txHash]);
 
   const stageChain = meta.chainId ?? CHAIN_ID;
   const notes = (
@@ -159,6 +184,7 @@ export function RunnableCard({
         onExecuteBatch={r.onExecuteBatch}
         showStages={detail}
         skipped={r.skipped}
+        initialValues={initialValues}
         onSkip={r.skip ? () => void r.onSkip() : undefined}
         showTrust={detail}
         showCommission={detail}

@@ -6,24 +6,27 @@
  *
  * The document holds no card data. The host passes the tool result in, and every string from it is
  * set with textContent, never as markup. The one link it opens is built here from the card's id.
- * Signing is not possible in the chat's sandbox, so Run opens the card on jebi.app.
+ * Signing is not possible in the chat's sandbox: Run opens /b/{card}/run with the amount typed here and a
+ * random run id, and the view then asks `run_result` for that id until every step is over.
  */
 import { CSS } from '@jebi/ui/src/styles';
 import { THUMBS } from '@jebi/ui/src/thumbs';
+import { CHAIN_ID } from '@jebi/core';
+import { SEPOLIA_ID, explorerTxUrlFor } from '../../app/_lib/site';
 import { baseUrl } from '../server-config';
 
 const PAGE_CSS = `
 :root {
   color-scheme: light dark;
-  --surface: #F8F6F1; --line: #C9C3B6; --text: #0C0B09; --text-2: #4D483F; --text-3: #6B655A; --warning: #855000; --focus: #0C0B09;
+  --surface: #F8F6F1; --line: #C9C3B6; --text: #0C0B09; --text-2: #4D483F; --text-3: #6B655A; --warning: #855000; --focus: #0C0B09; --ok: #1F6B45;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --surface: #141210; --line: #302B24; --text: #F5F2EA; --text-2: #AEA696; --text-3: #8A8273; --warning: #F0AE3C; --focus: #F5F2EA;
+  --surface: #141210; --line: #302B24; --text: #F5F2EA; --text-2: #AEA696; --text-3: #8A8273; --warning: #F0AE3C; --focus: #F5F2EA; --ok: #6FCF97;
 } }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --surface: #141210; --line: #302B24; --text: #F5F2EA; --text-2: #AEA696; --text-3: #8A8273; --warning: #F0AE3C; --focus: #F5F2EA;
+  --surface: #141210; --line: #302B24; --text: #F5F2EA; --text-2: #AEA696; --text-3: #8A8273; --warning: #F0AE3C; --focus: #F5F2EA; --ok: #6FCF97;
 }
 html, body { margin: 0; background: transparent; }
 body { font: 400 14px/1.45 "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); }
@@ -54,6 +57,15 @@ body { font: 400 14px/1.45 "Geist", ui-sans-serif, system-ui, -apple-system, "Se
 .update:hover { color: var(--text); }
 .update:disabled { cursor: default; text-decoration: none; }
 .update:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; border-radius: 8px; }
+.amt { display: flex; align-items: center; gap: 8px; height: 48px; margin: 0 0 8px; padding: 0 16px; border: 1px solid rgba(245,242,234,.28); border-radius: 16px; background: rgba(11,10,8,.45); color: #F5F2EA; font-size: 14px; }
+.amt:focus-within { border-color: #F5F2EA; }
+.amt span { flex: none; color: rgba(245,242,234,.74); }
+.amt input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: 500 16px/24px ui-monospace, "SF Mono", Menlo, monospace; text-align: right; }
+.amt input::placeholder { color: rgba(245,242,234,.5); }
+.over { margin-top: 6px; color: var(--ok); }
+.over.skipped { color: var(--text-3); }
+.txlink { margin-left: 8px; padding: 6px 4px; margin-block: -6px; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.txlink:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 6px; }
 .note { margin: 12px 0 0; color: var(--text-2); font-size: 13px; }
 #state { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--text-2); overflow-wrap: anywhere; }
 `;
@@ -66,6 +78,7 @@ const SCRIPT = String.raw`
   var doc = document, root = doc.documentElement, app = doc.getElementById('app');
   var $ = function (id) { return doc.getElementById(id); };
   var host = {}, card = null, opened = false, lastRefresh = 0, later = 0, nextId = 1, waiting = {};
+  var EXPLORERS = __EXPLORERS__, run = null, runDone = false, checks = 0, checkTimer = 0, checking = false;
 
   // ---- messages to and from the chat app (JSON-RPC over postMessage) ----
   function post(m) { m.jsonrpc = '2.0'; window.parent.postMessage(m, '*'); }
@@ -146,6 +159,7 @@ const SCRIPT = String.raw`
     ask('Confirm in your wallet: ' + (s.cost === 'Gas only' ? 'gas only' : s.cost === 'Any amount' ? 'the amount you type, plus gas' : s.cost + ' plus gas'));
     if (s.commission) ask('Commission: ' + s.commission);
     body.appendChild(ul);
+    var over = el('div', 'over'); over.hidden = true; body.appendChild(over);
     li.appendChild(body);
     return li;
   }
@@ -157,7 +171,7 @@ const SCRIPT = String.raw`
       say(result.isError && first ? first.text : 'This card could not be shown here. Open it from its link instead.');
       return;
     }
-    card = c;
+    card = c; run = null; runDone = false; opened = false; clearTimeout(checkTimer);
     var t = c.creatorText, many = c.steps.length > 1;
     picture(c.picture);
     $('card').classList.toggle('jebi-bak--warn', !!c.warning);
@@ -186,29 +200,106 @@ const SCRIPT = String.raw`
     });
     $('creator-full').textContent = c.creator.address;
     $('runs').textContent = runsText(c.runs);
+    var a = c.firstAmount;
+    $('amt').hidden = !a;
+    $('amount').value = '';
+    $('unit').textContent = a && a.unit ? a.unit : '';
+    $('amount').setAttribute('aria-label', 'Amount' + (a && a.unit ? ' in ' + a.unit : ''));
+    $('passkey').hidden = !c.passkey;
     $('update').hidden = !canCall();
     $('opened').hidden = true;
     $('state').hidden = true;
     $('view').hidden = false;
   }
 
-  // ---- run: open the card on jebi.app ----
+  // ---- run: open the signing page on jebi.app ----
   function url() { return BASE + '/b/' + card.shortId; }
   function told(text, link) {
     var o = $('opened');
     o.textContent = text;
-    if (link) { o.appendChild(doc.createTextNode(' ')); o.appendChild(el('span', 'jebi-bak__link', url())); }
+    if (link) { o.appendChild(doc.createTextNode(' ')); o.appendChild(el('span', 'jebi-bak__link', link)); }
     o.hidden = false;
   }
+  function newRun() {
+    var b = new Uint8Array(16), s = '';
+    window.crypto.getRandomValues(b);
+    for (var i = 0; i < b.length; i++) s += ('0' + b[i].toString(16)).slice(-2);
+    return s;
+  }
+  // The typed amount, '' when empty, null when it is not one the card can take.
+  function typed() {
+    var a = card.firstAmount, t = $('amount').value.trim().replace(/^\./, '0.').replace(/\.$/, '');
+    if (!a || !t) return '';
+    var m = /^\d{1,12}(?:\.(\d+))?$/.exec(t);
+    return m && Number(t) > 0 && (m[1] || '').length <= Math.min(18, Number(a.decimals) || 0) ? t : null;
+  }
+  $('amount').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('run').click(); } });
   $('run').addEventListener('click', function (e) {
     e.preventDefault();
     if (!card) return;
-    request('ui/open-link', { url: url() }).then(function (r) {
-      if (r && r.isError) { told('The link was not opened. You can copy it:', true); return; }
-      opened = true;
-      told('Continue on jebi.app and sign there with your own wallet.');
-    }, function () { told('This app did not open the link. Copy it into your browser:', true); });
+    var amount = typed();
+    if (amount === null) { told('Type the amount as a number, such as 0.01.'); $('amount').focus(); return; }
+    // The same run while it is under way; a new one after it is done.
+    if (canCall() && (!run || runDone)) { run = newRun(); runDone = false; clearSteps(); }
+    var q = [];
+    if (run) q.push('r=' + run);
+    if (amount) q.push('amount=' + amount);
+    var to = url() + (q.length ? '/run?' + q.join('&') : '');
+    var id = card.shortId;
+    request('ui/open-link', { url: to }).then(function (r) {
+      if (!card || card.shortId !== id) return;
+      if (r && r.isError) told('The link was not opened. You can copy it:', to);
+      else told(run ? 'Sign on jebi.app with your own wallet. The result will show here.' : 'Continue on jebi.app and sign there with your own wallet.');
+      begin();
+    }, function () { if (card && card.shortId === id) { told('This app did not open the link. Copy it into your browser:', to); begin(); } });
   });
+
+  // ---- how that run went (run_result), while the person can see this ----
+  function begin() { opened = true; checks = 0; plan(4000); }
+  function plan(ms) { clearTimeout(checkTimer); if (run && !runDone && canCall() && checks < 90) checkTimer = setTimeout(check, ms); }
+  function check() {
+    if (!run || runDone || checking || !canCall()) return;
+    if (doc.visibilityState !== 'visible') return; // back() goes on
+    var id = run;
+    checking = true; checks++;
+    request('tools/call', { name: 'run_result', arguments: { run: id } }, 20000).then(function (r) {
+      var c = r.structuredContent;
+      if (!r.isError && run === id && c && c.shortId === card.shortId && Array.isArray(c.steps)) progress(c);
+    }, function () { /* asked again below */ }).then(function () { checking = false; plan(checks < 30 ? 4000 : 10000); });
+  }
+  function clearSteps() {
+    Array.prototype.forEach.call(doc.querySelectorAll('.over'), function (n) { n.hidden = true; n.textContent = ''; });
+  }
+  function progress(c) {
+    var rows = $('steps').children, over = 0;
+    c.steps.forEach(function (s, i) {
+      var li = rows[i], n = li && li.querySelector('.over');
+      if (!n || (s.state !== 'done' && s.state !== 'skipped')) return;
+      over++;
+      if (!n.hidden) return;
+      n.className = s.state === 'skipped' ? 'over skipped' : 'over';
+      n.textContent = s.state === 'skipped' ? 'Skipped' : 'Done';
+      var base = Object.prototype.hasOwnProperty.call(EXPLORERS, String(s.chainId)) ? EXPLORERS[s.chainId] : null;
+      if (s.state === 'done' && base && /^0x[0-9a-f]{64}$/.test(s.txHash)) {
+        var b = el('button', 'txlink', 'See the transaction');
+        b.type = 'button';
+        b.addEventListener('click', function () { request('ui/open-link', { url: base + '/tx/' + s.txHash }).catch(function () {}); });
+        n.appendChild(b);
+      }
+      n.hidden = false;
+    });
+    if (c.state === 'done') {
+      runDone = true;
+      told(c.steps.length > 1 ? 'Done. All ' + c.steps.length + ' steps are finished.' : 'Done. The transaction went through.');
+      refresh();
+      // So the assistant knows too. Fixed words and hashes only, nothing the card's creator wrote.
+      if (host.hostCapabilities && host.hostCapabilities.updateModelContext) {
+        request('ui/update-model-context', { content: [{ type: 'text', text: 'The person ran the JEBI card ' + url() + ' on testnet and JEBI found it on chain. ' + c.steps.map(function (s) {
+          return 'Step ' + Number(s.number) + ': ' + (s.state === 'done' && /^0x[0-9a-f]{64}$/.test(s.txHash) ? 'transaction ' + s.txHash : 'skipped') + '.';
+        }).join(' ') }] }, 20000).catch(function () {});
+      }
+    } else if (over) told(over + ' of ' + c.steps.length + ' steps done. Go on with the next one on jebi.app.');
+  }
 
   // ---- the run count, again after the person comes back ----
   function canCall() { return !!(host.hostCapabilities && host.hostCapabilities.serverTools); }
@@ -225,7 +316,9 @@ const SCRIPT = String.raw`
   }
   $('update').addEventListener('click', refresh);
   function back() {
-    if (!opened || doc.visibilityState !== 'visible' || Date.now() - lastRefresh < 5000) return;
+    if (!opened || doc.visibilityState !== 'visible') return;
+    if (run && !runDone) { checks = 0; plan(0); }
+    if (Date.now() - lastRefresh < 5000) return;
     refresh();
     // The server's figures are rebuilt every 30 seconds: look once more after that.
     clearTimeout(later);
@@ -257,11 +350,14 @@ const SCRIPT = String.raw`
 
 const TAG = 'M3.2 0H37.6a1.6 1.6 0 0 1 1.3 2.5L33.6 10l5.3 7.5a1.6 1.6 0 0 1-1.3 2.5H3.2A3.2 3.2 0 0 1 0 16.8V3.2A3.2 3.2 0 0 1 3.2 0Z';
 
+/** Where the view may open a transaction, by chain. */
+const EXPLORERS = Object.fromEntries([CHAIN_ID, SEPOLIA_ID].map((id) => [id, explorerTxUrlFor('', id).replace(/\/tx\/$/, '')]));
+
 /** JSON for an inline script: "<" cannot close the element. */
 const inlineJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 function cardViewHtml(origin: string): string {
-  const script = SCRIPT.replace('__BASE__', () => inlineJson(origin)).replace('__THUMBS__', () => inlineJson(THUMBS));
+  const script = SCRIPT.replace('__BASE__', () => inlineJson(origin)).replace('__THUMBS__', () => inlineJson(THUMBS)).replace('__EXPLORERS__', () => inlineJson(EXPLORERS));
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -293,6 +389,7 @@ function cardViewHtml(origin: string): string {
 <span id="blocks"></span><span class="jebi-bak__dot" aria-hidden="true">·</span><span id="creator" class="jebi-bak__creator"></span>
 </div>
 <div class="jebi-bak__foot">
+<label id="amt" class="amt" hidden><span>Amount</span><input id="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="32" placeholder="0.00"><span id="unit"></span></label>
 <a id="run" class="jebi-bak__button" target="_blank" rel="noopener noreferrer"><span class="jebi-bak__button-label">Run on jebi.app</span><span id="cost" class="jebi-bak__cost"></span></a>
 <p id="opened" class="jebi-bak__line" role="status" hidden></p>
 </div>
@@ -305,6 +402,7 @@ function cardViewHtml(origin: string): string {
 <div><dt>Creator</dt><dd id="creator-full" class="mono"></dd></div>
 <div><dt>Runs</dt><dd><span id="runs" class="mono" aria-live="polite"></span><button id="update" class="update" type="button" hidden>Update</button></dd></div>
 </dl>
+<p id="passkey" class="note" hidden>No wallet? This card can also be run with a passkey: your fingerprint, face or screen lock. JEBI pays the gas.</p>
 <p class="note">Test network only, no real funds. Nothing is signed or sent in this chat: you sign on jebi.app with your own wallet.</p>
 </section>
 </div>

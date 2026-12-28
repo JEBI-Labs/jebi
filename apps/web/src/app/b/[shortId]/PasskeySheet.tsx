@@ -18,6 +18,8 @@ export interface PasskeySheetProps {
   meta: CallGetResponse;
   shortId: string;
   rpId: string;
+  /** A run of this card went through (not one left over from another card). */
+  onDone?: (opHash: string) => void;
 }
 
 /** What this browser rules out before anything else. */
@@ -29,7 +31,7 @@ function browserProblem(): ViewState | null {
 }
 
 /** The passkey dialog of a card: wires the flow (_lib/passkey/flow.ts) to this browser and draws it. */
-export function PasskeySheet({ open, onClose, meta, shortId, rpId }: PasskeySheetProps) {
+export function PasskeySheet({ open, onClose, meta, shortId, rpId, onDone }: PasskeySheetProps) {
   const config = useConfig();
   const [problem] = useState(browserProblem);
   const [flow] = useState(() => {
@@ -55,6 +57,11 @@ export function PasskeySheet({ open, onClose, meta, shortId, rpId }: PasskeyShee
     void flow.open();
     return () => flow.close();
   }, [flow, open, problem]);
+
+  const doneOp = state.at === "done" && !state.other ? state.opHash : null;
+  useEffect(() => {
+    if (doneOp) onDone?.(doneOp);
+  }, [doneOp, onDone]);
 
   // The button that was pressed is gone in the next state: keep the keyboard and the screen reader here.
   const body = useRef<HTMLDivElement>(null);

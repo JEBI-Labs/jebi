@@ -245,3 +245,25 @@ it('a refusal ends the run; a second account; then the limit of new accounts', a
   mode = 'normal';
   expect(await minted(second)).toBe(1n);
 });
+
+it('a run started in a chat: the signing page offers the passkey, and the chat gets the result', async () => {
+  await prisma.sponsoredCall.deleteMany({});
+  const run = 'e'.repeat(32);
+  const ask = async (name: string, args: unknown) => {
+    const res = await fetch(`http://localhost:${SITE}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) });
+    const text = await res.text();
+    return JSON.parse(text.includes('data: ') ? text.split('data: ')[1].split('\n')[0] : text).result.structuredContent;
+  };
+  expect(await ask('show_card', { card: 'passmint' })).toMatchObject({ passkey: true, firstAmount: null });
+  expect(await ask('run_result', { run })).toMatchObject({ state: 'none' });
+  await page.goto(`http://localhost:${SITE}/b/passmint/run?r=${run}`);
+  await shot('chat-sign');
+  await press('passkey-open');
+  await at('review');
+  await press('passkey-run');
+  await at('done');
+  const txHash = ((await page.getAttribute('[data-testid=passkey-tx]', 'href')) as string).split('/').pop()!.toLowerCase();
+  await page.waitForSelector('[data-testid=run-result][data-state=sent]', { timeout: 40_000, state: 'attached' });
+  await shot('chat-done');
+  expect(await ask('run_result', { run })).toMatchObject({ state: 'done', shortId: 'passmint', steps: [{ number: 1, state: 'done', txHash }] });
+});
