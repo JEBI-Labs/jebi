@@ -126,6 +126,8 @@ export interface ServerConfig {
   featured: FeaturedConfig;
   /** JEBI_PASSKEY: "Continue with a passkey" on card pages, for passkeys of this RP ID. Unset = off. */
   passkey?: { rpId: string };
+  /** JEBI_WALLETCONNECT_PROJECT_ID: the MCP tool `wallet_test`, a trial (lib/mcp/wallet-trial.ts). A public id. Unset = off. */
+  walletConnectProjectId?: string;
   /** JEBI_VERIFIED_CREATORS, lowercase: creators JEBI vetted (not DOJANG). */
   verifiedCreators: string[];
   problems: ConfigProblem[];
@@ -431,9 +433,13 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     } else passkey = { rpId };
   }
 
+  const walletConnect = str('JEBI_WALLETCONNECT_PROJECT_ID');
+  const walletConnectProjectId = walletConnect && /^[0-9a-f]{32}$/i.test(walletConnect) ? walletConnect : undefined;
+  if (walletConnect && !walletConnectProjectId) bad('walletconnect', 'JEBI_WALLETCONNECT_PROJECT_ID must be 32 hexadecimal characters: the wallet test is OFF');
+
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, passkey, problems,
+    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, passkey, walletConnectProjectId, problems,
   };
 }
 

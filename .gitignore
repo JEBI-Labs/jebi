@@ -11,3 +11,4 @@ contracts/cache/
 contracts/typechain-types/
 contracts/deployments.local.json
 design/deck/previews/
+apps/web/public/mcp/

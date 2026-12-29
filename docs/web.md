@@ -126,6 +126,11 @@ done it tells the assistant with `ui/update-model-context`: fixed words and hash
 reopened link goes on at the step the run has reached. Without `serverTools` in the host there is no run id, and the
 result stays on jebi.app.
 
+- **Wallet test (trial)** (`lib/mcp/wallet-trial.ts`, `mcp-view/wallet-trial.ts`). Only while
+  `JEBI_WALLETCONNECT_PROJECT_ID` is set: the tool `wallet_test` shows a page that tries to reach a wallet from inside
+  the chat (an extension in that window, or a wallet app through WalletConnect) and asks for one test signature. It
+  sends no transaction and the server records nothing. `scripts/build-mcp-view.mjs` bundles its script before
+  `next build`.
 - **Transport** (`app/mcp/route.ts`). Streamable HTTP with `@modelcontextprotocol/server`, one server per request, no
   sessions, no login. It answers protocol 2026-07-28 and the older `initialize` handshake. `GET` and `DELETE` are 405,
   except that a browser opening the address goes to `/guide/chat-apps`.

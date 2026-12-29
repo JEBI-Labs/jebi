@@ -15,10 +15,11 @@ import { ADDRESS_RE } from '../cards';
 import { logError } from '../log';
 import { RUN_ID_RE, readRun } from '../chat-run';
 import { registryRecords } from '../onchain-registry';
-import { baseUrl, router } from '../server-config';
+import { baseUrl, CONFIG, router } from '../server-config';
 import { blockInfo, blockVerified, prepareCard, searchBlocks, type InputInfo } from './blocks';
 import { ToolError, UNTRUSTED, readCard, readCardRuns, type CardView } from './cards';
 import { CARD_VIEW_HTML } from './view';
+import { registerWalletTrial } from './wallet-trial';
 
 export const CARD_VIEW_URI = 'ui://jebi/card-v2.html';
 /** Chats opened before version 2 still ask for this address. It gets the same document. */
@@ -265,6 +266,7 @@ export function createJebiMcpServer(): McpServer {
   for (const [name, at] of [['jebi-card', CARD_VIEW_URI], ['jebi-card-v1', OLD_VIEW_URI]]) server.registerResource(name, at, {
     title: 'JEBI card', description: 'The card shown in the chat by show_card', mimeType: VIEW_MIME, _meta: viewMeta,
   }, (uri) => ({ contents: [{ uri: uri.href, mimeType: VIEW_MIME, text: CARD_VIEW_HTML, _meta: viewMeta }] }));
+  if (CONFIG.walletConnectProjectId) registerWalletTrial(server, CONFIG.walletConnectProjectId);
 
   return server;
 }
