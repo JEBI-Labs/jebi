@@ -12,6 +12,7 @@ import { MoiBadgeTag } from "../../points/MoiBadges";
 import { COMMUNITY_PICK_USERS } from "../../points/reward-types";
 import type { PasskeyOfferInfo } from "../../_lib/passkey/offer";
 import { PasskeyOffer } from "./PasskeyOffer";
+import { ProofGate } from "./ProofGate";
 import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
 /**
@@ -40,6 +41,7 @@ export function BakClient({
           <RunnableCard meta={meta} detail openLink={false} doneNudge={<DoneNudge />} />
         </div>
         <div className="cp-under">
+          <ProofGate meta={meta} />
           {passkey && <PasskeyOffer offer={passkey} meta={meta} shortId={shortId} />}
           {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="self-center" />}
           <TrustFacts meta={meta} executions={executions} />

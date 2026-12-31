@@ -57,7 +57,7 @@ describe('seed registry', () => {
   it('every seed block validates and ids are unique', () => {
     for (const b of SEED_BLOCKS) expect(() => validateBlockDef(b), b.id).not.toThrow();
     expect(blockRegistry.blocks.map((b) => b.id)).toEqual([
-      'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim',
+      'jebi.eth.transfer', 'jebi.nft.mint', 'jebi.eas.stamp', 'jebi.names.claim', 'jebi.ticket.claim',
       'giwa.bridge.deposit-eth', 'giwa.weth.wrap', 'giwa.dojang.verify', 'giwa.upname.register', 'giwa.faucet.test-token',
       'ammora.curve.buy', 'ammora.swap.buy', 'ammora.tamm.buy', 'ammora.tamm.stake', 'sae.teth.claim', 'sae.launchpad.buy', 'giwater.earn.deposit', 'giwater.sentusd.deposit', 'giwater.yzsyrup.deposit',
       'giwater.swap.eth-buy',
@@ -85,7 +85,7 @@ describe('seed registry', () => {
     expect(blockRegistry.search({ q: 'gourd' }).map((b) => b.id)).toEqual(['jebi.nft.mint']);
     expect(blockRegistry.search({ q: 'NAME jebi' }).map((b) => b.id)).toEqual(['jebi.names.claim']);
     expect(blockRegistry.search({ category: 'attest' }).map((b) => b.id)).toEqual(['jebi.eas.stamp']);
-    expect(blockRegistry.search({ project: 'JEBI' })).toHaveLength(4);
+    expect(blockRegistry.search({ project: 'JEBI' })).toHaveLength(5);
     expect(blockRegistry.search({ project: 'nope' })).toHaveLength(0);
   });
   it('toBlockInfo attaches the derived forms', () => {

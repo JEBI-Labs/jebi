@@ -8,6 +8,7 @@ import { RunnableCard, type CardStepOver } from "../../../_components/RunnableCa
 import { Icon } from "../../../_components/ui/Icon";
 import type { PasskeyOfferInfo } from "../../../_lib/passkey/offer";
 import { PasskeyOffer } from "../PasskeyOffer";
+import { ProofGate } from "../ProofGate";
 import { reportStep, type RunReport } from "./report";
 
 /** The card's one amount for the step on screen, when the chat could fill it in. */
@@ -83,6 +84,7 @@ export function RunClient({
           <RunnableCard meta={meta} detail openLink={false} initialValues={filled} onStep={onStep} />
         </div>
         <div className="cp-under">
+          <ProofGate meta={meta} />
           {result !== "none" && <Result state={result} chat={!!runId} />}
           {passkey && <PasskeyOffer offer={passkey} meta={meta} shortId={shortId} onDone={onPasskey} />}
         </div>

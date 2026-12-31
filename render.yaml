@@ -116,6 +116,9 @@ services:
         sync: false
       - key: JEBI_PAYMASTER_V09_SIGNER_KEY
         sync: false
+      # Signs which wallet a KProof proof is for (docs/kproof.md). Unset = KProof cards off.
+      - key: JEBI_KPROOF_SIGNER_KEY
+        sync: false
       # https://sepolia-bundler.giwa.io
       - key: JEBI_BUNDLER_V09_URL
         sync: false

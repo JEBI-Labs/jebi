@@ -19,6 +19,7 @@ import { JEBI_DEPLOYMENTS } from './deployments';
 export const JEBI_NFT_ADDRESS = JEBI_DEPLOYMENTS.nft;
 /** JebiNames, the Dojang-gated .jebi registrar. */
 export const JEBI_NAMES_ADDRESS = JEBI_DEPLOYMENTS.names;
+// JebiTicket (jebi.ticket.claim) and the KProof gate in front of it: kproof.ts.
 
 const JEBI: BlockProject = { id: 'jebi', name: 'JEBI', verified: true };
 
@@ -355,6 +356,21 @@ export const SEED_BLOCKS: BlockDef[] = [
     label: 'Claim name',
     message: 'Claiming {name}.jebi',
     builtin: 'name',
+  },
+  {
+    id: 'jebi.ticket.claim',
+    project: JEBI,
+    name: 'Adult show ticket',
+    description: 'A free sample ticket for people born in 2007 or earlier, one per person, not transferable. The runner first proves their age on jebi.app with the KProof app and a Korean mobile ID; the birth date stays on the phone.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.ticket,
+    abi: 'function claim()',
+    args: [],
+    // The ticket goes to msg.sender, who must have passed the gate (kproof.ts BLOCK_GATES).
+    routable: false,
+    label: 'Get my ticket',
+    message: 'Getting your ticket',
   },
 
   // ---------------------------------------------------------------------------------------------

@@ -109,6 +109,29 @@
       "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
       "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x3d883E6d62786C6E3AD2647A61afdC8E56074b82#code",
       "artifact": "contracts/JebiPaymasterV09.sol:JebiPaymasterV09"
+    },
+    "JebiProofPass": {
+      "address": "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+      "constructorArgs": [
+        "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9"
+      ],
+      "deployTx": "0x1c6b58a98e9c25ed93638938d5ad03b4939324d5121459b647f3bf1eeb0005f8",
+      "block": 45356397,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x89BE8ad040E40A78c149f14c3565292F79089f0e#code",
+      "artifact": "contracts/JebiProofPass.sol:JebiProofPass"
+    },
+    "JebiTicket": {
+      "address": "0x64Ea5B38c47256fe20D5B7f9843383AC51787c40",
+      "constructorArgs": [
+        "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+        "0x7ba3b16200de4ab956a2d78ceafe27b2f022e6061f0ab20d0602b4ae2b2d9f2b"
+      ],
+      "deployTx": "0x5180de637c7b82fda6794c0225953eb45790d002227177e163592a9f5292b290",
+      "block": 45356465,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x64Ea5B38c47256fe20D5B7f9843383AC51787c40#code",
+      "artifact": "contracts/JebiTicket.sol:JebiTicket"
     }
   },
   "legacy": {

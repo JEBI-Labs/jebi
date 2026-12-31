@@ -13,6 +13,9 @@ export const JEBI_DEPLOYMENTS = {
   paymaster: '0x3bbd9429295340fE252F9ceAD9aAFa4763da144a',
   /** JebiPaymasterV09 on EntryPoint v0.9; undefined until it is deployed and recorded. */
   paymasterV09: '0x3d883E6d62786C6E3AD2647A61afdC8E56074b82',
+  /** JebiProofPass and JebiTicket (kproof.ts). */
+  proofPass: '0x89BE8ad040E40A78c149f14c3565292F79089f0e',
+  ticket: '0x64Ea5B38c47256fe20D5B7f9843383AC51787c40',
   admin: '0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9',
   /** Retired contracts, read-only history. */
   legacy: {

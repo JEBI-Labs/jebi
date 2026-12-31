@@ -8,7 +8,7 @@
  * and are never logged, returned or included in `problems`.
  */
 import { isAddress, type Hex } from 'viem';
-import { DEFAULT_FEE_BPS, MAX_FEE_BPS, type RouterConfig } from '@jebi/core';
+import { DEFAULT_FEE_BPS, KPROOF, MAX_FEE_BPS, type RouterConfig } from '@jebi/core';
 
 export interface SponsorPolicy {
   perWalletDaily: number;
@@ -128,6 +128,8 @@ export interface ServerConfig {
   passkey?: { rpId: string };
   /** JEBI_WALLETCONNECT_PROJECT_ID: the MCP tool `wallet_test`, a trial (lib/mcp/wallet-trial.ts). A public id. Unset = off. */
   walletConnectProjectId?: string;
+  /** JEBI_KPROOF_SIGNER_KEY: cards that need a KProof proof (lib/kproof.ts). Unset = off. */
+  kproof?: { signerKey: Hex; relayUrl: string };
   /** JEBI_VERIFIED_CREATORS, lowercase: creators JEBI vetted (not DOJANG). */
   verifiedCreators: string[];
   problems: ConfigProblem[];
@@ -437,16 +439,26 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   const walletConnectProjectId = walletConnect && /^[0-9a-f]{32}$/i.test(walletConnect) ? walletConnect : undefined;
   if (walletConnect && !walletConnectProjectId) bad('walletconnect', 'JEBI_WALLETCONNECT_PROJECT_ID must be 32 hexadecimal characters: the wallet test is OFF');
 
+  // ---- KProof (cards for people who proved their age) -----------------------------------------------
+  let kproof: ServerConfig['kproof'];
+  const kpKey = str('JEBI_KPROOF_SIGNER_KEY');
+  const kpRelay = url('JEBI_KPROOF_RELAY_URL', 'kproof') ?? KPROOF.relayUrl;
+  if (kpKey) {
+    if (!KEY_RE.test(kpKey)) bad('kproof', 'JEBI_KPROOF_SIGNER_KEY is malformed (expected 0x + 64 hex): KProof cards OFF');
+    else if (!/^https:/i.test(kpRelay) && !/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(kpRelay)) bad('kproof', 'JEBI_KPROOF_RELAY_URL must be https: KProof cards OFF');
+    else kproof = { signerKey: kpKey as Hex, relayUrl: kpRelay.replace(/\/+$/, '') };
+  }
+
   return {
     baseUrl, rpc, demoAttestations, stampSchemaUid, router, registry, relayerKey, sponsor, relayerTx,
-    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, passkey, walletConnectProjectId, problems,
+    paymaster, bundler, paymasterV09, bundlerV09Url, points, verifiedCreators, rateLimits, maxBodyBytes, featured, passkey, walletConnectProjectId, kproof, problems,
   };
 }
 
 /** Feature flags for GET /api/health (no values, no secrets). */
 export function featureFlags(c: ServerConfig) {
   return {
-    passkey: !!c.passkey,
+    passkey: !!c.passkey, kproof: !!c.kproof,
     router: !!c.router, registry: !!c.registry, sponsorship: !!c.sponsor, paymaster: !!c.paymaster,
     bundler: c.bundler, paymasterV09: !!c.paymasterV09, bundlerV09: !!c.paymasterV09 && !!c.bundlerV09Url, rateLimit: c.rateLimits.enabled, rpcFallback: !!c.rpc.fallback,
   };
