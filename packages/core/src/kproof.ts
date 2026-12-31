@@ -35,15 +35,15 @@ const text = (s: string) => keccak256(toHex(s));
 
 /**
  * Adults in Korean youth-protection law: 19 or older counting by birth year. A gate's question never
- * changes on chain, so this one names a year: born in 2007 or earlier (19 in 2026). A later cut-off
+ * changes on chain, so this one names a year: born in 2008 or earlier (19 in 2027). A later cut-off
  * is a new gate.
  */
 export const ADULT_GATE: ProofGate = {
-  slug: 'adult-2007',
-  id: text('jebi.adult-2007'),
-  scope: 'jebi.app/adult-2007',
-  conditions: [{ kind: 'range', digits: 'YYYYMMDD', from: '00000000', to: '20071231', group: 0 }],
-  audience: 'born in 2007 or earlier',
+  slug: 'adult-2008',
+  id: text('jebi.adult-2008'),
+  scope: 'jebi.app/adult-2008',
+  conditions: [{ kind: 'range', digits: 'YYYYMMDD', from: '00000000', to: '20081231', group: 0 }],
+  audience: 'born in 2008 or earlier',
   appLabel: 'JEBI 성인 확인',
 };
 

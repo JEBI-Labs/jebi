@@ -14,10 +14,11 @@ const answer = (over: { scope?: Hex; question?: Hex; date?: number; key?: Hex } 
 
 describe('kproof', () => {
   it('hashes conditions exactly as KProof does', () => {
-    // Values computed with the input code of demo.koreanproof.com (2026-12-31).
-    expect(conditionsHash(ADULT_GATE.conditions)).toBe('0xa28fbedec05196746bccf0df17f3278af1b97f21af170433ae099b80460d7d7f');
     const r = (from: string, to: string, group: number) => ({ kind: 'range', digits: 'YYYYMMDD', from, to, group }) as const;
+    // Values computed with the input code of demo.koreanproof.com (2026-12-31).
+    expect(conditionsHash([r('00000000', '20071231', 0)])).toBe('0xa28fbedec05196746bccf0df17f3278af1b97f21af170433ae099b80460d7d7f');
     expect(conditionsHash([r('19870101', '20071231', 0), r('20100101', '20101231', 3)])).toBe('0x3c606d579228d6272dc78cabcf10b47ad0327cdb181583ac1221c1a56778683c');
+    expect(ADULT_GATE.conditions).toEqual([r('00000000', '20081231', 0)]);
     for (const bad of [[], [r('2007', '20071231', 0)], [r('00000000', '20071231', 16)], Array(17).fill(r('00000000', '20071231', 0))]) expect(() => conditionsHash(bad)).toThrow();
   });
 
@@ -56,7 +57,7 @@ describe('kproof', () => {
   it('says why a wallet cannot take the ticket before a transaction is built', async () => {
     const chain = (passed: boolean, tickets: bigint) => ({ readContract: vi.fn(async ({ functionName }: { functionName: string }) => (functionName === 'passed' ? passed : tickets)) });
     const ask = (c: { readContract: Function }, id = 'jebi.ticket.claim') => gatePrecheck(c, id, '0x18c9bC617aE03be5D877e49598c1485AE28EaC18');
-    expect(await ask(chain(false, 0n))).toMatch(/born in 2007 or earlier\. Open it on jebi\.app/);
+    expect(await ask(chain(false, 0n))).toMatch(/born in 2008 or earlier\. Open it on jebi\.app/);
     expect(await ask(chain(true, 0n))).toBeNull();
     expect(await ask(chain(true, 1n))).toMatch(/already has its ticket/);
     expect(await ask({ readContract: async () => { throw new Error('rpc'); } })).toBeNull();

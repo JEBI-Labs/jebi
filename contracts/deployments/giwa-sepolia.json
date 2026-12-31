@@ -122,10 +122,10 @@
       "artifact": "contracts/JebiProofPass.sol:JebiProofPass"
     },
     "JebiTicket": {
-      "address": "0x64Ea5B38c47256fe20D5B7f9843383AC51787c40",
+      "address": "0x66F16390fa575BD44164366c61E794373112feF2",
       "constructorArgs": [
         "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
-        "0x7ba3b16200de4ab956a2d78ceafe27b2f022e6061f0ab20d0602b4ae2b2d9f2b"
+        "0x6bc184053f5799a89be5f38b2da26db22ec224f9ce8c17af62b6a3331bddcf1a"
       ],
       "deployTx": null,
       "block": null,

@@ -361,7 +361,7 @@ export const SEED_BLOCKS: BlockDef[] = [
     id: 'jebi.ticket.claim',
     project: JEBI,
     name: 'Adult show ticket',
-    description: 'A free sample ticket for people born in 2007 or earlier, one per person, not transferable. The runner first proves their age on jebi.app with the KProof app and a Korean mobile ID; the birth date stays on the phone.',
+    description: 'A free sample ticket for people born in 2008 or earlier, one per person, not transferable. The runner first proves their age on jebi.app with the KProof app and a Korean mobile ID; the birth date stays on the phone.',
     category: 'mint',
     chainId: CHAIN_ID,
     target: JEBI_DEPLOYMENTS.ticket,

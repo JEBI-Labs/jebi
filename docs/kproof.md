@@ -38,7 +38,9 @@ HEUNGBU and chat apps say what to do. The proof itself is made on jebi.app only.
 
 ## The adult gate
 
-`adult-2007`: born on or before 2007-12-31, which is 19 by birth year in 2026 (Korean youth protection law).
+`adult-2008`: born on or before 2008-12-31, which is 19 by birth year in 2027 (Korean youth protection law).
+**Do not switch it on before 2027-01-01 in Korea**: until then people born in 2008 are still minors. The question
+stays safe in later years but leaves out the new adults, so each January needs a new gate and ticket.
 A gate's question is fixed on chain. For another cut-off or a region, add a `ProofGate`, call `setGate`, and
 deploy a ticket for it. KProof's region circuit has the same input layout, so the contract takes it as is;
 `kproof.ts` only builds birth-date questions today.

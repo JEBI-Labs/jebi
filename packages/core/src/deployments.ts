@@ -15,7 +15,7 @@ export const JEBI_DEPLOYMENTS = {
   paymasterV09: '0x3d883E6d62786C6E3AD2647A61afdC8E56074b82',
   /** JebiProofPass and JebiTicket (kproof.ts). */
   proofPass: '0x89BE8ad040E40A78c149f14c3565292F79089f0e',
-  ticket: '0x64Ea5B38c47256fe20D5B7f9843383AC51787c40',
+  ticket: '0x66F16390fa575BD44164366c61E794373112feF2',
   admin: '0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9',
   /** Retired contracts, read-only history. */
   legacy: {

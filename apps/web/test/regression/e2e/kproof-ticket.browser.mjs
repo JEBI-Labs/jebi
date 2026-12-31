@@ -27,7 +27,7 @@ const RPC = 'http://127.0.0.1:8697', SITE = 'http://localhost:3392', RELAY = 'ht
 const manifest = JSON.parse(readFileSync(join(root, 'contracts/deployments/giwa-sepolia.json'), 'utf8'));
 const TICKET = manifest.contracts.JebiTicket.address;
 const VERIFIER = '0x07fbD7Ec04a30e52bcF63d7BEB89af7248e21446', STATUS_KEY = '0x063821b0472a87b21092c616d8727ae1dfce6731cec4de2fb0bc63565c7e7528';
-const QUESTION = '0xa28fbedec05196746bccf0df17f3278af1b97f21af170433ae099b80460d7d7f';
+const QUESTION = '0x6a8cdd90077542b8253bd2d89169e98d057dd09dfd418105583ef83825152612';
 const signerKey = generatePrivateKey();
 const [ALICE, BOB] = [generatePrivateKey(), generatePrivateKey()].map((k) => privateKeyToAccount(k).address);
 const children = [];
@@ -42,7 +42,7 @@ const rpc = async (method, params = []) => {
 };
 const spread = (w) => [...hexToBytes(w)].map((b) => numberToHex(b, { size: 32 }));
 const inputsFor = (person) => [
-  ...spread(keccak256(toHex('jebi.app/adult-2007'))), ...spread(keccak256(toHex(`${person} name`))), ...spread(QUESTION), ...spread(keccak256(toHex(`${person} holder`))),
+  ...spread(keccak256(toHex('jebi.app/adult-2008'))), ...spread(keccak256(toHex(`${person} name`))), ...spread(QUESTION), ...spread(keccak256(toHex(`${person} holder`))),
   numberToHex(Number(new Date(Date.now() + 32_400_000).toISOString().slice(0, 10).replace(/-/g, '')), { size: 32 }), STATUS_KEY,
 ];
 
@@ -110,7 +110,7 @@ async function main() {
   await until('site', async () => (await fetch(`${SITE}/api/health`)).status < 500);
 
   const creator = privateKeyToAccount(generatePrivateKey());
-  const card = { template: 'chain', params: { stages: [{ blockId: 'jebi.ticket.claim', params: {} }] }, title: 'Adult show ticket', description: 'A free sample ticket for people born in 2007 or earlier. Prove your age with KProof, then take your ticket. One per person.', icon: `${SITE}/img/cards/mint.jpg` };
+  const card = { template: 'chain', params: { stages: [{ blockId: 'jebi.ticket.claim', params: {} }] }, title: 'Adult show ticket', description: 'A free sample ticket for people born in 2008 or earlier. Prove your age with KProof, then take your ticket. One per person.', icon: `${SITE}/img/cards/mint.jpg` };
   const published = await (await fetch(`${SITE}/api/blinks`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(await signedBody(card, creator)) })).json();
   if (!published.shortId) throw new Error(`not published: ${JSON.stringify(published)}`);
   const url = `${SITE}/b/${published.shortId}`;
@@ -188,7 +188,7 @@ async function main() {
   await gate(b, 'waiting').waitFor();
   requests.set(last, { status: 'error', errorCode: 'E2002', error: 'not met' });
   await gate(b, 'no').waitFor();
-  check('a minor is told so', /only for people born in 2007 or earlier/.test(await gate(b).innerText()));
+  check('a minor is told so', /only for people born in 2008 or earlier/.test(await gate(b).innerText()));
 
   const phone = await open(BOB, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
   await connect(phone);
