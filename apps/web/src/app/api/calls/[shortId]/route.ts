@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import { checkDojang } from '@jebi/core';
 import { prisma } from '@/lib/db';
 import { isPartner } from '@/lib/partners';
-import { toGetResponse, toPostResponse, precheckPost, quotePost, CallError } from '@/lib/call-logic';
+import { toGetResponse, toPostResponse, precheckPost, quotePost, ratePost, CallError } from '@/lib/call-logic';
+import { signedKrwRate } from '@/lib/krw-rate';
 import { registryRecords } from '@/lib/onchain-registry';
 import { relayerAddress } from '@/lib/relayer';
 import { baseUrl, demoAttestations, giwaClient, router, routerV2, stampSchemaUid } from '@/lib/server-config';
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ shortId: s
     const now = BigInt(Math.floor(Date.now() / 1000));
     // A buy with a quoted minimum: priced now, or not built at all (never sent with a floor of 1).
     const quotes = await quotePost(blink, query, account as `0x${string}`, giwaClient, { now, router, routerV2 });
+    const krwRate = await ratePost(blink, query, signedKrwRate);
     const res = toPostResponse(blink, query, account as `0x${string}`, {
       baseUrl,
       stampSchemaUid,
@@ -55,6 +57,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ shortId: s
       router,
       routerV2,
       quotes,
+      krwRate,
     });
     return json(res);
   } catch (e) {

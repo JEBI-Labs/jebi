@@ -3,7 +3,7 @@
  * or upload their own; either way the choice is stored in the card's `icon` field as an absolute
  * URL on a JEBI origin:
  *
- *   preset  {origin}/img/cards/{name}.jpg   (name: chain, mint, name, stamp, tip, seed)
+ *   preset  {origin}/img/cards/{name}.jpg   (name: one of PRESETS)
  *   upload  {origin}/api/images/{id}
  *
  * Only those URLs on an allowed origin become the card's full-bleed photograph. Any other icon stays
@@ -11,7 +11,7 @@
  */
 
 /** The house set (design/img), shipped as apps/web/public/img/cards/{name}.jpg and embedded in THUMBS. */
-export const PRESETS = ['chain', 'mint', 'name', 'stamp', 'tip', 'seed'] as const;
+export const PRESETS = ['chain', 'mint', 'name', 'stamp', 'tip', 'seed', 'krw', 'airdrop', 'crew', 'meetup', 'whisky'] as const;
 export type Preset = (typeof PRESETS)[number];
 
 /** The house set, named for people (design/README.md, "Pictures"). Shared by the site and the extension. */
@@ -22,6 +22,11 @@ export const PRESET_NAMES: Record<Preset, string> = {
   stamp: 'Stone seal',
   tip: 'Bowl of seeds',
   seed: 'Brass seed',
+  krw: 'Won coin',
+  airdrop: 'Wrapped parcel',
+  crew: 'Running crew',
+  meetup: 'Shared table',
+  whisky: 'Whisky bottle',
 };
 
 /**

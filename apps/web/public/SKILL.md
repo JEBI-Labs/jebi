@@ -115,7 +115,7 @@ jq -rn --arg to "$RECIPIENT" --arg t "Lunch money" --arg d "Please send 0.01 tes
 | `s<N>.<name>` | A creator input of block N, counting from 1 |
 | `title` | Up to 80 characters |
 | `description` | Up to 280 characters |
-| `picture` | Optional: `chain`, `mint`, `name`, `stamp`, `tip` or `seed` |
+| `picture` | Optional: `chain`, `mint`, `name`, `stamp`, `tip`, `seed`, `krw`, `airdrop`, `crew`, `meetup` or `whisky` |
 
 The composer **drops bad values without an error**, and an unknown block id also shifts the numbers of
 the blocks after it. Check every id against the registry first. Button labels and uploaded pictures

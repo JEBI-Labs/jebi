@@ -8,10 +8,11 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS, KNOWN_TOKEN_DECIMALS,
-  ammoraPrecheck, hasAmmoraPrecheck, pabalPrecheck, hasPabalPrecheck, blockGate, gatePrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
+  ammoraPrecheck, hasAmmoraPrecheck, pabalPrecheck, hasPabalPrecheck, blockGates, gatePrecheck, needsKrwRate, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
+import type { KrwRate } from './krw-rate';
 
 export class CallError extends Error {
   constructor(msg: string, public status = 400) { super(msg); }
@@ -92,6 +93,8 @@ export interface PostOpts extends RegistryOpts {
   demoAttestations?: Record<string, `0x${string}`>;
   /** Quoted minimums for the stage being built (quotePost); a stage with a quoted arg needs them. */
   quotes?: QuotedMinimum[];
+  /** The signed won price for a dKRW buy (ratePost). */
+  krwRate?: KrwRate;
 }
 
 /** The router that builds `routeToken` stages: the single JebiRouter (or a legacy `routerV2`). */
@@ -467,6 +470,7 @@ function stageContext(
     creator: blink.creator.toLowerCase(), now: opts.now,
     builtin: { stampSchemaUid: opts.stampSchemaUid },
   };
+  if (opts.krwRate) ctx.krwRate = opts.krwRate.encoded;
   if (opts.quotes?.length) ctx.quotes = Object.fromEntries(opts.quotes.map((q) => [q.arg, q.minimum]));
   return { ctx, inclusiveParams };
 }
@@ -553,6 +557,15 @@ function buildForBlock(
     }));
     res.message = `${res.message}${res.message?.endsWith('.') ? '' : '.'} ${lines.join(' ')}`;
   }
+  if (needsKrwRate(block) && opts.krwRate) {
+    const { krwPerEth, ethUsdt, krwUsdt } = opts.krwRate;
+    const amount = (BigInt(res.transaction.value) * krwPerEth).toString();
+    const won = (n: number | bigint) => n.toLocaleString('en-US');
+    const line = `${formatTokenAmount(BigInt(amount), 18)} dKRW를 받습니다. 1 ETH = ${won(krwPerEth)}원 (ETH/USDT ${won(ethUsdt)} × 업비트 KRW/USDT ${won(krwUsdt)}), 10분간 유효합니다.`;
+    res.review.summary = `${line} ${res.review.summary}`;
+    res.review.receive = [{ token: block.target as `0x${string}`, symbol: 'dKRW', decimals: 18, minimum: amount, expected: amount, slippageBps: 0 }];
+    res.message = `${res.message}. ${line}`;
+  }
   return res;
 }
 
@@ -606,14 +619,14 @@ export async function precheckPost(
   try {
     const stages = readChainStages(parseParams(blink), opts.registry ?? blockRegistry);
     const { stage, block: b } = stages[readPostStage(query, stages.length)];
-    if (!hasAmmoraPrecheck(b) && !hasPabalPrecheck(b) && !blockGate(b.id)) return;
+    if (!hasAmmoraPrecheck(b) && !hasPabalPrecheck(b) && !blockGates(b.id).length) return;
     block = b;
     target = blockTarget(b, stage.params, query);
   } catch {
     return;
   }
   const input = { block, target, account, now };
-  const message = blockGate(block.id) ? await gatePrecheck(client, block.id, account) : hasPabalPrecheck(block) ? await pabalPrecheck(client, input) : await ammoraPrecheck(client, input);
+  const message = blockGates(block.id).length ? await gatePrecheck(client, block.id, account, query) : hasPabalPrecheck(block) ? await pabalPrecheck(client, input) : await ammoraPrecheck(client, input);
   if (message) throw new CallError(message, 409);
 }
 
@@ -651,6 +664,18 @@ export async function quotePost(
     if (e instanceof QuoteError) throw new CallError(e.message, 409);
     return undefined; // bad params (e.g. an amount that does not parse): toPostResponse reports it
   }
+}
+
+/** The signed won price when the stage a POST would build is a dKRW buy; undefined otherwise or when it cannot be had. */
+export async function ratePost(blink: BlinkRow, query: Record<string, string>, signedRate: () => Promise<KrwRate | null>): Promise<KrwRate | undefined> {
+  if (blink.template !== 'chain') return undefined;
+  try {
+    const stages = readChainStages(parseParams(blink), blockRegistry);
+    if (!needsKrwRate(stages[readPostStage(query, stages.length)].block)) return undefined;
+  } catch {
+    return undefined; // a broken card: toPostResponse reports it
+  }
+  return (await signedRate()) ?? undefined;
 }
 
 // ---------------------------------------------------------------------------

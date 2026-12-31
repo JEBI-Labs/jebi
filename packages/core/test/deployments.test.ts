@@ -15,6 +15,8 @@ describe('deployments', () => {
     expect(JEBI_DEPLOYMENTS.paymasterV09).toBe(manifest.contracts.JebiPaymasterV09?.address);
     expect(JEBI_DEPLOYMENTS.proofPass).toBe(manifest.contracts.JebiProofPass.address);
     expect(JEBI_DEPLOYMENTS.ticket).toBe(manifest.contracts.JebiTicket.address);
+    const demo = { demoKrw: 'JebiDemoKRW', crewPass: 'CrewPass', meetupPass: 'MeetupPass', whiskyPass: 'WhiskyPass' } as const;
+    for (const [k, name] of Object.entries(demo)) expect(JEBI_DEPLOYMENTS[k as keyof typeof demo], k).toBe(manifest.contracts[name].address);
     expect(JEBI_DEPLOYMENTS.admin).toBe(manifest.roles.admin);
     expect(JEBI_DEPLOYMENTS.chainId).toBe(manifest.chainId);
     expect(Object.values(JEBI_DEPLOYMENTS.legacy)).toEqual(Object.values(manifest.legacy).map((l: { address: string }) => l.address));

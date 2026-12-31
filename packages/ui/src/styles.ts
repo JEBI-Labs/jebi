@@ -163,6 +163,7 @@ export const CSS = `
   letter-spacing: -.025em;
   color: var(--jc-text);
   text-wrap: balance;
+  word-break: keep-all;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -178,6 +179,7 @@ export const CSS = `
   font-size: 14px;
   line-height: 1.45;
   color: rgba(245, 242, 234, .74);
+  word-break: keep-all;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;

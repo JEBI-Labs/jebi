@@ -1,4 +1,4 @@
-import { blockRegistry, blockUserParams, type CallGetResponse } from '@jebi/core';
+import { JEBI_DEPLOYMENTS, blockRegistry, blockUserParams, type CallGetResponse } from '@jebi/core';
 
 /** The five photographs of the Rail system (design/img): one object per call type. */
 export type CardPicture = 'chain' | 'mint' | 'name' | 'stamp' | 'tip';
@@ -58,7 +58,7 @@ function formatWei(wei: string): string {
   return frac ? `${whole}.${frac}` : `${whole}`;
 }
 
-type Cost = { kind: 'gas' } | { kind: 'any' } | { kind: 'eth' } | { kind: 'fixed'; wei: bigint };
+type Cost = { kind: 'gas' } | { kind: 'any' } | { kind: 'eth' } | { kind: 'fixed'; wei: bigint } | { kind: 'token'; units: bigint };
 
 function costOfBlock(blockId: string | null | undefined, userAmount: boolean): Cost {
   const block = blockId ? blockRegistry.get(blockId) : undefined;
@@ -68,6 +68,9 @@ function costOfBlock(blockId: string | null | undefined, userAmount: boolean): C
     if (v.source === 'user') return { kind: 'any' };
     return { kind: 'eth' };
   }
+  // A price in dKRW (18 decimals), the only token a block takes a fixed amount of as its price.
+  const price = block?.approvals?.find((a) => a.amount && a.token.toLowerCase() === JEBI_DEPLOYMENTS.demoKrw.toLowerCase());
+  if (price) return { kind: 'token', units: BigInt(price.amount!) };
   const asksAmount = userAmount || (block ? blockUserParams(block).some((f) => /amount|value/i.test(f.name)) : false);
   return asksAmount ? { kind: 'any' } : { kind: 'gas' };
 }
@@ -76,7 +79,9 @@ function costLabel(costs: Cost[]): string {
   if (costs.some((c) => c.kind === 'any')) return 'Any amount';
   if (costs.some((c) => c.kind === 'eth')) return 'ETH';
   const fixed = costs.reduce((sum, c) => (c.kind === 'fixed' ? sum + c.wei : sum), 0n);
-  return fixed > 0n ? `${formatWei(fixed.toString())} ETH` : 'Gas only';
+  const krw = costs.reduce((sum, c) => (c.kind === 'token' ? sum + c.units : sum), 0n);
+  const parts = [fixed > 0n && `${formatWei(fixed.toString())} ETH`, krw > 0n && `${(krw / 10n ** 18n).toLocaleString('en-US')} dKRW`].filter(Boolean);
+  return parts.join(' + ') || 'Gas only';
 }
 
 /** The figure in the action's capsule: what the current stage asks the runner to send. */

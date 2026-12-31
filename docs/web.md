@@ -88,7 +88,7 @@ contract is [protocol.md](./protocol.md).
 | `GET /api/registry?q=&category=&project=` | `api/registry/route.ts` | Blocks with creator/user params and `onchain` | — |
 | `GET /api/registry/{slug}` | `api/registry/[id]/route.ts` | One block's canonical JSON and `specHash` | — |
 | `POST /api/points/claim` | `api/points/claim/route.ts` | Verify a run, credit MOI | — |
-| `POST /api/proofs` · `GET /api/proofs/{id}` | `api/proofs/**` | A KProof request for one wallet, and how it goes ([kproof.md](./kproof.md)) | `JEBI_KPROOF_SIGNER_KEY` unset |
+| `POST /api/proofs` · `GET /api/proofs/{id}` | `api/proofs/**` | A KProof request for one wallet, and how it goes ([kproof.md](./kproof.md)) | `JEBI_KPROOF_SIGNER_KEY` unset (dKRW buys too: the same key signs their price, [demo-cards.md](./demo-cards.md)) |
 | `POST /api/chat-runs` | `api/chat-runs/route.ts` | The signing page reports a finished step of a run started in a chat; written only after the chain check (below) | — |
 | `GET /api/points?account=` · `GET /api/points/leaderboard` · `GET /api/points/runs?account=` | `api/points/**` | Points reads; `runs` lists verified runs of a creator's cards (HEUNGBU's run badge) | — |
 | `GET /api/sponsor/eligibility` · `POST /api/sponsor` | `api/sponsor/**` | Relayer-sponsored calls | `JEBI_RELAYER_KEY` unset |

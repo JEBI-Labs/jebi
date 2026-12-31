@@ -42,7 +42,8 @@ screen. The logo's amber dot is the **seed** the swallow carries; it is the stat
   bowl of seeds (tip).
 - The hero is a swallow carrying a seed over a giwa roof, subject on the right, calm dark space on
   the left for the headline.
-- No text, logos or people in a picture. Never put a picture behind body text without a scrim.
+- No text, logos or people in a picture. The five event pictures (dKRW, airdrop, crew, meet-up, whisky) are
+  posters: they may show people without recognisable faces, and the product's own name. Never put a picture behind body text without a scrim.
 - New call types get a new object in the same light; do not reuse an object for two types.
 
 ## Colour roles

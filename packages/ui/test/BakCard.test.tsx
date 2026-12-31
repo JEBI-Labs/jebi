@@ -477,6 +477,16 @@ describe('BakCard', () => {
       expect(btn.className).toBe('jebi-bak__button');
     });
 
+    it('a price in dKRW is on the pill, not "Gas only"', () => {
+      const crew = {
+        ...meta, title: 'Crew', label: 'Check in',
+        stages: [{ index: 0, total: 1, blockId: 'jebi.crew.check-in', blockName: 'b', projectName: 'JEBI', projectVerified: true, chainId: 91342, label: 'Check in', routed: false }],
+        stage: 0, links: { calls: [{ href: '/api/calls/x', label: 'Check in' }] },
+      };
+      render(<BakCard meta={crew} state={{ phase: 'idle' }} onExecute={() => {}} onRetry={() => {}} />);
+      expect(screen.getByRole('button', { name: 'Check in (10,000 dKRW)' })).toBeTruthy();
+    });
+
     it('pressing the blocked button focuses the amount (text selected), pulses its row, and never runs the call', () => {
       const onExecute = vi.fn();
       render(<BakCard meta={earn} state={{ phase: 'idle' }} onExecute={onExecute} onRetry={() => {}} />);

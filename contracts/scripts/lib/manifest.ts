@@ -76,6 +76,11 @@ export const JEBI_DEPLOYMENTS = {
   /** JebiProofPass and JebiTicket (kproof.ts). */
   proofPass: ${addr('JebiProofPass')},
   ticket: ${addr('JebiTicket')},
+  /** The Korean demo cards (demo-cards.ts): dKRW, and one JebiEventPass per event. */
+  demoKrw: ${addr('JebiDemoKRW')},
+  crewPass: ${addr('CrewPass')},
+  meetupPass: ${addr('MeetupPass')},
+  whiskyPass: ${addr('WhiskyPass')},
   admin: '${m.roles.admin}',
   /** Retired contracts, read-only history. */
   legacy: {

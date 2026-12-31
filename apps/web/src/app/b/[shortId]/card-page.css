@@ -238,8 +238,10 @@
 .cp-run-lede { max-width: var(--cp-card-w); margin: 0; font-size: 14px; line-height: 20px; color: var(--text-muted); text-align: center; text-wrap: balance; }
 
 /* Cards for people who proved their age (ProofGate.tsx) */
-.cp-gate { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); font-size: 14px; line-height: 20px; }
+.cp-gate { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); font-size: 14px; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
 .cp-gate-title { margin: 0 0 4px; font-size: 16px; line-height: 24px; font-weight: 600; }
+/* which condition of how many */
+.cp-gate-step { margin-left: 8px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cp-gate-text { margin: 0; color: var(--text-muted); }
 .cp-gate-line { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
 .cp-gate-line > svg, .cp-gate-line > .spinner { flex: none; margin-top: 2px; }
