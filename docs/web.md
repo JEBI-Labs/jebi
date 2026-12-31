@@ -67,8 +67,10 @@ browser wallets inject scripts into the page.
 **Wallet availability** (`_lib/open-in-wallet.ts`, `_components/wallet.tsx`). After hydration the site
 gives EIP-6963 wallets 700 ms to announce themselves. None on a desktop browser → the picker's install
 links; none on a phone or tablet (including X's in-app browser) → "Open in a wallet app": MetaMask
-(`https://link.metamask.io/dapp/{url without https://}`) and OKX Wallet (`okx://wallet/dapp/url?dappUrl=…`,
-directly: some networks block the okx.com page that would forward to it), plus store and Copy links.
+(`https://link.metamask.io/dapp/{url without https://}`) and OKX. OKX has two apps, so the row
+tries `okxwallet://wallet/dapp/url?dappUrl=…` (OKX Wallet) and, if the page is still there 1.5 s later,
+`okx://…` (the exchange app); if neither opens, the sheet says so and points to Copy link. It never goes
+through okx.com, which some networks block. Store and Copy links are always shown.
 Pure functions, unit-tested (`test/open-in-wallet.test.ts`); not yet checked end to end on a real phone.
 
 ## API routes

@@ -7,14 +7,17 @@
  *    takes everything after `/dapp/` verbatim (path, query and fragment) and adds `https://` when the
  *    scheme is missing (metamask-mobile, DeeplinkManager/handlers/intent/handleDappUrl.ts). The
  *    documented form has no scheme, so an https URL is passed without it.
- *  - OKX Wallet: `okx://wallet/dapp/url?dappUrl={encodeURIComponent(url)}` (OKX Web3 Build docs, "App
- *    Universal Link"). Used directly: the docs also wrap it in a www.okx.com page that covers a missing
- *    app, but some mobile networks block that site (seen on 2026-12-31), and then the app never opens.
- *    Without the app the link does nothing, so the sheet links to the app stores as well.
+ *  - OKX: two apps, each with its own scheme. The OKX exchange app takes
+ *    `okx://wallet/dapp/url?dappUrl={encodeURIComponent(url)}` (OKX Web3 Build docs, "App Universal
+ *    Link"). The separate OKX Wallet app (com.okx.wallet) takes `okxwallet://`: OKX's own @okxconnect
+ *    SDK names that scheme, and DePay's widgets use it with the same dapp path. A scheme nobody
+ *    handles does nothing at all, with no error a page can see, so the sheet tries both and then says
+ *    what else to do. The docs also wrap the link in a www.okx.com page, but some mobile networks
+ *    block that site (seen on 2026-12-31).
  */
 
 export const METAMASK_DAPP_BASE = "https://link.metamask.io/dapp/";
-export const OKX_DAPP_SCHEME = "okx://wallet/dapp/url?dappUrl=";
+const OKX_DAPP_PATH = "wallet/dapp/url?dappUrl=";
 
 /**
  * Marks a page URL handed to a wallet app: arriving with it, the page connects the wallet at once,
@@ -45,14 +48,35 @@ export function metamaskDappLink(pageUrl: string): string {
   return METAMASK_DAPP_BASE + rest;
 }
 
-/** The okx:// deeplink that opens `pageUrl` in OKX Wallet's Discover browser. */
-export function okxDeeplink(pageUrl: string): string {
-  return OKX_DAPP_SCHEME + encodeURIComponent(pageUrl);
+/** Opens `pageUrl` in the browser of the OKX Wallet app ("wallet") or the OKX exchange app ("exchange"). */
+export function okxDeeplink(pageUrl: string, app: "wallet" | "exchange"): string {
+  return `${app === "wallet" ? "okxwallet" : "okx"}://${OKX_DAPP_PATH}${encodeURIComponent(pageUrl)}`;
 }
 
-/** Where to get the OKX app: the phone's own store, never okx.com. */
+/** How long a tapped app link gets to take the screen before the page treats it as not opened. */
+export const APP_OPEN_WAIT_MS = 1500;
+
+/**
+ * Tries app links in turn and calls `onFailed` when none of them left the page. `left` reports
+ * whether an app has taken the screen since the tap. Two links at most: browsers open an app only
+ * for a few seconds after a tap.
+ */
+export function openFirstApp(
+  links: string[],
+  env: { go: (link: string) => void; left: () => boolean; wait: (fn: () => void, ms: number) => unknown },
+  onFailed: () => void,
+): void {
+  const [next, ...rest] = links;
+  if (!next) return onFailed();
+  env.go(next);
+  env.wait(() => {
+    if (!env.left()) openFirstApp(rest, env, onFailed);
+  }, APP_OPEN_WAIT_MS);
+}
+
+/** Where to get an OKX app with a wallet: the phone's own store, never okx.com. */
 export function okxStoreLink(ua: string): string {
-  return /Android/i.test(ua) ? "https://play.google.com/store/apps/details?id=com.okinc.okex.gp" : "https://apps.apple.com/app/id1327268470";
+  return /Android/i.test(ua) ? "https://play.google.com/store/apps/details?id=com.okx.wallet" : "https://apps.apple.com/app/id6743309484";
 }
 
 /**
