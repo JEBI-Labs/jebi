@@ -12,6 +12,8 @@
  *   account         — the executing wallet
  *   creatorAddress  — the card creator's wallet (referral / fee-recipient args)
  *   deadline        — now + N seconds, computed when the tx is built
+ *   krwRate         — won per ETH, read and signed by JEBI's server when the tx is built (a `bytes`
+ *                     arg of JebiDemoKRW, demo-cards.ts)
  *   quoted          — a minimum received, quoted live from the target's own view function when
  *                     the tx is built, less QUOTE_SLIPPAGE_BPS (see QuoteSpec)
  *   tuple / array   — a struct or array built from nested specs, in ABI order
@@ -160,6 +162,7 @@ export type ArgSpec =
   | { source: 'account' | 'creatorAddress'; name?: string }
   | { source: 'deadline'; name?: string; seconds: number }
   | { source: 'quoted'; name?: string; quote: QuoteSpec }
+  | { source: 'krwRate'; name?: string }
   | { source: 'tuple'; name?: string; components: ArgSpec[] }
   | { source: 'array'; name?: string; items: ArgSpec[] }
   | EncodedArgSpec
@@ -355,6 +358,8 @@ export interface BuildBlockContext {
   builtin?: { stampSchemaUid?: `0x${string}` };
   /** Quoted minimums by arg name (see quoteBlock); a block with a quoted arg cannot build without it. */
   quotes?: Record<string, bigint>;
+  /** The signed won price (encodeKrwRate); a block with a krwRate arg cannot build without it. */
+  krwRate?: `0x${string}`;
 }
 
 export class BlockError extends Error {
@@ -751,6 +756,9 @@ function validateArgs(specs: unknown, params: readonly AbiParameter[], where: st
       case 'creatorAddress':
         if (p.type !== 'address') throw new BlockError(`${at}: ${spec.source} needs an address arg, abi has ${p.type}`);
         return;
+      case 'krwRate':
+        if (nested || p.type !== 'bytes') throw new BlockError(`${at}: krwRate needs a top-level bytes arg`);
+        return;
       case 'deadline':
         if (!/^u?int\d*$/.test(p.type)) throw new BlockError(`${at}: deadline needs an integer arg, abi has ${p.type}`);
         if (!Number.isInteger(spec.seconds) || spec.seconds <= 0) throw new BlockError(`${at}: deadline seconds must be a positive integer`);
@@ -1104,6 +1112,7 @@ function buildArgs(
       case 'account': return ctx.account;
       case 'creatorAddress': return ctx.creator;
       case 'deadline': return ctx.now + BigInt(spec.seconds);
+      case 'krwRate': return ctx.krwRate;
       case 'quoted': {
         const v = ctx.quotes?.[spec.name ?? p.name ?? ''];
         if (v === undefined || v <= 0n) throw new BlockError(NO_QUOTE);
@@ -1210,6 +1219,7 @@ export function buildBlockTx(block: BlockDef, ctx: BuildBlockContext): TxPayload
   for (const { arg } of quotedArgs(block)) {
     if (!(ctx.quotes?.[arg] && ctx.quotes[arg] > 0n)) throw new QuoteError(NO_QUOTE);
   }
+  if (needsKrwRate(block) && !ctx.krwRate) throw new QuoteError(NO_KRW_RATE);
   let data: `0x${string}`;
   try {
     data = encodeFunctionData({ abi: [fn], functionName: fn.name, args: buildArgs(block.args, fn.inputs, r, ctx) });
@@ -1280,6 +1290,10 @@ export function renderBlockMessage(block: BlockDef, ctx: Pick<BuildBlockContext,
 
 /** Card text when a quoted arg could not be quoted: the build stops instead of sending no floor. */
 export const NO_QUOTE = 'No minimum could be quoted for this trade, so it was not built. Try again in a moment.';
+
+/** The same for the won price (Korean: only the Korean demo cards use it). */
+export const NO_KRW_RATE = '지금 환율을 읽지 못해 거래를 만들지 않았습니다. 잠시 뒤 다시 시도해 주세요.';
+export const needsKrwRate = (block: Pick<BlockDef, 'args'>) => block.args.some((a) => a.source === 'krwRate');
 
 export class QuoteError extends BlockError {
   constructor(message: string) {

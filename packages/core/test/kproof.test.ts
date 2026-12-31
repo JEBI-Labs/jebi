@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hexToBytes, keccak256, numberToHex, pad, toHex, type Hex } from 'viem';
 import {
-  ADULT_GATE, BLOCK_GATES, JEBI_TICKET_ADDRESS, KPROOF, answerProblem, blockGate, blockRegistry, buildBlockTx, conditionsHash, gatePrecheck, gateScopeHash, inputWord,
+  ADULT_GATE, BLOCK_GATES, JEBI_TICKET_ADDRESS, KPROOF, answerProblem, blockGates, blockRegistry, buildBlockTx, conditionsHash, gatePrecheck, gateScopeHash, inputWord,
 } from '../src';
 
 const NOW = Date.parse('2026-12-31T06:00:00Z');
@@ -46,8 +46,8 @@ describe('kproof', () => {
 
   it('the ticket block calls claim() on the gated contract', () => {
     for (const id of Object.keys(BLOCK_GATES)) expect(blockRegistry.get(id)).toBeDefined();
-    expect(blockGate('jebi.nft.mint')).toBeUndefined();
-    expect(blockGate('constructor')).toBeUndefined();
+    expect(blockGates('jebi.nft.mint')).toEqual([]);
+    expect(blockGates('constructor')).toEqual([]);
     const block = blockRegistry.get('jebi.ticket.claim')!;
     const account = '0x18c9bC617aE03be5D877e49598c1485AE28EaC18';
     expect(buildBlockTx(block, { creatorParams: {}, userParams: {}, account, creator: account, now: 0n })).toMatchObject({ to: JEBI_TICKET_ADDRESS, data: '0x4e71d92d' });

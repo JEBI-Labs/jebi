@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { decodeFunctionData, hexToBytes, keccak256, numberToHex, toHex, verifyTypedData, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { ADULT_GATE, JEBI_PROOF_PASS_ADDRESS, KPROOF, PROOF_PASS_ABI, conditionsHash, gateScopeHash, passTypedData } from '@jebi/core';
+import { ADULT_GATE, JEBI_PROOF_PASS_ADDRESS, KPROOF, PROOF_PASS_ABI, YONGSAN_GATE, conditionsHash, regionsHash, gateScopeHash, passTypedData } from '@jebi/core';
 
 const KEY = `0x${'11'.repeat(32)}` as Hex;
 const ALICE = '0x18c9bC617aE03be5D877e49598c1485AE28EaC18';
@@ -120,6 +120,19 @@ describe('GET /api/proofs/{id}', () => {
     expect((await get(id)).body).toEqual({ state: 'used' });
     chain.read.mockImplementation(async () => { throw new Error('rpc'); });
     expect((await get(id)).status).toBe(503);
+  });
+});
+
+describe('a region gate', () => {
+  it('asks the region circuit, names the wallet, and checks with its own verifier', async () => {
+    const id = (await post({ gate: YONGSAN_GATE.slug, account: ALICE })).body.id as string;
+    expect(relay.sent[0]).toMatchObject({ circuitId: 'mdl_kr_region', scope: 'jebi.app/yongsan', dappName: 'JEBI · 받을 지갑 0x18c9…aC18', inputs: { scope: 'jebi.app/yongsan', regions: [{ area: '서울특별시 용산구' }] } });
+    const publicInputs = [...spread(gateScopeHash(YONGSAN_GATE)), ...spread(keccak256('0x01')), ...spread(regionsHash(YONGSAN_GATE.regions!)), ...spread(keccak256('0x02')), numberToHex(today(), { size: 32 }), KPROOF.statusKey];
+    relay.status = done({ publicInputs }); // the right numbers from the wrong circuit
+    expect((await get(id)).body).toEqual({ state: 'failed' });
+    relay.status = done({ circuit: 'mdl_kr_region', publicInputs });
+    expect((await get(id)).body).toMatchObject({ state: 'ready' });
+    expect(chain.read.mock.calls.find(([c]) => c.functionName === 'verify')![0].address).toBe(KPROOF.regionVerifier);
   });
 });
 

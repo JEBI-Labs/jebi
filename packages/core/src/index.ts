@@ -20,3 +20,4 @@ export * from './txflow';
 export * from './ammora';
 export * from './pabal';
 export * from './kproof';
+export * from './demo-cards';

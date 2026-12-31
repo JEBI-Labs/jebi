@@ -10,7 +10,7 @@ import { BlockError, blockRegistry, cardPublishTypedData, resolveChainCard, type
 /** The wallet JEBI publishes its featured cards from (the owner's decision, 2026-12-03). */
 export const OFFICIAL_PUBLISHER = '0x18c9bC617aE03be5D877e49598c1485AE28EaC18';
 /** The house photographs a card may use (@jebi/ui PRESETS). */
-export const PICTURES = ['chain', 'mint', 'name', 'stamp', 'tip', 'seed'] as const;
+export const PICTURES = ['chain', 'mint', 'name', 'stamp', 'tip', 'seed', 'krw', 'airdrop', 'crew', 'meetup', 'whisky'] as const;
 /** Replaced in a stage param by the publishing wallet's address. */
 export const PUBLISHER_PLACEHOLDER = '$publisher';
 

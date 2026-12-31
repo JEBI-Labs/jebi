@@ -11,7 +11,7 @@ The choice is stored in the card's existing `icon` field, as an absolute URL on 
 | Choice | `icon` | Shown as |
 | --- | --- | --- |
 | Default (the call type's photograph) | `icon` left out → `{base}/card-icon.png` | call-type photograph |
-| Preset | `{base}/img/cards/{name}.jpg`, name ∈ `chain`, `mint`, `name`, `stamp`, `tip`, `seed` | that house photograph |
+| Preset | `{base}/img/cards/{name}.jpg`, name ∈ `chain`, `mint`, `name`, `stamp`, `tip`, `seed`, `krw`, `airdrop`, `crew`, `meetup`, `whisky` | that house photograph |
 | Upload | `{base}/api/images/{id}` | the uploaded picture |
 
 These three are the only values `POST /api/blinks` accepts for a new card (`normaliseIcon` in
@@ -47,7 +47,9 @@ Where it shows:
 
 The house set from `design/img`, pre-sized to 736×547 progressive JPEG in
 `apps/web/public/img/cards/`: joined blocks (`chain`), brass pass (`mint`), paper tag (`name`),
-stone seal (`stamp`), bowl of seeds (`tip`), brass seed (`seed`). Compose shows them as a gallery
+stone seal (`stamp`), bowl of seeds (`tip`), brass seed (`seed`). Five more, for the Korean demo cards
+([demo-cards.md](demo-cards.md)), are 1104×820: won coin (`krw`), wrapped parcel (`airdrop`), running crew
+(`crew`), shared table (`meetup`), whisky bottle (`whisky`). Compose shows them as a gallery
 in step 2; the one for the card's call type is preselected ("Default for this card"). Picking the
 default stores nothing new in `icon`; picking another stores its preset URL. New presets need new
 art in the same light (design/README.md) and an entry in `PRESETS`, `THUMBS` and `PRESET_NAMES`.

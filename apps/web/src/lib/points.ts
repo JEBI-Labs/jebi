@@ -420,6 +420,7 @@ function compareArg(spec: ArgSpec, p: AbiParameter, got: unknown, exp: unknown, 
   const name = spec.name ?? p.name ?? 'argument';
   switch (spec.source) {
     case 'deadline':
+    case 'krwRate': // signed per run; the contract checked it
       return null;
     case 'quoted':
       try { return BigInt(String(got)) > 0n ? null : `${name} must be positive`; } catch { return `${name} is not a number`; }
@@ -527,7 +528,7 @@ function matchDirect(m: StageModel, tx: { input: Hex; value: bigint }, account: 
     // A quoted minimum is priced per run (on the amount typed, the picked curve, the ETH sent): a
     // placeholder here, and compareArg only asks for > 0.
     const quotes = Object.fromEntries(quotedArgs(b).map((q) => [q.arg, 1n]));
-    expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n, quotes }).data;
+    expected = buildBlockTx(b, { creatorParams: m.creatorParams, userParams: placeholderUserParams(b, account), account, creator, now: 0n, quotes, krwRate: '0x' }).data;
   } catch {
     return 'this step cannot be verified';
   }

@@ -132,6 +132,96 @@
       "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
       "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x64Ea5B38c47256fe20D5B7f9843383AC51787c40#code",
       "artifact": "contracts/JebiTicket.sol:JebiTicket"
+    },
+    "JebiDemoKRW": {
+      "address": "0x64377C3e3744f13b1268112Ae0127BD71cD89B52",
+      "constructorArgs": [
+        "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+        "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+        "0x729354762dfb85c2e88cd587dd15b9eb037126027b47f5a2389209b2993b83b6"
+      ],
+      "deployTx": "0x9de5492f387805e3a0b96c657df81301685b2fc8819a12ebe276837dc2a6cbe8",
+      "block": 45358768,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x64377C3e3744f13b1268112Ae0127BD71cD89B52#code",
+      "artifact": "contracts/JebiDemoKRW.sol:JebiDemoKRW"
+    },
+    "CrewPass": {
+      "address": "0x6ebC219a7E9A2c53950EEBB9498E1dd422608C7A",
+      "constructorArgs": [
+        "Yongsan Run Crew",
+        "JCREW",
+        "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+        [
+          "0xdbe1f67ac337c04fd5c3eeba834db0063d7233ff90f12b803243efc840f7266b",
+          "0x551b3912bdd8b979dcd15aca86cae797f3826916ba7a4474526d567abe8c8c1c"
+        ],
+        {
+          "currency": "0x64377C3e3744f13b1268112Ae0127BD71cD89B52",
+          "price": "10000000000000000000000",
+          "commissionBps": 1000,
+          "host": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+          "maxSupply": "40",
+          "checkIn": true,
+          "line": "Checked in at the run"
+        }
+      ],
+      "deployTx": "0x00f48b0600c59068bf9d8738750f036b177d84863ad6cb081f928f3b5b44c4d9",
+      "block": 45358781,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x6ebC219a7E9A2c53950EEBB9498E1dd422608C7A#code",
+      "artifact": "contracts/JebiEventPass.sol:JebiEventPass"
+    },
+    "MeetupPass": {
+      "address": "0xD0261C039e0C3e94Cd899E5803E7B1d0BfECAa2D",
+      "constructorArgs": [
+        "Yeongdeungpo Dinner",
+        "JMEET",
+        "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+        [
+          "0xb28e3ef6f4bcdf7e027408a23ca503137ffc654597891663c79d0cee0e1dcf28",
+          "0xa9d84105cd7c6c922116472918564b236913456a5f8a3c7fd87d364088eaa1f7"
+        ],
+        {
+          "currency": "0x64377C3e3744f13b1268112Ae0127BD71cD89B52",
+          "price": "0",
+          "commissionBps": 0,
+          "host": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+          "maxSupply": "12",
+          "checkIn": true,
+          "line": "Checked in at the table"
+        }
+      ],
+      "deployTx": "0x2f13f348c2e45ee8d103aca93ac8f95406afe0962340ffea431fe097ec9fe4d7",
+      "block": 45358791,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0xD0261C039e0C3e94Cd899E5803E7B1d0BfECAa2D#code",
+      "artifact": "contracts/JebiEventPass.sol:JebiEventPass"
+    },
+    "WhiskyPass": {
+      "address": "0x1D9672De71893A9d9877B81593d88b9C2Ddb025F",
+      "constructorArgs": [
+        "GIWA Whisky",
+        "JWHISKY",
+        "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
+        [
+          "0xe807f8ba5e2770df715d917719aff4d808c747500227be820ab8b4713463f391"
+        ],
+        {
+          "currency": "0x64377C3e3744f13b1268112Ae0127BD71cD89B52",
+          "price": "230000000000000000000000",
+          "commissionBps": 1000,
+          "host": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+          "maxSupply": "100",
+          "checkIn": false,
+          "line": "Demo reservation"
+        }
+      ],
+      "deployTx": "0xc827d90d555b404894bf86709f619b1c1880e6eece1fe2b969ac7539fdc928e0",
+      "block": 45358802,
+      "deployer": "0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9",
+      "verifiedSource": "https://sepolia-explorer.giwa.io/address/0x1D9672De71893A9d9877B81593d88b9C2Ddb025F#code",
+      "artifact": "contracts/JebiEventPass.sol:JebiEventPass"
     }
   },
   "legacy": {

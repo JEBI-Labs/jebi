@@ -50,6 +50,7 @@ A block is plain data (`BlockDef`):
 | `account` | The executing wallet | — |
 | `creatorAddress` | The card creator (referral / fee recipient) | — |
 | `deadline` | `now + seconds` (unix) at build time | `seconds` |
+| `krwRate` | The signed won price of one ETH (`lib/krw-rate.ts`), read when the tx is built; `bytes`. No price, no build. Points compare everything but this argument. | — |
 | `quoted` | A minimum received, quoted live when the tx is built: the target's own view (or a fixed quoter's) for the same amounts, less `QUOTE_SLIPPAGE_BPS` (1%). No quote, no build (409 `No minimum could be quoted…`), never a floor of 1. A top-level `uint` arg, or a `uint` anywhere inside an `encoded` arg (then with an explicit, unique `name`); never in a plain tuple or array. | `quote: { abi, args, output, outToken, to?, simulated? }` (see below) |
 | `tuple` | A struct, from nested specs in component order | `components: ArgSpec[]` |
 | `array` | An array `T[]` / `T[n]`, one spec per element | `items: ArgSpec[]` |

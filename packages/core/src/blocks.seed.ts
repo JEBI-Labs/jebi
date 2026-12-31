@@ -13,6 +13,7 @@
  */
 import type { ArgSpec, BlockDef, BlockProject } from './blocks';
 import { ADDRESSES, CHAIN_ID } from './chain';
+import { DEMO_EVENTS } from './demo-cards';
 import { JEBI_DEPLOYMENTS } from './deployments';
 
 /** JebiNFT, the sample collection behind the mint block (contracts/deployments/giwa-sepolia.json). */
@@ -371,6 +372,94 @@ export const SEED_BLOCKS: BlockDef[] = [
     routable: false,
     label: 'Get my ticket',
     message: 'Getting your ticket',
+  },
+  // Korean demo cards (demo-cards.ts, docs/demo-cards.md). Their commission is in the contract, paid to
+  // the card's creator at once, so they do not go through JebiRouter.
+  {
+    id: 'jebi.dkrw.buy',
+    project: JEBI,
+    name: 'Buy dKRW',
+    description: 'Buy dKRW, a test token that counts in Korean won, with ETH at the live price (ETH/USDT times Upbit KRW/USDT). For holders of a Korean mobile ID, proven with the KProof app. 1% of the ETH goes to the card creator. dKRW has no value.',
+    category: 'swap',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.demoKrw,
+    abi: 'function buy(address to, address referrer, bytes rate) payable returns (uint256 amount)',
+    args: [
+      { source: 'account', name: 'to' },
+      { source: 'creatorAddress', name: 'referrer' },
+      { source: 'krwRate', name: 'rate' },
+    ],
+    value: { source: 'user', param: 'amount', label: 'Amount (ETH)', unit: 'ether' },
+    routable: false,
+    label: 'dKRW 구매하기',
+    message: '{amount} ETH로 dKRW를 구매합니다',
+  },
+  {
+    id: 'jebi.dkrw.airdrop',
+    project: JEBI,
+    name: 'dKRW airdrop',
+    description: '10,000 dKRW (a test token without value), once per person, for the first 1,000 holders of a Korean mobile ID, proven with the KProof app.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.demoKrw,
+    abi: 'function claimAirdrop()',
+    args: [],
+    routable: false,
+    label: '10,000 dKRW 받기',
+    message: '에어드랍 10,000 dKRW를 받습니다',
+  },
+  {
+    id: 'jebi.crew.check-in',
+    project: JEBI,
+    name: 'Running crew check-in',
+    description: 'A demo check-in NFT for a running crew in Yongsan-gu, Seoul: residents aged 19 to 39, proven with the KProof app. Costs 10,000 dKRW, 10% to the card creator, and needs the code the host shows at the meeting place. One per person, not transferable.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.crewPass,
+    abi: 'function claim(address referrer, string code)',
+    args: [
+      { source: 'creatorAddress', name: 'referrer' },
+      { source: 'user', name: 'code', param: 'code', label: '현장 코드', unit: 'string', pattern: '[A-Z0-9]{6,12}', minLength: 6, maxLength: 12 },
+    ],
+    approvals: [{ token: JEBI_DEPLOYMENTS.demoKrw, spender: 'target', amount: DEMO_EVENTS.crew.price }],
+    routable: false,
+    label: '체크인하고 NFT 받기',
+    message: '회비 10,000 dKRW를 내고 체크인합니다',
+  },
+  {
+    id: 'jebi.meetup.check-in',
+    project: JEBI,
+    name: 'Meet-up check-in',
+    description: 'A free demo check-in NFT for a dinner meet-up in Yeongdeungpo-gu, Seoul: residents aged 20 to 30, proven with the KProof app. Needs the code the host shows at the table. One per person, not transferable.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.meetupPass,
+    abi: 'function claim(address referrer, string code)',
+    args: [
+      { source: 'creatorAddress', name: 'referrer' },
+      { source: 'user', name: 'code', param: 'code', label: '현장 코드', unit: 'string', pattern: '[A-Z0-9]{6,12}', minLength: 6, maxLength: 12 },
+    ],
+    routable: false,
+    label: '체크인하고 NFT 받기',
+    message: '모임에 체크인합니다',
+  },
+  {
+    id: 'jebi.whisky.buy',
+    project: JEBI,
+    name: 'GIWA whisky reservation',
+    description: 'A demo reservation NFT for a limited whisky, 230,000 dKRW, for people aged 19 or older with a Korean mobile ID, proven with the KProof app. 10% goes to the card creator. One per person, not transferable. No whisky is sold or shipped.',
+    category: 'mint',
+    chainId: CHAIN_ID,
+    target: JEBI_DEPLOYMENTS.whiskyPass,
+    abi: 'function claim(address referrer, string code)',
+    args: [
+      { source: 'creatorAddress', name: 'referrer' },
+      { source: 'fixed', name: 'code', value: '' },
+    ],
+    approvals: [{ token: JEBI_DEPLOYMENTS.demoKrw, spender: 'target', amount: DEMO_EVENTS.whisky.price }],
+    routable: false,
+    label: '230,000 dKRW로 예약하기',
+    message: 'GIWA 위스키를 230,000 dKRW에 예약합니다',
   },
 
   // ---------------------------------------------------------------------------------------------
@@ -1209,6 +1298,7 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
   [PARTNER_ADDRESSES.giwaterMockBtc.toLowerCase()]: 'BTC',
   [PARTNER_ADDRESSES.pabalPusd.toLowerCase()]: 'PUSD',
   [PARTNER_ADDRESSES.ieumMockKrw.toLowerCase()]: 'mKRW',
+  [JEBI_DEPLOYMENTS.demoKrw.toLowerCase()]: 'dKRW',
   ...Object.fromEntries(PABAL_AGENTS.map((a) => [a.token.toLowerCase(), a.symbol])),
 };
 
@@ -1216,5 +1306,6 @@ export const KNOWN_TOKEN_SYMBOLS: Readonly<Record<string, string>> = {
 export const KNOWN_TOKEN_DECIMALS: Readonly<Record<string, number>> = Object.fromEntries([
   ...GIWATER_ETH_POOLS.map((p) => [p.token.toLowerCase(), p.decimals] as const),
   [PARTNER_ADDRESSES.pabalPusd.toLowerCase(), 18] as const,
+  [JEBI_DEPLOYMENTS.demoKrw.toLowerCase(), 18] as const,
   ...PABAL_AGENTS.map((a) => [a.token.toLowerCase(), a.decimals] as const),
 ]);

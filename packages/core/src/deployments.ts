@@ -16,6 +16,11 @@ export const JEBI_DEPLOYMENTS = {
   /** JebiProofPass and JebiTicket (kproof.ts). */
   proofPass: '0x89BE8ad040E40A78c149f14c3565292F79089f0e',
   ticket: '0x64Ea5B38c47256fe20D5B7f9843383AC51787c40',
+  /** The Korean demo cards (demo-cards.ts): dKRW, and one JebiEventPass per event. */
+  demoKrw: '0x64377C3e3744f13b1268112Ae0127BD71cD89B52',
+  crewPass: '0x6ebC219a7E9A2c53950EEBB9498E1dd422608C7A',
+  meetupPass: '0xD0261C039e0C3e94Cd899E5803E7B1d0BfECAa2D',
+  whiskyPass: '0x1D9672De71893A9d9877B81593d88b9C2Ddb025F',
   admin: '0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9',
   /** Retired contracts, read-only history. */
   legacy: {

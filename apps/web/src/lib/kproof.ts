@@ -11,8 +11,8 @@ import { randomBytes } from 'node:crypto';
 import { encodeFunctionData, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-  BIRTH_DATE_INPUTS, CHAIN_ID, JEBI_PROOF_PASS_ADDRESS, KPROOF, KPROOF_VERIFIER_ABI, PROOF_GATES, PROOF_PASS_ABI,
-  answerProblem, inputWord, passTypedData, type ProofGate,
+  BIRTH_DATE_INPUTS, CHAIN_ID, JEBI_PROOF_PASS_ADDRESS, KPROOF_VERIFIER_ABI, PROOF_GATES, PROOF_PASS_ABI,
+  answerProblem, gateCircuit, gateVerifier, inputWord, passTypedData, type ProofGate,
 } from '@jebi/core';
 import { prisma } from './db';
 import { HttpError } from './http';
@@ -60,12 +60,16 @@ export async function createProofRequest(gate: ProofGate, account: Hex, now = Da
   await prisma.proofRequest.deleteMany({ where: { createdAt: { lt: new Date(now - REQUEST_TTL_MS) } } });
   const { body: c } = await relay('/challenge');
   if (typeof c.requestId !== 'string' || !RELAY_ID_RE.test(c.requestId) || typeof c.challenge !== 'string') throw new HttpError(502, 'KProof did not answer. Try again in a moment.');
+  // The wallet is in the text the person reads in the app: a request someone else sent them shows a stranger's
+  // wallet. A region question has no text of its own, so there it goes into the name of who asks.
+  const wallet = `${account.slice(0, 6)}…${account.slice(-4)}`;
   const { body: r } = await relay('/proof/request', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      requestId: c.requestId, challenge: c.challenge, circuitId: KPROOF.birthDateCircuit, scope: gate.scope, dappName: 'JEBI',
-      // The wallet is in the text the person reads in the app: a request someone else sent them shows a stranger's wallet.
-      inputs: { scope: gate.scope, label: `${gate.appLabel} · 받을 지갑 ${account.slice(0, 6)}…${account.slice(-4)}`, conditions: gate.conditions },
+      requestId: c.requestId, challenge: c.challenge, circuitId: gateCircuit(gate), scope: gate.scope,
+      ...(gate.regions
+        ? { dappName: `JEBI · 받을 지갑 ${wallet}`, inputs: { scope: gate.scope, regions: gate.regions } }
+        : { dappName: 'JEBI', inputs: { scope: gate.scope, label: `${gate.appLabel} · 받을 지갑 ${wallet}`, conditions: gate.conditions } }),
     }),
   });
   if (r.requestId !== c.requestId || typeof r.deepLink !== 'string' || !/^kproof:\/\/proof-request\?data=[\w-]+$/.test(r.deepLink)) {
@@ -97,7 +101,7 @@ export async function readProofRequest(id: string, now = Date.now()): Promise<Pr
 
   const inputs = body.publicInputs as Hex[];
   const proof = body.proof as Hex;
-  const problem = body.circuit !== KPROOF.birthDateCircuit ? 'circuit' : answerProblem(gate, inputs, proof, now);
+  const problem = body.circuit !== gateCircuit(gate) ? 'circuit' : answerProblem(gate, inputs, proof, now);
   if (problem) return failed(problem);
 
   const people = [BIRTH_DATE_INPUTS.person, BIRTH_DATE_INPUTS.holder].map((at) => inputWord(inputs, at)!);
@@ -109,7 +113,7 @@ export async function readProofRequest(id: string, now = Date.now()): Promise<Pr
   }
   if (used.some(Boolean)) return { state: 'used' };
   // The contract checks the proof again; checking here first saves the runner a transaction that would fail.
-  const valid = await giwaClient.readContract({ address: KPROOF.birthDateVerifier, abi: KPROOF_VERIFIER_ABI, functionName: 'verify', args: [proof, inputs] }).catch(() => false);
+  const valid = await giwaClient.readContract({ address: gateVerifier(gate), abi: KPROOF_VERIFIER_ABI, functionName: 'verify', args: [proof, inputs] }).catch(() => false);
   if (!valid) return failed('proof');
 
   const account = row.account as Hex;

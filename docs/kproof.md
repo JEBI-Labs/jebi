@@ -39,9 +39,23 @@ HEUNGBU and chat apps say what to do. The proof itself is made on jebi.app only.
 ## The adult gate
 
 `adult-2007`: born on or before 2007-12-31, which is 19 by birth year in 2026 (Korean youth protection law).
-A gate's question is fixed on chain. For another cut-off or a region, add a `ProofGate`, call `setGate`, and
-deploy a ticket for it. KProof's region circuit has the same input layout, so the contract takes it as is;
-`kproof.ts` only builds birth-date questions today.
+A gate's question is fixed on chain.
+
+## Other gates
+
+`packages/core/src/kproof.ts` holds every gate: birth-date conditions (`conditions`) or addresses
+(`regions`, up to 16 areas, each with KProof's own verifier for that circuit). `BLOCK_GATES` lists what each
+block needs; with more than one, the page asks them in order. For a new one, add a `ProofGate` and a line in
+`BLOCK_GATES`, and call `setGate`. The Korean demo cards use six: [demo-cards.md](./demo-cards.md).
+
+KProof answers three questions only (read from its demo on 2026-12-31): birth date, address, and ownership.
+It says nothing about **gender** or **nationality**: a foreign resident with a Korean mobile ID passes too.
+Areas follow legal districts (법정동), so 마포동 works and the administrative 마포1동 does not.
+Its demo offers city (시·도), district (시·군·구), 읍·면·동 and building, while its home page speaks of 시·도 only and
+of an app that is not out yet (2026-12-31). The relay accepts any area text, even a made-up one, so an accepted
+request is no evidence: a district gate counts as working only after a true proof from a phone.
+Each gate gives a person one wallet, but two gates are separate proofs: nothing links them to one person, so
+two people together could pass an age gate and a region gate for one wallet.
 
 ## Switching it on
 
@@ -62,5 +76,5 @@ Any edit of the two contracts changes their addresses: run `proof-pass --plan` a
 
 `contracts/test/JebiProofPass.ts`, `packages/core/test/kproof.test.ts` (hashes pinned to KProof's own code),
 `apps/web/test/kproof.test.ts`, and the whole flow in a browser on a local chain:
-`apps/web/test/regression/e2e/kproof-ticket.browser.mjs`. **No test holds a true proof**: only a person with
+`apps/web/test/regression/e2e/kproof-ticket.browser.mjs` and `demo-cards.browser.mjs`. **No test holds a true proof**: only a person with
 a mobile ID can make one, so the first run on a real phone is part of the launch.
