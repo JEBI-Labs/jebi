@@ -23,7 +23,7 @@ export interface DemoEvent {
 }
 export const DEMO_EVENTS = {
   crew: { name: 'Yongsan Run Crew', symbol: 'JCREW', price: won(10_000n), commissionBps: 1000, maxSupply: 40, checkIn: true, line: 'Checked in at the run' },
-  meetup: { name: 'Mapo Dinner Meet-up', symbol: 'JMEET', price: '0', commissionBps: 0, maxSupply: 12, checkIn: true, line: 'Checked in at the table' },
+  meetup: { name: 'Yeongdeungpo Dinner', symbol: 'JMEET', price: '0', commissionBps: 0, maxSupply: 12, checkIn: true, line: 'Checked in at the table' },
   whisky: { name: 'GIWA Whisky', symbol: 'JWHISKY', price: won(230_000n), commissionBps: 1000, maxSupply: 100, checkIn: false, line: 'Demo reservation' },
 } as const satisfies Record<string, DemoEvent>;
 

@@ -81,16 +81,16 @@ export const CREW_AGE_GATE = born('crew-age-20270130', '19870131', '20080130', '
 /** 20 to 30 on 2027-01-23. */
 export const MEETUP_AGE_GATE = born('meetup-age-20270123', '19960124', '20070123', '만 20세부터 30세까지인', 'JEBI 벙개모임 나이 확인');
 export const YONGSAN_GATE = livesIn('yongsan', '서울특별시 용산구', '서울 용산구에 사는');
-export const MAPO_GATE = livesIn('mapo', '서울특별시 마포구', '서울 마포구에 사는');
+export const YEONGDEUNGPO_GATE = livesIn('yeongdeungpo', '서울특별시 영등포구', '서울 영등포구에 사는');
 
-export const PROOF_GATES: readonly ProofGate[] = [ADULT_GATE, KOREAN_ID_GATE, WHISKY_AGE_GATE, CREW_AGE_GATE, YONGSAN_GATE, MEETUP_AGE_GATE, MAPO_GATE];
+export const PROOF_GATES: readonly ProofGate[] = [ADULT_GATE, KOREAN_ID_GATE, WHISKY_AGE_GATE, CREW_AGE_GATE, YONGSAN_GATE, MEETUP_AGE_GATE, YEONGDEUNGPO_GATE];
 /** Registry blocks whose contract asks JebiProofPass about the runner; every gate listed is needed. */
 export const BLOCK_GATES: Readonly<Record<string, readonly ProofGate[]>> = {
   'jebi.ticket.claim': [ADULT_GATE],
   'jebi.dkrw.buy': [KOREAN_ID_GATE],
   'jebi.dkrw.airdrop': [KOREAN_ID_GATE],
   'jebi.crew.check-in': [CREW_AGE_GATE, YONGSAN_GATE],
-  'jebi.meetup.check-in': [MEETUP_AGE_GATE, MAPO_GATE],
+  'jebi.meetup.check-in': [MEETUP_AGE_GATE, YEONGDEUNGPO_GATE],
   'jebi.whisky.buy': [WHISKY_AGE_GATE],
 };
 export const blockGates = (blockId: string | null | undefined): readonly ProofGate[] =>

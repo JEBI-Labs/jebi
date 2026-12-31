@@ -51,6 +51,9 @@ block needs; with more than one, the page asks them in order. For a new one, add
 KProof answers three questions only (read from its demo on 2026-12-31): birth date, address, and ownership.
 It says nothing about **gender** or **nationality**: a foreign resident with a Korean mobile ID passes too.
 Areas follow legal districts (법정동), so 마포동 works and the administrative 마포1동 does not.
+Its demo offers city (시·도), district (시·군·구), 읍·면·동 and building, while its home page speaks of 시·도 only and
+of an app that is not out yet (2026-12-31). The relay accepts any area text, even a made-up one, so an accepted
+request is no evidence: a district gate counts as working only after a true proof from a phone.
 Each gate gives a person one wallet, but two gates are separate proofs: nothing links them to one person, so
 two people together could pass an age gate and a region gate for one wallet.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFunctionData, keccak256, parseEther, toHex, type Hex } from 'viem';
 import {
-  BLOCK_GATES, CREW_AGE_GATE, DEMO_EVENTS, DEMO_KRW_ABI, EVENT_PASS_ABI, JEBI_DEPLOYMENTS, KOREAN_ID_GATE, KPROOF, MAPO_GATE, MEETUP_AGE_GATE, NO_KRW_RATE,
+  BLOCK_GATES, CREW_AGE_GATE, DEMO_EVENTS, DEMO_KRW_ABI, EVENT_PASS_ABI, JEBI_DEPLOYMENTS, KOREAN_ID_GATE, KPROOF, YEONGDEUNGPO_GATE, MEETUP_AGE_GATE, NO_KRW_RATE,
   PROOF_GATES, WHISKY_AGE_GATE, YONGSAN_GATE, blockRegistry, buildBlockApprovals, buildBlockTx, gateConfig, gatePrecheck, regionsHash, validateBlockDef,
 } from '../src';
 
@@ -13,10 +13,10 @@ describe('gates of the demo cards', () => {
   it('hashes regions exactly as KProof does', () => {
     // Values computed with the input code of demo.koreanproof.com (2026-12-31).
     expect(regionsHash(YONGSAN_GATE.regions!)).toBe('0x918720ad2917ddb8f8265d066d5b0363597b687a6d126e9025a9cbd5b08dce40');
-    expect(regionsHash(MAPO_GATE.regions!)).toBe('0x9b4616ac8dd208da6e542c84a45e2e80f71c32559460b24e19d084314817eec8');
-    const both = [...YONGSAN_GATE.regions!, ...MAPO_GATE.regions!];
-    expect(regionsHash(both)).toBe('0x0acbb7f52afa3fe46fa7acb40277616e7208ed0022dea664e1ae42154064bc57');
-    expect(regionsHash(both.reverse())).toBe('0x0acbb7f52afa3fe46fa7acb40277616e7208ed0022dea664e1ae42154064bc57');
+    expect(regionsHash(YEONGDEUNGPO_GATE.regions!)).toBe('0x2c54f3b9d0cf8364569bbdd72414d3624ddbcece59c55e4b3ba74dbeb603ed1e');
+    const both = [...YONGSAN_GATE.regions!, ...YEONGDEUNGPO_GATE.regions!];
+    expect(regionsHash(both)).toBe('0xfd797f905c9245cea0e0b69b57c15f0ec08f1f9e3d5ddeefc02650acc3bac27d');
+    expect(regionsHash(both.reverse())).toBe('0xfd797f905c9245cea0e0b69b57c15f0ec08f1f9e3d5ddeefc02650acc3bac27d');
     for (const bad of [[], [{ area: '' }], [{ area: '서울특별시  용산구' }], [{ area: '서울특별시, 용산구' }], [{ area: '가'.repeat(22) }], [both[0], both[0]]]) expect(() => regionsHash(bad)).toThrow();
   });
 
@@ -34,7 +34,7 @@ describe('gates of the demo cards', () => {
     const configs = PROOF_GATES.map((g) => gateConfig(g, ALICE));
     for (const k of ['scope', 'question'] as const) expect(new Set(configs.map((c) => c[k])).size).toBe(PROOF_GATES.length);
     expect(new Set(PROOF_GATES.map((g) => g.id)).size).toBe(PROOF_GATES.length);
-    expect(gateConfig(MAPO_GATE, ALICE).verifier).toBe(KPROOF.regionVerifier);
+    expect(gateConfig(YEONGDEUNGPO_GATE, ALICE).verifier).toBe(KPROOF.regionVerifier);
     expect(gateConfig(KOREAN_ID_GATE, ALICE).verifier).toBe(KPROOF.birthDateVerifier);
     for (const g of PROOF_GATES) expect([...`${g.appLabel} · 받을 지갑 0x1234…5678`].length).toBeLessThanOrEqual(80);
   });

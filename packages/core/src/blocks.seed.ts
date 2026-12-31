@@ -430,7 +430,7 @@ export const SEED_BLOCKS: BlockDef[] = [
     id: 'jebi.meetup.check-in',
     project: JEBI,
     name: 'Meet-up check-in',
-    description: 'A free demo check-in NFT for a dinner meet-up in Mapo-gu, Seoul: residents aged 20 to 30, proven with the KProof app. Needs the code the host shows at the table. One per person, not transferable.',
+    description: 'A free demo check-in NFT for a dinner meet-up in Yeongdeungpo-gu, Seoul: residents aged 20 to 30, proven with the KProof app. Needs the code the host shows at the table. One per person, not transferable.',
     category: 'mint',
     chainId: CHAIN_ID,
     target: JEBI_DEPLOYMENTS.meetupPass,

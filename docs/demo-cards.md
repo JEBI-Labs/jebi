@@ -8,7 +8,7 @@ wallets. Titles, texts and blocks: [`contracts/demo-cards.json`](../contracts/de
 | dKRW | `giwa.bridge.deposit-eth`, `jebi.dkrw.buy` | Korean mobile ID | any amount of ETH | 1% of the ETH |
 | Airdrop | `jebi.dkrw.airdrop` | Korean mobile ID | free, 10,000 dKRW each, 1,000 people | none |
 | Running crew | `jebi.crew.check-in` | 용산구, 19 to 39 on 2027-01-30 | 10,000 dKRW, 40 places | 10% |
-| Meet-up | `jebi.meetup.check-in` | 마포구, 20 to 30 on 2027-01-23 | free, 12 places | none |
+| Meet-up | `jebi.meetup.check-in` | 영등포구, 20 to 30 on 2027-01-23 | free, 12 places | none |
 | Whisky | `jebi.whisky.buy` | born in 2007 or earlier (19 by 2027-01-01) | 230,000 dKRW, 100 bottles | 10% |
 
 The events are samples: no whisky is sold or shipped, and the restaurant named on the meet-up card has no

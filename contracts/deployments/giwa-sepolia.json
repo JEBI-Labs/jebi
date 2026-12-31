@@ -173,14 +173,14 @@
       "artifact": "contracts/JebiEventPass.sol:JebiEventPass"
     },
     "MeetupPass": {
-      "address": "0x2509D0d6e2De89F635A8ff11C89c8D22907154C0",
+      "address": "0xD0261C039e0C3e94Cd899E5803E7B1d0BfECAa2D",
       "constructorArgs": [
-        "Mapo Dinner Meet-up",
+        "Yeongdeungpo Dinner",
         "JMEET",
         "0x89BE8ad040E40A78c149f14c3565292F79089f0e",
         [
           "0xb28e3ef6f4bcdf7e027408a23ca503137ffc654597891663c79d0cee0e1dcf28",
-          "0xa4a47f95f1b4bf2ee540aec883e20a9b3ec60bf33e4d964b05f318d1df515ae1"
+          "0xa9d84105cd7c6c922116472918564b236913456a5f8a3c7fd87d364088eaa1f7"
         ],
         {
           "currency": "0x64377C3e3744f13b1268112Ae0127BD71cD89B52",
