@@ -8,7 +8,7 @@ import {
   type LinkedCall, type CallGetResponse, type CallParameter,
   type CallPostResponse, type DojangStatus, type BlockDef, type BlockRegistry, type RouterConfig,
   type ChainStage, type StageSummary, type RegistryRecord, type ParamField, onchainInfo, KNOWN_TOKEN_SYMBOLS, KNOWN_TOKEN_DECIMALS,
-  ammoraPrecheck, hasAmmoraPrecheck, pabalPrecheck, hasPabalPrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
+  ammoraPrecheck, hasAmmoraPrecheck, pabalPrecheck, hasPabalPrecheck, blockGate, gatePrecheck, type PrecheckClient, pickerOptions, hasRunnerTarget, blockTargetOptions, offeredTargetOptions,
   quoteBlock, quotedArgs, QuoteError, type QuoteClient, type QuotedMinimum, type BuildBlockContext,
 } from '@jebi/core';
 import { decodeFunctionData, parseAbi } from 'viem';
@@ -606,14 +606,14 @@ export async function precheckPost(
   try {
     const stages = readChainStages(parseParams(blink), opts.registry ?? blockRegistry);
     const { stage, block: b } = stages[readPostStage(query, stages.length)];
-    if (!hasAmmoraPrecheck(b) && !hasPabalPrecheck(b)) return;
+    if (!hasAmmoraPrecheck(b) && !hasPabalPrecheck(b) && !blockGate(b.id)) return;
     block = b;
     target = blockTarget(b, stage.params, query);
   } catch {
     return;
   }
   const input = { block, target, account, now };
-  const message = hasPabalPrecheck(block) ? await pabalPrecheck(client, input) : await ammoraPrecheck(client, input);
+  const message = blockGate(block.id) ? await gatePrecheck(client, block.id, account) : hasPabalPrecheck(block) ? await pabalPrecheck(client, input) : await ammoraPrecheck(client, input);
   if (message) throw new CallError(message, 409);
 }
 

@@ -19,3 +19,4 @@ export * from './sealed-receipt';
 export * from './txflow';
 export * from './ammora';
 export * from './pabal';
+export * from './kproof';

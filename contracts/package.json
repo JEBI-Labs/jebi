@@ -9,6 +9,7 @@
     "test": "hardhat test",
     "deploy:all": "hardhat run scripts/deploy-all.ts --network giwaSepolia",
     "paymaster-v09": "hardhat compile && cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/paymaster-v09.ts",
+    "proof-pass": "hardhat compile && cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/proof-pass.ts",
     "configure": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/configure.ts",
     "verify": "hardhat run scripts/verify.ts --network giwaSepolia",
     "check-registry": "cd .. && pnpm dlx vite-node@3.2.4 contracts/scripts/check-registry.ts",

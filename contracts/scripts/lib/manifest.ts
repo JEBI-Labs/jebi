@@ -73,6 +73,9 @@ export const JEBI_DEPLOYMENTS = {
   paymaster: ${addr('VerifyingPaymaster')},
   /** JebiPaymasterV09 on EntryPoint v0.9; undefined until it is deployed and recorded. */
   paymasterV09: ${addr('JebiPaymasterV09')},
+  /** JebiProofPass and JebiTicket (kproof.ts). */
+  proofPass: ${addr('JebiProofPass')},
+  ticket: ${addr('JebiTicket')},
   admin: '${m.roles.admin}',
   /** Retired contracts, read-only history. */
   legacy: {

@@ -292,3 +292,15 @@ model ChatRunStep {
 
   @@id([runId, stage])
 }
+
+/// A KProof request made for one wallet (lib/kproof.ts, docs/kproof.md). It ties the answer to that
+/// wallet; the answer itself is not kept. Deleted after a day.
+model ProofRequest {
+  id        String   @id // 32 lowercase hex characters
+  relayId   String   @unique
+  gate      String
+  account   String // lowercase
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

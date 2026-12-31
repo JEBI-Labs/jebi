@@ -21,7 +21,6 @@
  * manifest's admin), DEPOSIT (ETH, default 0.001), GIWA_RPC.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 import {
   concat, createPublicClient, encodeDeployData, encodeFunctionData, formatEther, getAddress, getContractAddress, http, isAddress,
@@ -30,6 +29,7 @@ import {
 import { giwaSepolia } from '../../packages/core/src/chain';
 import { ENTRY_POINT_ABI, VERIFYING_PAYMASTER_ABI } from '../../packages/core/src/paymaster';
 import { ENTRY_POINT_V09 } from '../../packages/core/src/paymaster-v09';
+import { serve, type UnsignedTx } from './lib/admin-page';
 import { readManifest, writeManifest } from './lib/manifest';
 
 const RPC = process.env.GIWA_RPC ?? 'https://sepolia-rpc.giwa.io/';
@@ -43,8 +43,6 @@ function address(name: string, fallback?: string): Address {
   if (!v || !isAddress(v)) throw new Error(`${name} (an address) is required`);
   return getAddress(v);
 }
-
-export interface UnsignedTx { label: string; from: Address; to: Address; value: Hex; data: Hex; gas?: Hex }
 
 async function main() {
   const m = readManifest();
@@ -105,31 +103,8 @@ async function main() {
   }
   const file = option('--json');
   if (file) { writeFileSync(file, `${JSON.stringify(txs, null, 2)}\n`); console.log(`written to ${file}`); }
-  if (flag('--serve') || option('--serve')) return serve(txs, admin, m.chainId, Number(option('--serve') || 8909));
+  if (flag('--serve') || option('--serve')) return serve('JEBI v0.9 paymaster', txs, admin, m.chainId, Number(option('--serve') || 8909));
   console.log('Nothing sent. Sign them in order from the admin wallet (--serve gives a local page for that).');
-}
-
-/** A local page for the admin's browser wallet: one button per prepared transaction. */
-function serve(txs: UnsignedTx[], admin: Address, chainId: number, port: number) {
-  const data = JSON.stringify({ txs, admin, chainId: numberToHex(chainId) }).replace(/</g, '\\u003c');
-  const page = `<!doctype html><meta charset="utf-8"><title>JEBI v0.9 paymaster</title>
-<style>body{font:16px/1.5 system-ui;max-width:760px;margin:40px auto;padding:0 16px}section{border:1px solid #999;padding:16px;margin:16px 0}code{overflow-wrap:anywhere}button{font:inherit;padding:8px 16px}details code{font-size:12px}</style>
-<h1>JEBI v0.9 paymaster</h1><p>Admin: <code id="admin"></code>. Send the transactions in order; wait until each one is mined.</p><main></main>
-<script>
-const D=${data},eth=window.ethereum,main=document.querySelector('main');document.getElementById('admin').textContent=D.admin;
-const el=(t,x)=>{const e=document.createElement(t);if(x)e.textContent=x;return e};
-D.txs.forEach(({label,...tx},i)=>{const s=el('section'),b=el('button','Sign in wallet'),o=el('p'),d=el('details');
-d.append(el('summary','Transaction data'),el('code',JSON.stringify(tx)));s.append(el('h2',(i+1)+'. '+label),b,o,d);main.append(s);
-b.onclick=async()=>{b.disabled=true;try{if(!eth)throw Error('No wallet extension found in this browser.');
-const [a]=await eth.request({method:'eth_requestAccounts'});if(a.toLowerCase()!==D.admin.toLowerCase())throw Error('Switch the wallet to the admin account. It is on '+a);
-if(await eth.request({method:'eth_chainId'})!==D.chainId)await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:D.chainId}]});
-o.textContent='Sent: '+await eth.request({method:'eth_sendTransaction',params:[tx]});}catch(e){o.textContent=e.message;b.disabled=false}}});
-</script>`;
-  createServer((req, res) => {
-    // Only this machine, by this name (a page elsewhere cannot reach it through DNS tricks).
-    if (req.headers.host !== `127.0.0.1:${port}`) { res.writeHead(403).end(); return; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).end(page);
-  }).listen(port, '127.0.0.1', () => console.log(`Open http://127.0.0.1:${port} in the browser with the admin wallet. Ctrl+C stops it.`));
 }
 
 main().catch((e) => {

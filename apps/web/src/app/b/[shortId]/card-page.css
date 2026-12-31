@@ -236,3 +236,13 @@
 /* The signing page a chat opens (/b/{shortId}/run): one line above the card */
 .cp-run-title { margin: 48px 0 0; font-size: 24px; line-height: 32px; font-weight: 600; text-align: center; }
 .cp-run-lede { max-width: var(--cp-card-w); margin: 0; font-size: 14px; line-height: 20px; color: var(--text-muted); text-align: center; text-wrap: balance; }
+
+/* Cards for people who proved their age (ProofGate.tsx) */
+.cp-gate { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); font-size: 14px; line-height: 20px; }
+.cp-gate-title { margin: 0 0 4px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.cp-gate-text { margin: 0; color: var(--text-muted); }
+.cp-gate-line { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.cp-gate-line > svg, .cp-gate-line > .spinner { flex: none; margin-top: 2px; }
+/* a code needs a light ground in the dark theme too */
+.cp-gate-code { align-self: center; width: min(300px, 100%) !important; height: auto !important; border-radius: 8px; background: #fff; }
+@media (max-width: 480px) { .cp-stage:has(.cp-gate) { --cp-reserve: 320px; } }
