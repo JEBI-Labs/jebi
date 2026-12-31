@@ -9,7 +9,7 @@ import { CHAIN_ID_HEX } from "@jebi/core";
 import { FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, chainName, shortAddress } from "../_lib/site";
 import { isUserRejection } from "../_lib/errors";
 import { useMounted } from "../_lib/hooks";
-import { DISCOVERY_WINDOW_MS, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDeeplink, okxStoreLink, walletAvailability, withConnectIntent, type WalletAvailability } from "../_lib/open-in-wallet";
+import { APP_OPEN_WAIT_MS, DISCOVERY_WINDOW_MS, hasConnectIntent, isMobileBrowser, metamaskDappLink, openFirstApp, okxDeeplink, okxStoreLink, walletAvailability, withConnectIntent, type WalletAvailability } from "../_lib/open-in-wallet";
 import { Dialog } from "./ui/Dialog";
 import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
@@ -318,6 +318,29 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
   const href = url ?? "";
   // The wallet's browser opens the card and connects right away (see the provider's auto-connect).
   const target = href ? withConnectIntent(href) : "";
+  const okxLinks = target ? [okxDeeplink(target, "wallet"), okxDeeplink(target, "exchange")] : [];
+  // The page the OKX links failed on, so the notice goes away when the sheet opens for another one.
+  const [okxFailedFor, setOkxFailedFor] = useState<string | null>(null);
+  const okxFailed = !!url && okxFailedFor === url;
+
+  function openOkx(event: React.MouseEvent) {
+    event.preventDefault();
+    setOkxFailedFor(null);
+    let left = false;
+    // The page is hidden once the app is up; it only loses focus while the phone asks which app to use.
+    const markLeft = () => { left = true; };
+    document.addEventListener("visibilitychange", markLeft);
+    window.addEventListener("blur", markLeft);
+    openFirstApp(okxLinks, {
+      go: (link) => { window.location.href = link; },
+      left: () => left || document.hidden,
+      wait: (fn, ms) => window.setTimeout(fn, ms),
+    }, () => setOkxFailedFor(url));
+    window.setTimeout(() => {
+      document.removeEventListener("visibilitychange", markLeft);
+      window.removeEventListener("blur", markLeft);
+    }, APP_OPEN_WAIT_MS * okxLinks.length + 500);
+  }
   return (
     <Dialog open={!!url} onClose={onClose} title="Open in a wallet app" labelledBy="open-in-wallet-title">
       <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="open-in-wallet-lede">
@@ -335,20 +358,25 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
           </a>
         </li>
         <li>
-          <a className="wallet-row" href={target ? okxDeeplink(target) : undefined} data-open-in="okx">
+          <a className="wallet-row" href={okxLinks[0]} onClick={openOkx} data-open-in="okx">
             <WalletIcon src={SUPPORTED[1].icon} name="OKX Wallet" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
-              <span className="meta block"><span>Opens the OKX app</span></span>
+              <span className="meta block"><span>Opens the OKX Wallet or OKX app</span></span>
             </span>
             <Icon name="open" className="text-text-subtle" />
           </a>
         </li>
       </ul>
+      {okxFailed && (
+        <p role="alert" className="callout callout-warn mt-4" data-testid="okx-failed">
+          <Icon name="alert" />
+          <span><span className="callout-title">OKX did not open.</span> Copy the link below, open the OKX app, and paste it into the app&apos;s browser.</span>
+        </p>
+      )}
       <p className="mt-3 text-[13px] text-text-subtle">
-        Nothing opens?{" "}
-        <a className="link" href={url ? okxStoreLink(navigator.userAgent) : undefined} target="_blank" rel="noopener noreferrer" data-testid="okx-store">Get the OKX app</a>
-        , or copy the link.
+        No OKX app?{" "}
+        <a className="link" href={url ? okxStoreLink(navigator.userAgent) : undefined} target="_blank" rel="noopener noreferrer" data-testid="okx-store">Get OKX Wallet</a>
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <CopyButton value={href} label="Copy link" />
