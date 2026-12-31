@@ -7,14 +7,13 @@
  *    takes everything after `/dapp/` verbatim (path, query and fragment) and adds `https://` when the
  *    scheme is missing (metamask-mobile, DeeplinkManager/handlers/intent/handleDappUrl.ts). The
  *    documented form has no scheme, so an https URL is passed without it.
- *  - OKX Wallet: `okx://wallet/dapp/url?dappUrl={encodeURIComponent(url)}`, wrapped in the universal
- *    link `https://www.okx.com/download?deeplink={encodeURIComponent(deeplink)}` (OKX Web3 Build docs,
- *    "App Universal Link"): the dapp URL is encoded once inside the deeplink, and the deeplink once
- *    more inside the universal link.
+ *  - OKX Wallet: `okx://wallet/dapp/url?dappUrl={encodeURIComponent(url)}` (OKX Web3 Build docs, "App
+ *    Universal Link"). Used directly: the docs also wrap it in a www.okx.com page that covers a missing
+ *    app, but some mobile networks block that site (seen on 2026-12-31), and then the app never opens.
+ *    Without the app the link does nothing, so the sheet links to the app stores as well.
  */
 
 export const METAMASK_DAPP_BASE = "https://link.metamask.io/dapp/";
-export const OKX_UNIVERSAL_BASE = "https://www.okx.com/download?deeplink=";
 export const OKX_DAPP_SCHEME = "okx://wallet/dapp/url?dappUrl=";
 
 /**
@@ -51,9 +50,9 @@ export function okxDeeplink(pageUrl: string): string {
   return OKX_DAPP_SCHEME + encodeURIComponent(pageUrl);
 }
 
-/** OKX Wallet's universal link for `pageUrl` (opens the app, or its download page without it). */
-export function okxDappLink(pageUrl: string): string {
-  return OKX_UNIVERSAL_BASE + encodeURIComponent(okxDeeplink(pageUrl));
+/** Where to get the OKX app: the phone's own store, never okx.com. */
+export function okxStoreLink(ua: string): string {
+  return /Android/i.test(ua) ? "https://play.google.com/store/apps/details?id=com.okinc.okex.gp" : "https://apps.apple.com/app/id1327268470";
 }
 
 /**
