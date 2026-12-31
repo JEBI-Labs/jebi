@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CONNECT_INTENT, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDappLink, okxDeeplink, walletAvailability, withConnectIntent,
+  CONNECT_INTENT, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDeeplink, okxStoreLink, walletAvailability, withConnectIntent,
 } from '../src/app/_lib/open-in-wallet';
 
 const CARD = 'https://www.jebi.app/b/ec1g3k2w';
@@ -30,21 +30,21 @@ describe('wallet app deep links', () => {
     );
   });
 
-  it('OKX: deeplink encoded again in the universal link, and both decode back to the exact URL', () => {
-    const link = okxDappLink(WITH_QUERY);
-    expect(link.startsWith('https://www.okx.com/download?deeplink=okx%3A%2F%2Fwallet%2Fdapp%2Furl%3FdappUrl%3D')).toBe(true);
-    // the page URL's own `&` and `?` never leak into either query string
-    expect(link.split('?').length).toBe(2);
+  it('OKX: opens the app itself, never by way of a website a network may block', () => {
+    const link = okxDeeplink(WITH_QUERY);
+    expect(link).toMatch(/^okx:\/\//);
     expect(new URL(link).searchParams.size).toBe(1);
-    const deeplink = new URL(link).searchParams.get('deeplink')!;
-    expect(deeplink).toBe(okxDeeplink(WITH_QUERY));
-    expect(new URL(deeplink).searchParams.get('dappUrl')).toBe(WITH_QUERY);
+    expect(new URL(link).searchParams.get('dappUrl')).toBe(WITH_QUERY);
+  });
+
+  it("OKX: the app comes from the phone's own store", () => {
+    expect(okxStoreLink('Mozilla/5.0 (Linux; Android 14; SM-S928N) AppleWebKit/537.36 KAKAOTALK 11.0')).toBe('https://play.google.com/store/apps/details?id=com.okinc.okex.gp');
+    expect(okxStoreLink('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)')).toBe('https://apps.apple.com/app/id1327268470');
   });
 
   it('OKX: characters that break naive links (% + space unicode) survive the round trip', () => {
     const odd = 'https://www.jebi.app/b/ec1g3k2w?q=50%25+off&n=%EC%A0%9C%EB%B9%84';
-    const deeplink = new URL(okxDappLink(odd)).searchParams.get('deeplink')!;
-    expect(new URL(deeplink).searchParams.get('dappUrl')).toBe(odd);
+    expect(new URL(okxDeeplink(odd)).searchParams.get('dappUrl')).toBe(odd);
   });
 });
 
@@ -58,8 +58,7 @@ describe('connect intent (open in a wallet app, then connect at once)', () => {
   it('survives both wallets\' link formats to the page the app opens', () => {
     const marked = withConnectIntent(WITH_QUERY);
     expect('https://' + metamaskDappLink(marked).replace('https://link.metamask.io/dapp/', '')).toBe(marked);
-    const deeplink = new URL(okxDappLink(marked)).searchParams.get('deeplink')!;
-    expect(new URL(deeplink).searchParams.get('dappUrl')).toBe(marked);
+    expect(new URL(okxDeeplink(marked)).searchParams.get('dappUrl')).toBe(marked);
     expect(hasConnectIntent(new URL(marked).hash)).toBe(true);
   });
 

@@ -9,7 +9,7 @@ import { CHAIN_ID_HEX } from "@jebi/core";
 import { FAUCETS, GIWA_ADD_CHAIN, METAMASK_URL, OKX_URL, chainName, shortAddress } from "../_lib/site";
 import { isUserRejection } from "../_lib/errors";
 import { useMounted } from "../_lib/hooks";
-import { DISCOVERY_WINDOW_MS, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDappLink, walletAvailability, withConnectIntent, type WalletAvailability } from "../_lib/open-in-wallet";
+import { DISCOVERY_WINDOW_MS, hasConnectIntent, isMobileBrowser, metamaskDappLink, okxDeeplink, okxStoreLink, walletAvailability, withConnectIntent, type WalletAvailability } from "../_lib/open-in-wallet";
 import { Dialog } from "./ui/Dialog";
 import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
@@ -335,16 +335,21 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
           </a>
         </li>
         <li>
-          <a className="wallet-row" href={target ? okxDappLink(target) : undefined} data-open-in="okx">
+          <a className="wallet-row" href={target ? okxDeeplink(target) : undefined} data-open-in="okx">
             <WalletIcon src={SUPPORTED[1].icon} name="OKX Wallet" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
-              <span className="meta block"><span>Opens the app, or its download page</span></span>
+              <span className="meta block"><span>Opens the OKX app</span></span>
             </span>
             <Icon name="open" className="text-text-subtle" />
           </a>
         </li>
       </ul>
+      <p className="mt-3 text-[13px] text-text-subtle">
+        Nothing opens?{" "}
+        <a className="link" href={url ? okxStoreLink(navigator.userAgent) : undefined} target="_blank" rel="noopener noreferrer" data-testid="okx-store">Get the OKX app</a>
+        , or copy the link.
+      </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <CopyButton value={href} label="Copy link" />
         <span className="text-[13px] text-text-subtle">Then paste it into any wallet&apos;s browser.</span>
