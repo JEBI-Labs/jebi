@@ -35,6 +35,8 @@ Source of truth: [`contracts/deployments/giwa-sepolia.json`](../contracts/deploy
 | JebiPaymaster (VerifyingPaymaster) | `0x3bbd9429295340fE252F9ceAD9aAFa4763da144a` | owner: **admin**; `verifyingSigner` `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Deposit lives in EntryPoint v0.8 |
 | EntryPoint v0.8 (canonical) | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | — | |
 | JebiPaymasterV09 | `0x3d883E6d62786C6E3AD2647A61afdC8E56074b82` | owner: **admin** (constructor argument) | EntryPoint v0.9 `0x433709009B8330FDa32311DF1C2AFA402eD8D009`; see [Paymaster on EntryPoint v0.9](#paymaster-on-entrypoint-v09-passkey-accounts) |
+| JebiProofPass | `0x89BE8ad040E40A78c149f14c3565292F79089f0e` | owner: **admin** (constructor argument); gate `adult-2007` signer `0x801d9ABAAED8F7DC597B502b95D669B41aCAA47c` | KProof passes; see [kproof.md](kproof.md) |
+| JebiTicket | `0x64Ea5B38c47256fe20D5B7f9843383AC51787c40` | none (ownerless sample) | Adult show ticket |
 | Simple7702Account v0.8 (canonical) | `0xe6Cae83BdE06E4c305530e199D7217f42808555B` | — | What EOAs delegate to |
 
 Signing keys are managed by the operator outside the repository:
@@ -44,6 +46,7 @@ Signing keys are managed by the operator outside the repository:
 | `JEBI_ADMIN_KEY` | `0x5e0a8dd83080334553769f4CD6fBD67FD736C1d9` | Owner of router, registry, names, and paymaster. Used by `configure` and other owner operations. |
 | Treasury wallet | `0x3dac4B67d30B75fbb60DE29e1512FD6e953Ca00d` | Receives the router treasury share. |
 | `JEBI_PAYMASTER_SIGNER_KEY` | `0x6a942A5a82b065Dd14010794BB5fd3F1b17Ca675` | Web service secret (signs paymaster data). |
+| `JEBI_KPROOF_SIGNER_KEY` | `0x801d9ABAAED8F7DC597B502b95D669B41aCAA47c` | Web service secret (signs which wallet a KProof proof is for). Holds no ETH. |
 | `JEBI_RELAYER_KEY` | `0xe9C76924E9aD08Ea1d85c6bA6343F727bb8afF8D` | Web service secret (sponsored calls, private bundler). |
 
 The demo wallet `0x0a1301df431cC9B855620149B865a3aC62d35A75` (public key, [wallets.md](wallets.md))

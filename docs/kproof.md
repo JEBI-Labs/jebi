@@ -45,7 +45,8 @@ deploy a ticket for it. KProof's region circuit has the same input layout, so th
 
 ## Switching it on
 
-The contract addresses are known before deployment (CREATE2) and are already in the manifest.
+Steps 1 to 4 were done on 2026-12-31 ([addresses](operations.md)). The contract addresses are known before
+deployment (CREATE2).
 **Deploy before merging**: the block is listed as soon as the code is live.
 
 1. Make a new key for the signer. It needs no ETH. Keep it out of chat and Git.
