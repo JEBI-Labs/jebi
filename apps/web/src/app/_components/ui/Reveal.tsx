@@ -20,7 +20,7 @@ export function Reveal() {
         const frames = [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }];
         // data-stagger: the children rise one after another instead of the section as a whole.
         const parts = el.hasAttribute("data-stagger") ? [...el.querySelectorAll<HTMLElement>(":scope > *, :scope [data-stagger-item]")] : [el];
-        parts.forEach((part, i) => part.animate(frames, { duration: 600, delay: i * 70, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }));
+        parts.forEach((part, i) => part.animate(frames, { duration: 600, delay: Math.min(i, 11) * 50, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" }));
       }
     });
     const scan = () => {

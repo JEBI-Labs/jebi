@@ -126,7 +126,7 @@ export default async function Home() {
               <Link href="/compose" className="btn btn-light">Compose a card</Link>
               <Link href="/explore" className="btn btn-quiet">Browse cards</Link>
               <a href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost cta-chrome">
-                <Icon name="chrome" size={16} />Add to Chrome<Icon name="open" size={16} /><span className="sr-only"> (Chrome Web Store, opens in a new tab)</span>
+                <Icon name="chrome" size={16} />Add to Chrome<span className="sr-only"> (Chrome Web Store, opens in a new tab)</span>
               </a>
             </div>
           </div>

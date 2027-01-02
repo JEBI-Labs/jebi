@@ -23,24 +23,42 @@ export function useNow(ms = 1000): number {
  * "Updated 12s ago · block 42,627,263" with a refresh button. The time is when the server last read
  * the chain, not when this tab fetched.
  */
-export function LiveStatus({ source, fetching, onRefresh, failed }: { source?: StatsSource; fetching: boolean; onRefresh: () => void; failed?: boolean }) {
+export function LiveStatus({ source, fetching, onRefresh, failed }: { source?: StatsSource; fetching: boolean; onRefresh: () => unknown; failed?: boolean }) {
   const now = useNow();
+  // Busy only when someone asked: the button stays still while the page polls by itself.
+  const [asked, setAsked] = useState(false);
+  const busy = asked && fetching;
+  const refresh = async () => {
+    setAsked(true);
+    try { await onRefresh(); } finally { setAsked(false); }
+  };
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="live-status">
       <p className="live text-[14px]" aria-live="off">
-        <span className={`seed-dot${source && !source.stale && !failed ? " live-pulse" : ""}`} aria-hidden="true" />
+        <span className="lamp" data-state={failed ? "down" : !source ? undefined : source.stale ? "stale" : "live"} aria-hidden="true" />
         {source ? (
           <span>
             Updated <time dateTime={source.asOf} title={fmtDateTime(source.asOf)} data-testid="updated-ago">{ago(source.asOf, now)}</time>
             {source.scannedTo !== null && <span className="text-text-subtle"> · block <span className="num">{fmtInt(source.scannedTo)}</span></span>}
           </span>
-        ) : <span>Loading…</span>}
+        ) : <span>{failed ? "Could not load" : "Loading…"}</span>}
+        {source && (failed || source.stale) && <span className={failed ? "text-danger" : "text-warning"}>{failed ? "Refresh failed" : "Delayed"}</span>}
       </p>
-      <button type="button" className="btn btn-quiet btn-sm btn-touch" onClick={onRefresh} disabled={fetching} aria-busy={fetching}>
-        {fetching && source ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
-        {fetching && source ? "Refreshing…" : "Refresh"}
+      <button type="button" className="btn btn-quiet btn-sm btn-touch" onClick={refresh} disabled={busy || (fetching && !source)} aria-busy={busy || undefined}>
+        {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
+        {busy ? "Refreshing…" : "Refresh"}
       </button>
     </div>
+  );
+}
+
+/** Asks again after a failed load, and says so while it does. */
+export function RetryButton({ busy, onClick, className = "" }: { busy: boolean; onClick: () => unknown; className?: string }) {
+  return (
+    <button type="button" className={`btn btn-quiet btn-sm btn-touch ${className}`} onClick={onClick} disabled={busy} aria-busy={busy || undefined}>
+      {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
+      {busy ? "Trying…" : "Retry"}
+    </button>
   );
 }
 

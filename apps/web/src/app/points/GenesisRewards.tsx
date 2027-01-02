@@ -4,10 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RowsSkeleton } from "../_components/ui/bits";
+import { CountUp } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
 import { MoiBadgeTag, MoiBadges } from "./MoiBadges";
 import { formatMoiRank } from "./rank-card";
+import { RetryButton } from "./RetryButton";
 import { genesisArtPath, GENESIS_ART_SIZE, GENESIS_ART_TEXT } from "./genesis-art";
 import {
   COMMUNITY_PICK_USERS, GENESIS_DRAW_LIMIT, GENESIS_MIN_CARD_USERS, GENESIS_MIN_RUN_DAYS, GENESIS_REWARD_LIMIT,
@@ -44,15 +45,29 @@ export function GenesisRewards({ account, onConnect, readOnly }: { account?: str
           </span>
         )}
       </header>
-      {query.isLoading && <div className="mt-4"><RowsSkeleton rows={2} label="Loading Genesis rewards" /></div>}
+      {query.isLoading && <GenesisSkeleton />}
       {query.isError && (
-        <div role="alert" className="callout callout-danger mt-5">
-          <span className="flex-1">Genesis rewards could not be loaded.</span>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => query.refetch()}>Retry</button>
+        <div role="alert" className="callout callout-danger mt-5 items-center">
+          <Icon name="alert" /><span className="flex-1">Genesis rewards could not be loaded.</span>
+          <RetryButton query={query} />
         </div>
       )}
       {query.data && <GenesisSeason data={query.data} onConnect={onConnect} readOnly={readOnly} />}
     </section>
+  );
+}
+
+/** The season card's three columns: artwork, this wallet's figures, the two paths. */
+function GenesisSkeleton() {
+  return (
+    <div className="genesis-grid" role="status" aria-label="Loading Genesis rewards">
+      <div className="skeleton w-full" style={{ aspectRatio: `${GENESIS_ART_SIZE.width} / ${GENESIS_ART_SIZE.height}`, borderRadius: 16 }} />
+      <div className="grid content-start gap-2.5 pt-1">
+        <div className="skeleton h-3.5 w-full" /><div className="skeleton h-3.5 w-11/12" /><div className="skeleton h-3.5 w-1/2" />
+        <div className="mt-3 grid grid-cols-3 gap-4">{[0, 1, 2].map((i) => <div key={i} className="grid gap-2"><div className="skeleton h-3 w-16" /><div className="skeleton h-7 w-4/5" /></div>)}</div>
+      </div>
+      <div className="genesis-paths">{[0, 1].map((i) => <div key={i} className="flex gap-[9px]"><div className="skeleton h-6 w-6" /><div className="grid h-[42px] flex-1 content-center gap-2"><div className="skeleton h-3.5 w-2/5" /><div className="skeleton h-3 w-4/5" /></div></div>)}</div>
+    </div>
   );
 }
 
@@ -101,8 +116,8 @@ function GenesisSeason({ data, onConnect, readOnly }: { data: Rewards; onConnect
           {me ? (
             <>
               <dl className="genesis-metrics">
-                <div><dt className="meta">Season MOI</dt><dd className="num text-amber-text">{number.format(me.points)}</dd></div>
-                <div><dt className="meta">Eligible rank</dt><dd className="num">{formatMoiRank(place)}</dd></div>
+                <div><dt className="meta">Season MOI</dt><dd className="num text-amber-text"><CountUp value={me.points} from={0} /></dd></div>
+                <div><dt className="meta">Eligible rank</dt><dd className={place === null ? "genesis-x" : "num"}>{place === null ? formatMoiRank(place) : <>#<CountUp value={place} from={0} /></>}</dd></div>
                 <div>
                   <dt className="meta">Identity</dt>
                   <dd className="genesis-x">{me.linkedX ? <span className="text-success">X linked</span>
@@ -152,7 +167,7 @@ function GenesisSeason({ data, onConnect, readOnly }: { data: Rewards; onConnect
         <p className="meta">
           A card earns Community Pick after {COMMUNITY_PICK_USERS} distinct runners with X linked run it. <Link className="link" href="/explore">See this week’s card spotlight</Link>
         </p>
-        {draw && <a className="btn btn-quiet btn-sm" href="/api/points/rewards/draw" target="_blank" rel="noopener noreferrer">Verify draw <Icon name="open" /></a>}
+        {draw && <a className="btn btn-quiet btn-sm" href="/api/points/rewards/draw" target="_blank" rel="noopener noreferrer">Verify draw</a>}
       </div>
       {drawStatus && <p className="meta mt-3" role="status">{drawStatus}</p>}
     </>

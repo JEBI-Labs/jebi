@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAddress } from "viem";
@@ -29,6 +29,8 @@ interface StageDraft {
   blockId: string;
   label: string;
   params: Record<string, string>;
+  /** Its place among the blocks that arrived with it (a recipe, a link): they come in one by one. */
+  i?: number;
 }
 
 interface Created { shortId: string; url: string; awarded: number }
@@ -106,7 +108,7 @@ export function ComposeClient({
     const stages = ids.map((blockId, i) => {
       const params: Record<string, string> = {};
       for (const f of byId.get(blockId)!.creatorParams) params[f.name] = prefill.stageParams[i]?.[f.name] ?? initialParamValue(f);
-      return { uid: i + 1, blockId, label: "", params };
+      return { uid: i + 1, blockId, label: "", params, i };
     });
     return { stages, prefill };
   });
@@ -126,7 +128,11 @@ export function ComposeClient({
 
   const [errors, setErrors] = useState<Errors>({});
   const [apiError, setApiError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  /** What the publish button is waiting for. */
+  const [busy, setBusy] = useState<null | "connecting" | "signing" | "publishing">(null);
+  const submitting = busy === "signing" || busy === "publishing";
+  /** Publish presses that found errors: the notice shakes for each, not only the first. */
+  const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<Created | null>(null);
   const mounted = useMounted();
 
@@ -142,23 +148,23 @@ export function ComposeClient({
     const bridge = firstOf("bridge");
     const wrap = byId.get("giwa.weth.wrap");
     const buy = blocks.find((b) => b.category === "swap" && b.referral);
-    if (bridge && wrap && buy) list.push({ name: "Bridge, wrap, buy", body: `${bridge.project.name} bridge → WETH → ${buy.project.name}`, ids: [bridge.id, wrap.id, buy.id] });
+    if (bridge && wrap && buy) list.push({ name: "Bridge, wrap, buy", body: `Bridge with ${bridge.project.name}, wrap to WETH, buy on ${buy.project.name}.`, ids: [bridge.id, wrap.id, buy.id] });
     else if (has("jebi.nft.mint") && has("jebi.eth.transfer")) list.push({ name: "Mint, then tip", body: "A two-stage chain call.", ids: ["jebi.nft.mint", "jebi.eth.transfer"] });
     return list;
   }, [blocks, byId]);
 
-  function newStage(blockId: string): StageDraft {
+  function newStage(blockId: string, i = 0): StageDraft {
     const b = byId.get(blockId)!;
     const params: Record<string, string> = {};
     for (const f of b.creatorParams) params[f.name] = initialParamValue(f);
     seq.current += 1;
-    return { uid: seq.current, blockId, label: "", params };
+    return { uid: seq.current, blockId, label: "", params, i };
   }
   function addBlock(id: string) {
     setStages((prev) => (prev.length >= maxStages ? prev : [...prev, newStage(id)]));
   }
   function applyPreset(ids: string[]) {
-    setStages(ids.slice(0, maxStages).map(newStage));
+    setStages(ids.slice(0, maxStages).map((id, i) => newStage(id, i)));
     setErrors({});
   }
   function move(uid: number, delta: number) {
@@ -211,21 +217,33 @@ export function ComposeClient({
     return e;
   }
 
+  async function connect() {
+    if (busy) return;
+    setBusy("connecting");
+    try {
+      await connectWallet();
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
+    if (busy) return;
     setApiError(null);
     const e = validate();
     setErrors(e);
     if (Object.keys(e).length) {
+      setAttempt((n) => n + 1);
       // After the errors have rendered, move focus to the first field that needs fixing.
       requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid='true']")?.focus());
       return;
     }
     if (!isConnected || !address) {
-      await connectWallet();
+      await connect();
       return;
     }
-    setSubmitting(true);
+    setBusy("signing");
     try {
       // The card's content, exactly as sent; the creator signs its hash (web audit C-2). No gas.
       const content = {
@@ -254,6 +272,7 @@ export function ComposeClient({
         setApiError(`${CARD_PUBLISH_NOTICE} The card was not published because the wallet did not sign.`);
         return;
       }
+      setBusy("publishing");
       const res = await fetch("/api/blinks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -287,7 +306,7 @@ export function ComposeClient({
       setApiError("Could not reach the JEBI server. Check your connection and try again.");
       toast({ tone: "error", title: "Could not reach the JEBI server", body: "Check your connection and try again." });
     } finally {
-      setSubmitting(false);
+      setBusy(null);
     }
   }
 
@@ -341,7 +360,7 @@ export function ComposeClient({
   if (created) {
     return (
       <div className="container-page page">
-        <div className="mx-auto max-w-2xl" role="status" data-testid="compose-success">
+        <div className="stagger mx-auto max-w-2xl" role="status" data-testid="compose-success">
           <p className="live"><span className="seed-dot" aria-hidden="true" />Card published</p>
           <h1 className="h-page mt-4">Your card is live. Share it.</h1>
           <p className="lede mt-4">
@@ -353,7 +372,7 @@ export function ComposeClient({
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <CopyButton value={created.url} className="btn btn-light" />
-            <a className="btn btn-quiet" href={shareOnXUrl(created.url, title.trim())} target="_blank" rel="noopener noreferrer">Share on X <Icon name="open" size={14} /></a>
+            <a className="btn btn-quiet" href={shareOnXUrl(created.url, title.trim())} target="_blank" rel="noopener noreferrer">Share on X</a>
             <Link className="btn btn-quiet" href={`/b/${created.shortId}`}>Open card</Link>
           </div>
           <div className="panel panel-pad mt-10">
@@ -417,23 +436,23 @@ export function ComposeClient({
                 onRemove={remove}
                 error={errors.stages}
               />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 pl-11">
+              <div className="next-bar mt-2 flex flex-wrap items-center justify-between gap-3 pl-11" data-on={stages.length > 0 || undefined}>
                 <p className="meta">
                   <span><span className="num">{stages.length}/{maxStages}</span> blocks</span>
                   {stages.length > 1 && <span>runs top to bottom</span>}
                 </p>
-                <button type="button" className="btn btn-light" onClick={() => setStep(2)} disabled={stages.length === 0} data-testid="to-step-2">
-                  Continue to details <Icon name="arrow-right" />
+                <button type="button" className="btn btn-light ml-auto" onClick={() => setStep(2)} disabled={stages.length === 0} data-testid="to-step-2">
+                  Continue to details
                 </button>
               </div>
 
               {presets.length > 0 && (
                 <div className="mt-12">
                   <h3 className="label mb-3">Start from a recipe</h3>
-                  <ul className="grid gap-3 sm:grid-cols-3">
+                  <ul className="stagger grid gap-3 sm:grid-cols-3">
                     {presets.map((p) => (
                       <li key={p.name}>
-                        <button type="button" onClick={() => applyPreset(p.ids)} className="panel h-full w-full p-4 text-left transition-colors hover:bg-surface">
+                        <button type="button" onClick={() => applyPreset(p.ids)} className="panel h-full w-full p-4 text-left transition-[background-color,transform] duration-150 hover:bg-surface active:scale-[0.98] active:bg-surface">
                           <span className="flex items-center justify-between gap-2">
                             <span className="h-item">{p.name}</span>
                             <span className="num text-[12px] text-text-subtle">{p.ids.length} {p.ids.length === 1 ? "block" : "blocks"}</span>
@@ -465,7 +484,7 @@ export function ComposeClient({
                   const b = byId.get(s.blockId)!;
                   const apiErr = errors[`s${s.uid}.__api`];
                   return (
-                    <li key={s.uid}>
+                    <li key={s.uid} style={{ "--i": i } as React.CSSProperties}>
                       <span className="rail-num" aria-hidden="true">{i + 1}</span>
                       <fieldset className="panel panel-pad mb-3 min-w-0">
                         <legend className="sr-only">Block {i + 1}: {b.name}</legend>
@@ -474,7 +493,7 @@ export function ComposeClient({
                             <p className="h-item">{b.name}</p>
                             <p className="meta mt-1"><span>Block <span className="num">{i + 1}</span> of <span className="num">{stages.length}</span></span><span>{b.project.name}</span><span>{chainName(b.chainId)}</span></p>
                           </div>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setStep(1)}>Change blocks</button>
+                          <button type="button" className="btn btn-ghost btn-sm -mx-3" onClick={() => setStep(1)}>Change blocks</button>
                         </div>
                         <StageNotes block={b} commission={commission} index={i} prev={stageBlocks[i - 1]} />
                         <div className="mt-5 grid gap-4">
@@ -524,7 +543,7 @@ export function ComposeClient({
                     typePreset={kind.picture}
                     address={mounted ? address : undefined}
                     isConnected={mounted && isConnected}
-                    onConnect={() => void connectWallet()}
+                    onConnect={() => void connect()}
                   />
                 </div>
               </fieldset>
@@ -541,21 +560,24 @@ export function ComposeClient({
                   )}
                 </div>
                 {!(mounted && isConnected && address) && (
-                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => void connectWallet()}>Connect wallet</button>
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={() => void connect()} disabled={busy !== null} aria-busy={busy === "connecting"}>
+                    {busy === "connecting" && <span className="spinner" aria-hidden="true" />}
+                    {busy === "connecting" ? "Connecting…" : "Connect wallet"}
+                  </button>
                 )}
               </div>
 
               {apiError && <p className="callout callout-danger" role="alert" data-testid="api-error"><Icon name="alert" /><span>{apiError}</span></p>}
               {Object.keys(errors).length > 0 && !apiError && (
-                <p className="callout callout-danger" role="alert"><Icon name="alert" /><span>Fix the highlighted fields to publish.</span></p>
+                <p key={attempt} className="callout callout-danger" role="alert"><Icon name="alert" /><span>Fix the highlighted fields to publish.</span></p>
               )}
 
               <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" className="btn btn-light" disabled={submitting} aria-busy={submitting} data-testid="publish">
-                  {submitting && <span className="spinner" aria-hidden="true" />}
-                  {submitting ? "Sign in your wallet…" : mounted && isConnected ? "Publish card" : "Connect wallet to publish"}
+                <button type="submit" className="btn btn-light" disabled={busy !== null} aria-busy={busy !== null} data-testid="publish">
+                  {busy && <span className="spinner" aria-hidden="true" />}
+                  {busy === "connecting" ? "Connecting…" : busy === "signing" ? "Sign in your wallet…" : busy === "publishing" ? "Publishing…" : mounted && isConnected ? "Publish card" : "Connect wallet to publish"}
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}><Icon name="arrow-left" /> Back to blocks</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setStep(1)} disabled={submitting}><Icon name="arrow-left" /> Back to blocks</button>
               </div>
             </form>
           )}
@@ -616,15 +638,50 @@ function StageRail({
   onRemove: (uid: number) => void;
   error?: string;
 }) {
+  const list = useRef<HTMLOListElement>(null);
+  const tops = useRef(new Map<string, number>());
+  /** The control to keep the keyboard on after a move or a removal (the pressed one moves or goes). */
+  const focusNext = useRef<{ uid: number; act: "up" | "down" | "remove" } | null>(null);
+  const order = stages.map((s) => s.uid).join();
+  // Parts slide to their new place when one is added, moved or removed.
+  useLayoutEffect(() => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<string, number>();
+    for (const li of list.current?.querySelectorAll<HTMLElement>(":scope > li") ?? []) {
+      const id = li.dataset.part ?? "";
+      const top = li.offsetTop;
+      const before = tops.current.get(id);
+      if (!still && before !== undefined && before !== top) {
+        li.animate([{ transform: `translateY(${before - top}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+      next.set(id, top);
+    }
+    tops.current = next;
+    const want = focusNext.current;
+    focusNext.current = null;
+    if (!want) return;
+    const row = list.current?.querySelector(`[data-part="${want.uid}"]`);
+    (row?.querySelector<HTMLElement>(`[data-act="${want.act}"]:not(:disabled)`) ?? row?.querySelector<HTMLElement>("[data-act]:not(:disabled)"))?.focus({ preventScroll: true });
+  }, [order]);
+  const move = (uid: number, d: number) => {
+    focusNext.current = { uid, act: d < 0 ? "up" : "down" };
+    onMove(uid, d);
+  };
+  const remove = (uid: number) => {
+    const i = stages.findIndex((s) => s.uid === uid);
+    const neighbour = stages[i + 1] ?? stages[i - 1];
+    focusNext.current = neighbour ? { uid: neighbour.uid, act: "remove" } : null;
+    onRemove(uid);
+  };
   return (
     <div>
       <h3 className="label mb-3">Your card</h3>
-      <ol className="rail" data-testid="stage-list">
+      <ol ref={list} className="rail rail-pick" data-testid="stage-list">
         {stages.map((s, i) => {
           const b = byId.get(s.blockId)!;
           const prev = i > 0 ? byId.get(stages[i - 1].blockId) : undefined;
           return (
-            <li key={s.uid}>
+            <li key={s.uid} data-part={s.uid} style={{ "--i": s.i ?? 0 } as React.CSSProperties}>
               <span className="rail-num" aria-hidden="true">{i + 1}</span>
               <div className="rail-part">
                 <span className="min-w-0 flex-1">
@@ -635,16 +692,16 @@ function StageRail({
                   </span>
                 </span>
                 <span className="flex flex-none">
-                  <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onMove(s.uid, -1)} disabled={i === 0} aria-label={`Move ${b.name} up`}><Icon name="arrow-up" /></button>
-                  <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onMove(s.uid, 1)} disabled={i === stages.length - 1} aria-label={`Move ${b.name} down`}><Icon name="arrow-down" /></button>
-                  <button type="button" className="btn btn-ghost btn-icon btn-sm" onClick={() => onRemove(s.uid)} aria-label={`Remove ${b.name}`}><Icon name="trash" /></button>
+                  <button type="button" className="btn btn-ghost btn-icon btn-sm" data-act="up" onClick={() => move(s.uid, -1)} disabled={i === 0} aria-label={`Move ${b.name} up`}><Icon name="arrow-up" /></button>
+                  <button type="button" className="btn btn-ghost btn-icon btn-sm" data-act="down" onClick={() => move(s.uid, 1)} disabled={i === stages.length - 1} aria-label={`Move ${b.name} down`}><Icon name="arrow-down" /></button>
+                  <button type="button" className="btn btn-ghost btn-icon btn-sm" data-act="remove" onClick={() => remove(s.uid)} aria-label={`Remove ${b.name}`}><Icon name="trash" /></button>
                 </span>
               </div>
             </li>
           );
         })}
         {stages.length < maxStages && (
-          <li className="rail-slot" aria-hidden={stages.length > 0}>
+          <li className="rail-slot" data-part="slot" aria-hidden={stages.length > 0}>
             <span className="rail-num">{stages.length + 1}</span>
             <div className="rail-part">{stages.length === 0 ? "Add a block from the list below, or start from a recipe." : "Add another block to make a chain call."}</div>
           </li>

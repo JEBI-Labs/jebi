@@ -247,7 +247,7 @@ function HelpNote({ help }: { help: NonNullable<RunnerHelp> }) {
           <div className="links">
             {(onSepolia ? [SEPOLIA_FAUCET] : FAUCETS).map((f) => (
               <a key={f.url} className="btn btn-quiet btn-sm" href={f.url} target="_blank" rel="noopener noreferrer">
-                {f.name} <Icon name="open" size={12} />
+                {f.name}
               </a>
             ))}
           </div>

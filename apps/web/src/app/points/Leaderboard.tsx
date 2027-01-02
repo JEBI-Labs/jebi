@@ -4,11 +4,13 @@ import { PartnerBadge } from "../_components/PartnerBadge";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Address, RowsSkeleton } from "../_components/ui/bits";
+import { Address } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
 import { Segmented } from "../_components/ui/Segmented";
 import type { LeaderboardPage, LeaderboardResponse, LeaderboardScope } from "./leaderboard-types";
 import { MoiBadges } from "./MoiBadges";
+import { RetryButton } from "./RetryButton";
+import { arrive } from "./arrive";
 
 const PAGE_SIZE = 6;
 const SCOPES = [{ value: "all", label: "All time" }, { value: "genesis", label: "Genesis" }] satisfies { value: LeaderboardScope; label: string }[];
@@ -17,6 +19,8 @@ const number = new Intl.NumberFormat("en-US");
 export function Leaderboard({ account }: { account?: string }) {
   const [scope, setScope] = useState<LeaderboardScope>("all");
   const [page, setPage] = useState(1);
+  // The first rows arrive in turn; after that a page or period swaps quickly instead of replaying it.
+  const [turned, setTurned] = useState(false);
   const section = useRef<HTMLElement>(null);
   const board = useQuery({
     queryKey: ["points", "leaderboard", scope, page],
@@ -32,6 +36,7 @@ export function Leaderboard({ account }: { account?: string }) {
   const data = board.data;
   function goToPage(next: number) {
     if (next === data?.pagination.page) return;
+    setTurned(true);
     setPage(next);
     const el = section.current;
     if (el && el.getBoundingClientRect().top < Number.parseFloat(getComputedStyle(el).scrollMarginTop)) {
@@ -46,14 +51,14 @@ export function Leaderboard({ account }: { account?: string }) {
           <h2 id="board" className="h-item">Leaderboard</h2>
           <p className="meta mt-1">{scope === "all" ? "Total MOI across all activity." : "Card execution and creator MOI earned during Genesis."}</p>
         </div>
-        <Segmented label="Leaderboard period" value={scope} options={SCOPES} onChange={(next) => { setScope(next); setPage(1); }} />
+        <Segmented label="Leaderboard period" value={scope} options={SCOPES} onChange={(next) => { setTurned(true); setScope(next); setPage(1); }} />
       </header>
       <div className="leaderboard-panel" aria-busy={board.isFetching}>
-        {board.isPending ? <div className="pt-2"><RowsSkeleton rows={PAGE_SIZE} label="Loading the leaderboard" /></div> :
+        {board.isPending ? <LeaderboardSkeleton /> :
           board.isError || !data ? (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2" role="alert">
               <p className="meta">The leaderboard could not be loaded.</p>
-              <button type="button" className="btn btn-quiet btn-sm" onClick={() => board.refetch()}>Retry</button>
+              <RetryButton query={board} />
             </div>
           ) : data.leaderboard.length === 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -71,7 +76,7 @@ export function Leaderboard({ account }: { account?: string }) {
                     <th scope="col" className="leaderboard-points">MOI</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody key={`${scope}-${data.pagination.page}`} ref={turned ? undefined : arrive} className={turned ? "leaderboard-swap" : undefined}>
                   {data.leaderboard.map((row) => {
                     const mine = row.account === account;
                     const badges = data.badges?.[row.account];
@@ -94,6 +99,21 @@ export function Leaderboard({ account }: { account?: string }) {
           )}
       </div>
     </section>
+  );
+}
+
+/** The table's own rows and footer, so the panel keeps its height. */
+function LeaderboardSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the leaderboard">
+      <div className="leaderboard-skel-head"><div className="skeleton h-3 w-9" /><div className="skeleton h-3 w-12" /><div className="skeleton h-3 w-9" /></div>
+      {Array.from({ length: PAGE_SIZE }, (_, i) => (
+        <div key={i} className="leaderboard-skel-row" style={{ "--i": i } as React.CSSProperties}>
+          <div className="skeleton h-4 w-4" /><div className="skeleton h-4 w-28" /><div className="skeleton h-4 w-14" />
+        </div>
+      ))}
+      <div className="leaderboard-footer"><div className="flex h-9 items-center"><div className="skeleton h-3 w-32" /></div><div className="skeleton h-9 w-36 rounded-[8px]" /></div>
+    </div>
   );
 }
 

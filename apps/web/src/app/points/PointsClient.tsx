@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount } from "wagmi";
 import { POINT_REASON_LABELS, explorerTxUrlFor, shortAddress } from "../_lib/site";
@@ -10,6 +10,7 @@ import { usePoints, useWalletUI } from "../_components/wallet";
 import { useMounted } from "../_lib/hooks";
 import { CountUp, RowsSkeleton } from "../_components/ui/bits";
 import { Icon } from "../_components/ui/Icon";
+import { useToast } from "../_components/ui/Toast";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { Earnings } from "./Earnings";
 import { MoiProgram, useMoiProgram } from "./MoiProgram";
@@ -18,8 +19,12 @@ import { missionGroups } from "./Missions";
 import { MOI_PROGRAM } from "@jebi/core";
 import { Leaderboard } from "./Leaderboard";
 import { RankShare } from "./RankShare";
+import { RetryButton } from "./RetryButton";
+import { arrive, fillMeter } from "./arrive";
 import { formatMoiRank, type MoiStanding } from "./rank-card";
 import type { MoiProgramState } from "@/lib/moi-program";
+
+type PointEvent = NonNullable<ReturnType<typeof usePoints>["data"]>["events"][number];
 
 export function PointsClient({ rules, viewAccount, invalidAccount, origin, invite, requiresX, xAvailable, xOutcome }: {
   rules: { execute: number; creatorExecute: number; cardCreate: number };
@@ -52,7 +57,15 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
       return ((await res.json()) as { standing: MoiStanding }).standing;
     },
   });
-  const rank = standing.data ? formatMoiRank(standing.data.rank) : "—";
+  // Back from linking X: say it worked once, and drop the marker so a reload does not repeat it.
+  const toast = useToast();
+  useEffect(() => {
+    const here = new URL(window.location.href);
+    if (xOutcome !== "linked" || here.searchParams.get("x") !== "linked") return;
+    here.searchParams.delete("x");
+    window.history.replaceState(window.history.state, "", here);
+    toast({ title: "X linked", body: "Your X account is verified for the MOI program.", tone: "success" });
+  }, [xOutcome, toast]);
   const connect = async () => {
     setConnecting(true);
     await connectWallet();
@@ -102,7 +115,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
         : points.isError ? (
           <div className="callout callout-danger items-center" role="alert">
             <Icon name="alert" /><span className="flex-1">Your points could not be loaded.</span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => points.refetch()}>Retry</button>
+            <RetryButton query={points} />
           </div>
         ) : points.data!.events.length === 0 ? (
           <div className="flex flex-col items-start gap-4 py-2">
@@ -113,9 +126,9 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
             </div>
           </div>
         ) : (
-          <ul className="row-list" data-testid="my-history">
-            {points.data!.events.map((e, i) => (
-              <li key={`${e.txHash}-${e.reason}-${i}`} className="flex items-center justify-between gap-4 py-2.5 text-[14px]">
+          <ul ref={arrive} className="row-list" data-testid="my-history">
+            {points.data!.events.map((e, i, list) => (
+              <li key={eventKey(e, i, list)} className="flex items-center justify-between gap-4 py-2.5 text-[14px]">
                 <span className="min-w-0">
                   <span className="block">{POINT_REASON_LABELS[e.reason] ?? e.reason}</span>
                   <span className="meta block">
@@ -124,7 +137,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                     {e.txHash && <span><a className="link num" href={explorerTxUrlFor(e.txHash, e.chainId ?? undefined)} target="_blank" rel="noopener noreferrer">{shortAddress(e.txHash)}</a></span>}
                   </span>
                 </span>
-                <span className="num text-[13px] text-amber-text">+{e.points}</span>
+                <span className="num shrink-0 text-[13px] text-amber-text">+{e.points}</span>
               </li>
             ))}
           </ul>
@@ -143,7 +156,7 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
     <section aria-labelledby="earnings-title" className="panel points-card points-earnings scroll-mt-24" id="earnings">
       <div className="points-card-head">
         <h2 id="earnings-title" className="h-item">Creator earnings</h2>
-        {address && <Link className="link text-[13px]" href={own ? "/dashboard" : `/dashboard?account=${address}`}>Per-card dashboard</Link>}
+        {address && <Link className="link inline-flex min-h-6 items-center text-[13px]" href={own ? "/dashboard" : `/dashboard?account=${address}`}>Per-card dashboard</Link>}
       </div>
       <Earnings account={mounted || viewAccount ? address : undefined} canWithdraw={own} onConnect={connect} />
     </section>
@@ -171,9 +184,9 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                   <div className="points-figs" aria-hidden="true"><div className="skeleton h-16 w-24" /><div className="skeleton h-16 w-20" /><div className="skeleton h-16 w-20" /></div>
                 ) : address ? (
                   <dl className="points-figs">
-                    <div><dt className="meta">MOI balance</dt><dd className="points-fig num text-amber-text" data-testid="my-total">{points.data ? <CountUp value={points.data.total} /> : "—"}</dd><dd className="meta num">{shortAddress(address)}</dd></div>
-                    <div><dt className="meta">Global rank</dt><dd className="points-fig num">{rank}</dd><dd className="meta">All time</dd></div>
-                    {genesisMe && <div><dt className="meta">Genesis<span className="points-long"> season</span></dt><dd className="points-fig num">{formatMoiRank(genesisMe.rank)}</dd><dd className="meta num">{genesisMe.points.toLocaleString("en-US")}<span className="points-long"> season</span> MOI</dd></div>}
+                    <div><dt className="meta">MOI balance</dt><dd className="points-fig num text-amber-text" data-testid="my-total">{points.data ? <CountUp value={points.data.total} from={0} /> : points.isLoading ? <FigSkeleton /> : "—"}</dd><dd className="meta num">{shortAddress(address)}</dd></div>
+                    <div><dt className="meta">Global rank</dt><dd className="points-fig num">{standing.data ? <RankFig rank={standing.data.rank} /> : standing.isLoading ? <FigSkeleton /> : "—"}</dd><dd className="meta">All time</dd></div>
+                    {genesisMe && <div><dt className="meta">Genesis<span className="points-long"> season</span></dt><dd className="points-fig num"><RankFig rank={genesisMe.rank} /></dd><dd className="meta num">{genesisMe.points.toLocaleString("en-US")}<span className="points-long"> season</span> MOI</dd></div>}
                   </dl>
                 ) : (
                   <div className="grid justify-items-start gap-3">
@@ -184,12 +197,12 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
                     </div>
                   </div>
                 )}
-                {standing.isError && <button type="button" className="btn btn-quiet btn-sm mt-3" onClick={() => standing.refetch()}>Retry rank</button>}
-                {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite <Icon name="arrow-right" /></a>}
+                {standing.isError && <RetryButton query={standing} label="Retry rank" className="mt-3" />}
+                {invite && !other && <a className="btn btn-light btn-sm mt-4" href="#referrals">Review your invite</a>}
               </div>
             </div>
             <aside className="points-glass hero-in" style={{ "--i": 3 } as React.CSSProperties} aria-label={own ? "Next up" : "How MOI is earned"}>
-              {own && mounted ? <NextUp program={program.data} loading={program.isPending} requiresX={requiresX} /> : (
+              {own && mounted ? <NextUp program={program.data} query={program} requiresX={requiresX} /> : (
                 <><h2 className="points-glass-title">How MOI is earned</h2>{rulesList}</>
               )}
             </aside>
@@ -247,8 +260,24 @@ export function PointsClient({ rules, viewAccount, invalidAccount, origin, invit
   );
 }
 
+/** Stable across refreshes: a new event on top must not remount (and replay) the rows below it. */
+function eventKey(e: PointEvent, i: number, list: PointEvent[]) {
+  const base = `${e.txHash}-${e.reason}-${e.shortId}-${e.stage}-${e.createdAt}`;
+  const same = list.slice(0, i).filter((o) => o.txHash === e.txHash && o.reason === e.reason && o.shortId === e.shortId && o.stage === e.stage && o.createdAt === e.createdAt).length;
+  return `${base}-${same}`;
+}
+
+function FigSkeleton() {
+  return <span className="skeleton points-fig-skel" role="status" aria-label="Loading" />;
+}
+
+/** "#12" counts up; "Unranked" is a word, set smaller so the three figures keep their columns. */
+function RankFig({ rank }: { rank: number | null }) {
+  return rank === null ? <span className="points-fig-word">{formatMoiRank(rank)}</span> : <>#<CountUp value={rank} from={0} /></>;
+}
+
 /** Today, this week, and the next one-time mission, so the hero says what to do next. */
-function NextUp({ program, loading, requiresX }: { program?: MoiProgramState; loading: boolean; requiresX: boolean }) {
+function NextUp({ program, query, requiresX }: { program?: MoiProgramState; query: ReturnType<typeof useMoiProgram>; requiresX: boolean }) {
   const needsX = requiresX && program && !program.xLinked;
   const g = missionGroups(needsX ? undefined : program);
   const daily = g.daily[0]!, weekly = g.weekly[0]!;
@@ -257,8 +286,13 @@ function NextUp({ program, loading, requiresX }: { program?: MoiProgramState; lo
   return (
     <>
       <h2 className="points-glass-title">Next up <span className="meta num">{needsX ? "Link X first" : "Resets 00:00 UTC"}</span></h2>
-      {loading ? <RowsSkeleton rows={3} label="Loading your missions" /> : (
-        <ul className="row-list">
+      {query.isPending ? <RowsSkeleton rows={3} rowClass="py-2" label="Loading your missions" /> : !program ? (
+        <div className="flex items-center justify-between gap-3 py-2" role="alert">
+          <p className="text-[14px] text-text-muted">Your missions could not be loaded.</p>
+          <RetryButton query={query} />
+        </div>
+      ) : (
+        <ul ref={arrive} className="row-list">
           {needsX && (
             <li className="points-next">
               <span className="mission-mark text-amber-text"><Icon name="info" /></span>
@@ -272,15 +306,15 @@ function NextUp({ program, loading, requiresX }: { program?: MoiProgramState; lo
             {!needsX && done(daily) ? <span className="flex items-center gap-1 text-[13px] text-success"><Icon name="check" size={14} />Done</span> : null}
           </li>
           <li className="points-next">
-            <span className="mission-mark text-amber-text"><Icon name="grid" /></span>
-            <span className="min-w-0"><span className="block text-[14px]">{weekly.title}</span><progress aria-label={weekly.title} className="moi-meter mt-2 max-w-40" value={Math.min(weekly.progress ?? 0, weekly.target)} max={weekly.target} /></span>
+            <span className={`mission-mark ${!needsX && done(weekly) ? "text-success" : "text-amber-text"}`}><Icon name={!needsX && done(weekly) ? "check" : "grid"} /></span>
+            <span className="min-w-0"><span className="block text-[14px]">{weekly.title}</span><progress ref={fillMeter} aria-label={weekly.title} className="moi-meter mt-2 max-w-40" value={Math.min(weekly.progress ?? 0, weekly.target)} max={weekly.target} /></span>
             {!needsX && <span className="num text-[13px] text-text-muted">{`${Math.min(weekly.progress ?? 0, weekly.target)}/${weekly.target}`}</span>}
           </li>
           {!needsX && (next ? (
             <li className="points-next">
               <span className="mission-mark text-amber-text"><Icon name={next.icon} /></span>
               <span className="min-w-0"><span className="block text-[14px]">{next.title}</span><span className="meta block">One-time mission</span></span>
-              <Link className="btn btn-quiet btn-sm" href={next.href}>{next.action}<Icon name="arrow-right" size={13} /></Link>
+              <Link className="btn btn-quiet btn-sm" href={next.href}>{next.action}</Link>
             </li>
           ) : (
             <li className="points-next">

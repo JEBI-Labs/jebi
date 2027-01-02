@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAddress } from "viem";
 import { useAccount, useConfig, useSwitchChain, useWriteContract } from "wagmi";
 import { readContract, waitForTransactionReceipt } from "wagmi/actions";
@@ -13,11 +13,15 @@ import { CATEGORY_LABELS, explorerAddressUrl, explorerTxUrlFor, shortAddress } f
 import { useWalletUI } from "../_components/wallet";
 import { Select } from "../_components/ui/Select";
 import { Icon } from "../_components/ui/Icon";
-import { Address } from "../_components/ui/bits";
+import { Address, RowsSkeleton } from "../_components/ui/bits";
+import { RetryButton } from "../_components/stats/LiveStatus";
+import { useToast } from "../_components/ui/Toast";
 import { useMounted } from "../_lib/hooks";
 import { isUserRejection, shortMessage } from "../_lib/errors";
 
 const EXPLORER_API = "https://sepolia-explorer.giwa.io/api/v2/smart-contracts";
+
+const RESULT_ICON = { success: "check", danger: "alert", warn: "warn", note: "info" } as const;
 
 type Abi = { state: "idle" | "loading" | "none" } | { state: "ok"; signatures: string[] };
 
@@ -44,9 +48,14 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
   const [slugEdit, setSlugEdit] = useState<string | null>(null);
   const [uri, setUri] = useState("");
   const [controls, setControls] = useState<boolean | null>(null);
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string; hash?: string } | null>(null);
+  const toast = useToast();
+  /** What the button is waiting for. The ref refuses a second press before the button is redrawn. */
+  const [waiting, setWaiting] = useState<"wallet" | "chain" | null>(null);
+  const inFlight = useRef(false);
+  const [result, setResult] = useState<{ tone: "success" | "danger" | "warn" | "note"; text: string; hash?: string } | null>(null);
   const [proposals, setProposals] = useState<RegistryRecord[] | null>(null);
+  const [list, setList] = useState<"busy" | "ready" | "failed">("busy");
+  const [retrying, setRetrying] = useState(false);
 
   const targetOk = isAddress(target.trim());
   const slug = slugEdit ?? suggestSlug(projectName, signature);
@@ -89,8 +98,9 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
       };
       const all = await readAllRegistryBlocks(client, registry);
       setProposals(all.filter((r) => REGISTRY_STATUSES[r.status] === "proposed" || (!seedSlugs.includes(r.slug) && REGISTRY_STATUSES[r.status] !== "none")));
+      setList("ready");
     } catch {
-      setProposals([]);
+      setList("failed");
     }
   }, [config, registry, seedSlugs]);
   useEffect(() => {
@@ -102,34 +112,49 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
     [category, description, name, projectName, signature, slug, target, targetOk],
   );
   const missing = !projectName.trim() ? "Add the project name" : !name.trim() ? "Add a name for the block" : !description.trim() ? "Add a one-line description" : null;
+  // Why the button is off, or what pressing it does.
+  const next = !target.trim() ? "Start with the contract address."
+    : !targetOk ? "Enter a valid contract address."
+      : !signature ? "Choose or paste the function."
+        : missing ? `${missing}.`
+          : "Sent from your wallet: one transaction, gas only.";
   const taken = seedSlugs.includes(slug) || proposals?.some((p) => p.slug === slug);
 
   async function propose() {
-    if (!listing?.ok || missing || taken) return;
+    if (!listing?.ok || missing || taken || inFlight.current) return;
     setResult(null);
-    if (!isConnected || !address) {
-      await connectWallet();
-      return;
-    }
-    setSending(true);
+    inFlight.current = true;
+    setWaiting("wallet");
+    let sent: `0x${string}` | undefined;
     try {
+      if (!isConnected || !address) {
+        await connectWallet();
+        return;
+      }
       if (chainId !== CHAIN_ID) await switchChainAsync({ chainId: CHAIN_ID });
       const hash = await writeContractAsync({
         address: registry, abi: JEBI_REGISTRY_ABI, functionName: "propose", chainId: CHAIN_ID,
         args: [listing.block.id, listing.block.target as `0x${string}`, listing.selector, BigInt(CHAIN_ID), listing.specHash, uri.trim()],
       });
+      sent = hash;
+      setWaiting("chain");
       const receipt = await waitForTransactionReceipt(config, { hash, chainId: CHAIN_ID });
-      setResult(receipt.status === "success"
-        ? { ok: true, text: "Proposed. It is listed below until JEBI reviews it.", hash }
-        : { ok: false, text: "The proposal reverted on chain.", hash });
+      const ok = receipt.status === "success";
+      setResult(ok
+        ? { tone: "success", text: "Proposed. It is listed below until JEBI reviews it.", hash }
+        : { tone: "danger", text: "The proposal reverted on chain.", hash });
+      if (ok) toast({ title: "Block proposed", body: "JEBI reviews it before it can be used in cards.", tone: "success" });
       await loadProposals();
     } catch (err) {
-      if (!isUserRejection(err)) {
+      if (sent) setResult({ tone: "warn", text: "Sent, but its result could not be read yet. Check the transaction before you propose again.", hash: sent });
+      else if (isUserRejection(err)) setResult({ tone: "note", text: "Cancelled in your wallet. Nothing was sent." });
+      else {
         const msg = shortMessage(err);
-        setResult({ ok: false, text: /NotTargetOwner/.test(msg) ? "This wallet is not the contract's owner() or admin, so the registry refused the proposal." : msg });
+        setResult({ tone: "danger", text: /NotTargetOwner/.test(msg) ? "This wallet is not the contract's owner() or admin, so the registry refused the proposal." : msg });
       }
     } finally {
-      setSending(false);
+      inFlight.current = false;
+      setWaiting(null);
     }
   }
 
@@ -143,37 +168,37 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
         from the contract&apos;s <span className="num">owner()</span> or admin. It stays out of cards until JEBI verifies it.
       </p>
 
-      <div className="panel mt-6 grid gap-5 p-6 md:grid-cols-2">
-        <Field id="lc-target" label="Contract address" hint={controls === true ? "Your wallet controls this contract." : controls === false ? "The connected wallet is not this contract's owner() or admin." : "A contract on GIWA Sepolia."} error={target && !targetOk ? "Enter a 0x address" : undefined}>
-          <input id="lc-target" className="input" placeholder="0x…" value={target} onChange={(e) => setTarget(e.target.value)} aria-invalid={!!target && !targetOk} spellCheck={false} />
+      <div className="panel mt-6 grid grid-cols-1 gap-5 p-5 sm:p-6 md:grid-cols-2">
+        <Field id="lc-target" label="Contract address" ok={controls === true} warn={controls === false} hint={controls === true ? "Your wallet controls this contract." : controls === false ? "The connected wallet is not this contract's owner() or admin." : "A contract on GIWA Sepolia."} error={target && !targetOk ? "Enter a 0x address" : undefined}>
+          <input id="lc-target" aria-describedby="lc-target-msg" className="input" placeholder="0x…" value={target} onChange={(e) => setTarget(e.target.value)} aria-invalid={!!target && !targetOk} spellCheck={false} />
         </Field>
-        <Field id="lc-fn" label="Function" hint={abi.state === "ok" ? "From the verified source on the explorer." : abi.state === "loading" ? "Looking for a verified ABI…" : abi.state === "none" ? "No verified ABI found. Paste the signature." : undefined}>
+        <Field id="lc-fn" label="Function" busy={abi.state === "loading"} hint={abi.state === "ok" ? "From the verified source on the explorer." : abi.state === "loading" ? "Looking for a verified ABI…" : abi.state === "none" ? "No verified ABI found. Paste the signature." : undefined}>
           {abi.state === "ok" ? (
-            <Select id="lc-fn" value={signature} onChange={setSignature} options={abi.signatures.map((s) => ({ value: s, label: s.replace(/^function /, "") }))} />
+            <Select id="lc-fn" describedBy="lc-fn-msg" value={signature} onChange={setSignature} options={abi.signatures.map((s) => ({ value: s, label: s.replace(/^function /, "") }))} />
           ) : (
-            <input id="lc-fn" className="input" placeholder="function stake(uint256 amount)" value={signature} onChange={(e) => setSignature(e.target.value)} spellCheck={false} />
+            <input id="lc-fn" aria-describedby="lc-fn-msg" className="input" placeholder="function stake(uint256 amount)" value={signature} onChange={(e) => setSignature(e.target.value)} spellCheck={false} />
           )}
         </Field>
         <Field id="lc-project" label="Project name">
-          <input id="lc-project" className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)} />
+          <input id="lc-project" aria-describedby="lc-project-msg" className="input" value={projectName} onChange={(e) => setProjectName(e.target.value)} />
         </Field>
         <Field id="lc-category" label="Category">
           <Select id="lc-category" value={category} onChange={setCategory} options={categoryOptions} />
         </Field>
         <Field id="lc-name" label="Block name">
-          <input id="lc-name" className="input" placeholder="Stake tokens" value={name} onChange={(e) => setName(e.target.value)} />
+          <input id="lc-name" aria-describedby="lc-name-msg" className="input" placeholder="Stake tokens" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field id="lc-slug" label="Block id" hint="Permanent. Lowercase words joined by dots or dashes." error={taken ? "That block id is taken" : undefined}>
-          <input id="lc-slug" className="input num" value={slug} onChange={(e) => setSlugEdit(e.target.value)} aria-invalid={!!taken} spellCheck={false} />
+          <input id="lc-slug" aria-describedby="lc-slug-msg" className="input num" value={slug} onChange={(e) => setSlugEdit(e.target.value)} aria-invalid={!!taken} spellCheck={false} />
         </Field>
         <div className="md:col-span-2">
           <Field id="lc-desc" label="Description">
-            <textarea id="lc-desc" className="input" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea id="lc-desc" aria-describedby="lc-desc-msg" className="input" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
         </div>
         <div className="md:col-span-2">
           <Field id="lc-uri" label="Where the definition lives" optional hint="A public URL (repo, gist, IPFS) with the JSON below, so anyone can check it against the hash.">
-            <input id="lc-uri" className="input" maxLength={256} placeholder="https://…" value={uri} onChange={(e) => setUri(e.target.value)} />
+            <input id="lc-uri" aria-describedby="lc-uri-msg" className="input" maxLength={256} placeholder="https://…" value={uri} onChange={(e) => setUri(e.target.value)} />
           </Field>
         </div>
 
@@ -195,26 +220,37 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
         )}
 
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-          <button type="button" className="btn btn-light" disabled={!mounted || sending || !listing?.ok || !!missing || !!taken || controls === false} onClick={propose}>
-            {!mounted || isConnected ? (sending ? "Proposing…" : "Propose this block") : "Connect wallet to propose"}
+          <button type="button" className="btn btn-light max-[480px]:w-full" aria-busy={!!waiting || undefined} disabled={!mounted || !!waiting || !listing?.ok || !!missing || !!taken || controls === false} onClick={propose}>
+            {waiting && <span className="spinner" aria-hidden="true" />}
+            {waiting === "chain" ? "Confirming on chain…" : waiting ? "Check your wallet…" : !mounted || isConnected ? "Propose this block" : "Connect wallet to propose"}
           </button>
-          <span className="text-[14px] text-text-muted">{missing && listing?.ok ? missing : "Sent from your wallet: one transaction, gas only."}</span>
+          <span className="text-[14px] text-text-muted">{next}</span>
         </div>
         {result && (
-          <p className="field-msg md:col-span-2" data-error={!result.ok} role={result.ok ? "status" : "alert"}>
-            {result.text}{" "}
-            {result.hash && <a className="link" href={explorerTxUrlFor(result.hash)} target="_blank" rel="noopener noreferrer">View transaction</a>}
+          <p className={`callout md:col-span-2 ${result.tone === "note" ? "" : `callout-${result.tone}`}${result.tone === "success" ? " fx-tick" : ""}`} role={result.tone === "danger" ? "alert" : "status"} data-testid="propose-result">
+            <Icon name={RESULT_ICON[result.tone]} />
+            <span>
+              {result.text}{" "}
+              {result.hash && <a className="link" href={explorerTxUrlFor(result.hash)} target="_blank" rel="noopener noreferrer">View transaction</a>}
+            </span>
           </p>
         )}
       </div>
 
       <h3 className="h-item mt-10">Proposed, awaiting review</h3>
+      {list === "failed" && (
+        <div className="callout callout-warn mt-3 items-center" role="status">
+          <Icon name="warn" />
+          <span className="flex-1">The proposals could not be read from the chain.</span>
+          <RetryButton busy={retrying} onClick={async () => { setRetrying(true); await loadProposals(); setRetrying(false); }} />
+        </div>
+      )}
       {proposals === null ? (
-        <p className="mt-2 text-[14px] text-text-muted">Reading the registry…</p>
+        list === "busy" && <div className="mt-2"><RowsSkeleton rows={2} rowClass="py-4" label="Reading the registry" /></div>
       ) : proposals.length === 0 ? (
         <p className="mt-2 text-[14px] text-text-muted">No proposals right now.</p>
       ) : (
-        <ul className="row-list mt-2">
+        <ul className="row-list stagger mt-2">
           {proposals.map((p) => (
             <li key={p.slug} className="grid gap-x-8 gap-y-1 py-4 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)]" data-testid="proposal">
               <div className="min-w-0">
@@ -238,7 +274,7 @@ export function ListContract({ registry, seedSlugs }: { registry: `0x${string}`;
   );
 }
 
-function Field({ id, label, optional, error, hint, children }: { id: string; label: string; optional?: boolean; error?: string; hint?: string; children: React.ReactNode }) {
+function Field({ id, label, optional, error, hint, ok, warn, busy, children }: { id: string; label: string; optional?: boolean; error?: string; hint?: string; ok?: boolean; warn?: boolean; busy?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="field-label">
@@ -246,7 +282,10 @@ function Field({ id, label, optional, error, hint, children }: { id: string; lab
       </label>
       {children}
       <p id={`${id}-msg`} className="field-msg flex items-start gap-1.5" data-error={!!error} role={error ? "alert" : undefined}>
-        {error && <Icon name="alert" size={14} className="mt-0.5 flex-none" />}
+        {error ? <Icon name="alert" size={14} className="mt-0.5 flex-none" />
+          : busy ? <span className="spinner mt-1" aria-hidden="true" />
+            : ok ? <Icon name="check" size={14} className="mt-0.5 flex-none text-success" />
+              : warn ? <Icon name="warn" size={14} className="mt-0.5 flex-none text-warning" /> : null}
         <span>{error ?? hint ?? ""}</span>
       </p>
     </div>

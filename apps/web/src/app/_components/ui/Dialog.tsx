@@ -3,9 +3,12 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icon";
 
+/** A little over the leave animation (motion.css): the dialog closes even if the animation never ends. */
+const LEAVE_MS = 220;
+
 /**
  * Modal dialog on the native <dialog>: showModal() gives the focus trap, Esc and an inert page;
- * we add scroll lock, click-outside and the enter motion. On phones it is a bottom sheet.
+ * we add scroll lock, click-outside and the enter and leave motion. On phones it is a bottom sheet.
  */
 export function Dialog({
   open, onClose, title, children, labelledBy = "dialog-title", className,
@@ -21,17 +24,38 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
     document.documentElement.classList.toggle("scroll-locked", open);
-    return () => document.documentElement.classList.remove("scroll-locked");
+    const unlock = () => document.documentElement.classList.remove("scroll-locked");
+    if (open) {
+      delete el.dataset.closing; // reopened while it was leaving
+      if (!el.open) el.showModal();
+      return unlock;
+    }
+    if (!el.open) return unlock;
+    const close = () => { delete el.dataset.closing; el.close(); };
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      close();
+      return unlock;
+    }
+    el.dataset.closing = "true";
+    const timer = window.setTimeout(close, LEAVE_MS);
+    return () => { window.clearTimeout(timer); unlock(); };
   }, [open]);
   return (
     <dialog
       ref={ref}
       className={className ? `dialog ${className}` : "dialog"}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      // Esc goes through onClose like every other way out, so it leaves with the same motion.
+      onCancel={(e) => {
+        if (e.target !== ref.current) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        // Closed by the browser itself (a second Esc): tell the owner. Our own close() already did.
+        if (open) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}

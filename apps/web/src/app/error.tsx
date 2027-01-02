@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 
-export default function ErrorPage({ error, unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
+export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
+  const [trying, startTrying] = useTransition();
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -14,7 +15,10 @@ export default function ErrorPage({ error, unstable_retry }: { error: Error & { 
       <p className="lede">Something failed on our side. Nothing was signed and no funds moved. Try again in a moment.</p>
       {error.digest && <p className="meta"><span>Reference <span className="num">{error.digest}</span></span></p>}
       <div className="mt-2 flex flex-wrap gap-3">
-        <button type="button" className="btn btn-light" onClick={() => unstable_retry()}>Try again</button>
+        <button type="button" className="btn btn-light" disabled={trying} aria-busy={trying || undefined} onClick={() => startTrying(() => retry())}>
+          {trying && <span className="spinner" aria-hidden="true" />}
+          {trying ? "Trying…" : "Try again"}
+        </button>
         <Link className="btn btn-quiet" href="/">Back to JEBI</Link>
       </div>
     </div>

@@ -23,6 +23,13 @@ const SECTIONS = [
   { id: "contracts", title: "Contracts" },
 ];
 
+const PAGES = [
+  { href: "/registry", title: "Block registry" },
+  { href: "/registry/performance", title: "Block performance" },
+  { href: "/guide/chat-apps", title: "JEBI in chat apps" },
+  { href: "/guide/api", title: "API reference" },
+];
+
 export default function GuidePage() {
   return (
     <div className="container-page page">
@@ -33,10 +40,9 @@ export default function GuidePage() {
             {SECTIONS.map((s) => (
               <a key={s.id} href={`#${s.id}`} className="rounded-sm py-1 text-text-muted hover:text-text">{s.title}</a>
             ))}
-            <Link href="/registry" className="mt-4 rounded-sm py-1 text-text-muted hover:text-text">Block registry</Link>
-            <Link href="/registry/performance" className="rounded-sm py-1 text-text-muted hover:text-text">Block performance</Link>
-            <Link href="/guide/chat-apps" className="rounded-sm py-1 text-text-muted hover:text-text">JEBI in chat apps</Link>
-            <Link href="/guide/api" className="rounded-sm py-1 text-text-muted hover:text-text">API reference</Link>
+            {PAGES.map((p, i) => (
+              <Link key={p.href} href={p.href} className={`rounded-sm py-1 text-text-muted hover:text-text${i === 0 ? " mt-4" : ""}`}>{p.title}</Link>
+            ))}
           </nav>
         </aside>
 
@@ -47,13 +53,10 @@ export default function GuidePage() {
               Getting started with JEBI. Cards run on GIWA Sepolia, the GIWA testnet: transactions are real
               on-chain transactions, paid in test ETH from a faucet.
             </p>
-            <p className="meta mt-4 leading-7 lg:hidden">
-              {SECTIONS.map((s) => <span key={s.id}><a className="hover:text-text" href={`#${s.id}`}>{s.title}</a></span>)}
-              <span><Link className="hover:text-text" href="/registry">Block registry</Link></span>
-              <span><Link className="hover:text-text" href="/registry/performance">Block performance</Link></span>
-              <span><Link className="hover:text-text" href="/guide/chat-apps">JEBI in chat apps</Link></span>
-              <span><Link className="hover:text-text" href="/guide/api">API reference</Link></span>
-            </p>
+            <nav aria-label="On this page" className="mt-4 flex flex-wrap gap-x-5 text-[14px] leading-8 text-text-muted lg:hidden">
+              {SECTIONS.map((s) => <a key={s.id} className="whitespace-nowrap hover:text-text" href={`#${s.id}`}>{s.title}</a>)}
+              {PAGES.map((p) => <Link key={p.href} className="whitespace-nowrap hover:text-text" href={p.href}>{p.title}</Link>)}
+            </nav>
           </header>
 
           <Section n={1} id="wallets" title="Wallets">
@@ -66,7 +69,7 @@ export default function GuidePage() {
               {[["MetaMask", METAMASK_URL], ["OKX Wallet", OKX_URL]].map(([name, url]) => (
                 <li key={name} className="flex items-center justify-between gap-3 py-4">
                   <span className="font-medium text-text">{name}</span>
-                  <a className="btn btn-quiet btn-sm" href={url} target="_blank" rel="noopener noreferrer">Install <Icon name="open" size={14} /></a>
+                  <a className="btn btn-quiet btn-sm" href={url} target="_blank" rel="noopener noreferrer">Install</a>
                 </li>
               ))}
             </ul>
@@ -95,7 +98,7 @@ export default function GuidePage() {
               ].map(([k, v, mono]) => (
                 <div key={k as string} className="flex items-center justify-between gap-4 py-3">
                   <dt className="text-text-subtle">{k}</dt>
-                  <dd className={`min-w-0 break-all text-right text-text ${mono ? "num text-[13px]" : ""}`}>{v}</dd>
+                  <dd className={`min-w-0 break-all text-right text-text ${mono ? "num text-[12px] sm:text-[13px]" : ""}`}>{v}</dd>
                 </div>
               ))}
             </dl>
@@ -106,7 +109,7 @@ export default function GuidePage() {
             <ul className="flex flex-wrap gap-2">
               {FAUCETS.map((f) => (
                 <li key={f.url}>
-                  <a className="btn btn-quiet btn-sm" href={f.url} target="_blank" rel="noopener noreferrer">{f.name} <Icon name="open" size={14} /></a>
+                  <a className="btn btn-quiet btn-sm" href={f.url} target="_blank" rel="noopener noreferrer">{f.name}</a>
                 </li>
               ))}
             </ul>
@@ -143,13 +146,13 @@ export default function GuidePage() {
               an NFT.
             </p>
             <ol className="row-list panel px-5 text-[15px]">
-              <li className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <span className="flex gap-4"><span className="step-num mt-1">1</span><span>Download the extension and unzip it.</span></span>
-                <a className="btn btn-quiet btn-sm" href={EXTENSION_ZIP} download><Icon name="download" /> jebi-extension.zip</a>
+                <a className="btn btn-quiet btn-sm ml-6 self-start sm:ml-0 sm:flex-none sm:self-center" href={EXTENSION_ZIP} download><Icon name="download" /> jebi-extension.zip</a>
               </li>
-              <li className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <span className="flex gap-4"><span className="step-num mt-1">2</span><span>Open <span className="num text-[14px] text-text">chrome://extensions</span>, turn on Developer mode, press Load unpacked and choose the folder.</span></span>
-                <CopyButton value="chrome://extensions" label="Copy address" toastTitle="Copied chrome://extensions" />
+                <CopyButton value="chrome://extensions" label="Copy address" toastTitle="Copied chrome://extensions" className="btn btn-quiet btn-sm ml-6 self-start sm:ml-0 sm:flex-none sm:self-center" />
               </li>
               <li className="flex gap-4 py-4"><span className="step-num mt-1">3</span><span>Open x.com. Posts with a JEBI card link now show the card.</span></li>
             </ol>
@@ -164,7 +167,7 @@ export default function GuidePage() {
                     <span className="block text-[15px] font-medium text-text">{c.name}</span>
                     <span className="block text-[13px] text-text-subtle">{c.note}</span>
                   </span>
-                  <span className="flex items-center gap-3">
+                  <span className="flex flex-none items-center gap-3">
                     <Address value={c.address} href={explorerAddressUrl(c.address)} align="end" />
                     <CopyButton value={c.address} label="Copy address" toastTitle="Address copied" iconOnly className="btn btn-quiet btn-icon btn-sm" />
                   </span>

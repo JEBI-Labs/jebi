@@ -163,7 +163,7 @@ export function PasskeyView({ state, meta, actions: a }: { state: ViewState; met
           <Account value={state.account} />
           <div className="pk-actions">
             <a className="btn btn-light btn-block" href={explorerTxUrlFor(state.txHash)} target="_blank" rel="noopener noreferrer" data-testid="passkey-tx">
-              See it in the explorer <Icon name="open" size={14} />
+              See it in the explorer
             </a>
             {state.other
               ? <button type="button" className="btn btn-quiet btn-block" onClick={a.onRestart}>Go on with this card</button>
@@ -180,7 +180,7 @@ export function PasskeyView({ state, meta, actions: a }: { state: ViewState; met
             <button type="button" className="btn btn-light btn-block" onClick={a.onRestart} data-testid="passkey-restart">Start again</button>
             {state.txHash && (
               <a className="btn btn-quiet btn-block" href={explorerTxUrlFor(state.txHash)} target="_blank" rel="noopener noreferrer">
-                See it in the explorer <Icon name="open" size={14} />
+                See it in the explorer
               </a>
             )}
           </div>
@@ -190,7 +190,7 @@ export function PasskeyView({ state, meta, actions: a }: { state: ViewState; met
 }
 
 function Busy({ children }: { children: React.ReactNode }) {
-  return <p className="pk-busy" role="status"><span className="spinner" aria-hidden="true" /><span>{children}</span></p>;
+  return <p className="pk-busy" role="status"><span className="spinner lg" aria-hidden="true" /><span>{children}</span></p>;
 }
 
 function Note({ children }: { children?: string }) {

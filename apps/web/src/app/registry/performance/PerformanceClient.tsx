@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "../../_components/ui/Icon";
-import { LiveStatus, SourceNotes, useNow } from "../../_components/stats/LiveStatus";
+import { LiveStatus, RetryButton, SourceNotes, useNow } from "../../_components/stats/LiveStatus";
 import { Sparkline } from "../../_components/stats/Trend";
 import { AmountList, StatTiles, TotalsSkeleton } from "../../_components/stats/StatBits";
+import { useArrival } from "../../_components/stats/useArrival";
+import { CountUp } from "../../_components/ui/bits";
 import { POLL_MS, ago, fmtDateTime, fmtInt, getJson, type BlockRow, type BlocksStats } from "../../_lib/stats-client";
 
 type SortKey = "runs" | "last7d" | "wallets" | "lastRun" | "name";
@@ -54,14 +56,21 @@ export function PerformanceClient() {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "runs", desc: true });
   const now = useNow(15_000);
   const rows = useMemo(() => (q.data ? sortBlocks(q.data.blocks, sort.key, sort.desc) : []), [q.data, sort]);
-  const pick = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "name" }));
+  const [tableRef, settleTable] = useArrival<HTMLTableSectionElement>(!!q.data);
+  const [cardsRef, settleCards] = useArrival<HTMLUListElement>(!!q.data);
+  const order = (next: { key: SortKey; desc: boolean }) => {
+    settleTable();
+    settleCards();
+    setSort(next);
+  };
+  const pick = (key: SortKey) => order(sort.key === key ? { key, desc: !sort.desc } : { key, desc: key !== "name" });
 
   if (q.isError && !q.data) {
     return (
       <div className="callout callout-danger mt-10 items-center" role="alert">
         <Icon name="alert" />
         <span className="flex-1">The block figures could not be loaded. {(q.error as Error).message}</span>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => q.refetch()}>Retry</button>
+        <RetryButton busy={q.isFetching} onClick={() => q.refetch()} />
       </div>
     );
   }
@@ -79,10 +88,10 @@ export function PerformanceClient() {
         {!d ? <TotalsSkeleton /> : (
           <>
             <StatTiles items={[
-              { label: "Runs", value: fmtInt(d.totals.runs), sub: `${fmtInt(d.totals.last24h)} in the last 24 h` },
-              { label: "Wallets", value: fmtInt(d.totals.wallets), sub: "that ran a block" },
-              { label: "Cards published", value: fmtInt(d.totals.cardsPublished), sub: `by ${fmtInt(d.totals.creators)} ${d.totals.creators === 1 ? "creator" : "creators"}` },
-              { label: "Blocks with runs", value: `${d.totals.blocksWithRuns}`, sub: `of ${d.totals.blocks} registered` },
+              { label: "Runs", value: <CountUp value={d.totals.runs} from={0} />, sub: `${fmtInt(d.totals.last24h)} in the last 24 h` },
+              { label: "Wallets", value: <CountUp value={d.totals.wallets} from={0} />, sub: "that ran a block" },
+              { label: "Cards published", value: <CountUp value={d.totals.cardsPublished} from={0} />, sub: `by ${fmtInt(d.totals.creators)} ${d.totals.creators === 1 ? "creator" : "creators"}` },
+              { label: "Blocks with runs", value: <CountUp value={d.totals.blocksWithRuns} from={0} />, sub: `of ${d.totals.blocks} registered` },
             ]} />
             {d.amounts.length > 0 && (
               <div className="panel panel-pad mt-4">
@@ -104,11 +113,11 @@ export function PerformanceClient() {
         <div className="perf-cards mt-5">
           <div className="filter-chips" role="group" aria-label="Sort blocks">
             {SORTS.map((s) => (
-              <button key={s.key} type="button" className="filter-chip" aria-pressed={sort.key === s.key} onClick={() => setSort({ key: s.key, desc: s.key !== "name" })}>{s.label}</button>
+              <button key={s.key} type="button" className="filter-chip" aria-pressed={sort.key === s.key} onClick={() => order({ key: s.key, desc: s.key !== "name" })}>{s.label}</button>
             ))}
           </div>
           {!d ? <CardsSkeleton /> : (
-            <ul className="mt-4 flex flex-col gap-3">
+            <ul ref={cardsRef} className="mt-4 flex flex-col gap-3">
               {rows.map((b) => <BlockCard key={b.id} b={b} now={now} />)}
             </ul>
           )}
@@ -130,7 +139,7 @@ export function PerformanceClient() {
                 <th scope="col"><span className="sr-only">Runs per day, </span>14 days</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody ref={tableRef}>
               {!d ? <RowsSkeleton /> : rows.map((b) => (
                 <tr key={b.id} data-testid="perf-row">
                   <td className="perf-name">
@@ -164,9 +173,9 @@ function Th({ label, k, sort, onSort, align = "right" }: { label: string; k: Sor
   const active = sort.key === k;
   return (
     <th scope="col" aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"} style={{ textAlign: align }}>
-      <button type="button" className="perf-sort" data-active={active || undefined} onClick={() => onSort(k)}>
+      <button type="button" className="perf-sort" data-active={active || undefined} data-align={align} onClick={() => onSort(k)}>
         {label}
-        <Icon name={active && !sort.desc ? "arrow-up" : "arrow-down"} size={12} className={active ? "" : "opacity-0"} />
+        <Icon name={(active ? sort.desc : k !== "name") ? "arrow-down" : "arrow-up"} size={12} />
       </button>
     </th>
   );
@@ -181,7 +190,6 @@ function BlockCard({ b, now }: { b: BlockRow; now: number }) {
             <span className="h-item block">{b.name}</span>
             <span className="block text-[13px] text-text-subtle">{b.project.name}</span>
           </span>
-          <Icon name="arrow-right" className="mt-1 flex-none text-text-subtle" />
         </span>
         <span className="mt-4 grid grid-cols-3 gap-3">
           <span><span className="num block text-[20px]">{fmtInt(b.runs.total)}</span><span className="label">Runs</span></span>
@@ -204,8 +212,8 @@ function RowsSkeleton() {
   return (
     <>
       {Array.from({ length: 8 }, (_, i) => (
-        <tr key={i} aria-hidden="true">
-          <td className="perf-name"><div className="skeleton h-4" style={{ width: `${50 + ((i * 13) % 35)}%` }} /><div className="skeleton mt-2 h-3 w-20" /></td>
+        <tr key={i} aria-hidden="true" style={{ "--i": i } as React.CSSProperties}>
+          <td className="perf-name"><div className="skeleton h-4" style={{ width: `${50 + ((i * 13) % 35)}%` }} /><div className="skeleton mt-3 h-3 w-20" /></td>
           {[0, 1, 2].map((j) => <td key={j}><div className="skeleton ml-auto h-4 w-8" /></td>)}
           <td><div className="skeleton ml-auto h-4 w-24" /></td>
           <td><div className="skeleton ml-auto h-4 w-20" /></td>
@@ -221,9 +229,12 @@ function CardsSkeleton() {
   return (
     <div className="mt-4 flex flex-col gap-3" role="status" aria-label="Loading block figures">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="panel perf-card">
-          <div className="skeleton h-5 w-48" /><div className="skeleton mt-2 h-3 w-20" />
-          <div className="mt-4 grid grid-cols-3 gap-3">{[0, 1, 2].map((j) => <div key={j} className="skeleton h-9" />)}</div>
+        <div key={i} className="panel perf-card-skel" style={{ "--i": i } as React.CSSProperties}>
+          <div className="skeleton h-5 w-48 max-w-full" /><div className="skeleton mt-2 h-3 w-20" />
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {[0, 1, 2].map((j) => <div key={j}><div className="skeleton h-5 w-14" /><div className="skeleton mt-3 h-3 w-12" /></div>)}
+          </div>
+          <div className="mt-auto flex items-end justify-between gap-3"><div><div className="skeleton h-3 w-24" /><div className="skeleton mt-2 h-3 w-28" /></div><div className="skeleton h-6 w-24" /></div>
         </div>
       ))}
     </div>

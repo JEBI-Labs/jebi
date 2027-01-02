@@ -6,7 +6,13 @@ import { MOI_PROGRAM } from "@jebi/core";
 import { useSignMessage } from "wagmi";
 import { INVITE_CODE_RE, referralGoals, referralMessage, X_MIN_ACCOUNT_AGE_DAYS, type MoiProgramState, type ReferralAction } from "@/lib/moi-program";
 import { Icon } from "../_components/ui/Icon";
+import { CopyButton } from "../_components/CopyButton";
+import { CountUp } from "../_components/ui/bits";
+import { useToast } from "../_components/ui/Toast";
+import { isUserRejection } from "../_lib/errors";
 import { Missions } from "./Missions";
+import { RetryButton } from "./RetryButton";
+import { fillMeter } from "./arrive";
 
 const X_OUTCOMES = new Map([
   ["cancelled", "X authorization was cancelled."],
@@ -14,6 +20,9 @@ const X_OUTCOMES = new Map([
   ["expired", "Your X link session expired. Try again in the same browser tab."],
   ["unavailable", "X could not verify your account. Try again."],
 ]);
+
+/** `quiet`: no toast said it, so the words in place are the announcement. */
+type Notice = { text: string; quiet?: boolean };
 
 /** The wallet's MOI program state (missions, referral, X link). Shared by the hero and the program cards. */
 export function useMoiProgram(account?: string) {
@@ -47,10 +56,10 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   const { signMessageAsync } = useSignMessage();
   const [code, setCode] = useState(invite ?? "");
   const [action, setAction] = useState<ReferralAction>();
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<Notice>();
   const [linking, setLinking] = useState(false);
-  const [linkError, setLinkError] = useState("");
+  const [linkError, setLinkError] = useState<Notice>();
+  const toast = useToast();
   const state = useMoiProgram(account);
   const canParticipate = !requiresX || !!state.data?.xLinked;
   const referral = canParticipate ? state.data?.referral : undefined;
@@ -59,14 +68,23 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   const shareUrl = referral?.code ? `${origin}/points?ref=${referral.code}` : undefined;
   const shareOnX = shareUrl ? `https://x.com/intent/tweet?${new URLSearchParams({ url: shareUrl })}` : undefined;
   const inviteCode = code.trim().toLowerCase();
-  const xMessage = linkError || X_OUTCOMES.get(xOutcome ?? "");
+  const xMessage = linkError?.text || X_OUTCOMES.get(xOutcome ?? "");
   const needsX = !!account && !!state.data && !state.data.xLinked && (requiresX || xAvailable);
   const locked = !account ? "connect" : requiresX && state.data && !state.data.xLinked ? "link-x" : undefined;
+
+  // A failure is announced by its toast (the person may have scrolled on) and stays written in place;
+  // closing the wallet's own prompt is no failure, so that is only noted in place.
+  function report(title: string, cause: unknown, fallback: string): Notice {
+    const text = (cause instanceof Error && cause.message.split("\n")[0]) || fallback;
+    if (isUserRejection(cause)) return { text, quiet: true };
+    toast({ title, body: text, tone: "error" });
+    return { text };
+  }
 
   async function connectX() {
     if (!account || linking) return;
     setLinking(true);
-    setLinkError("");
+    setLinkError(undefined);
     try {
       async function request(body: object) {
         const response = await fetch("/api/identity/x", {
@@ -85,7 +103,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
       if (destination.origin !== "https://x.com" || destination.pathname !== "/i/oauth2/authorize") throw new Error("X authorization could not start.");
       window.location.assign(destination.href);
     } catch (cause) {
-      setLinkError(cause instanceof Error ? cause.message.split("\n")[0] : "X authorization could not start.");
+      setLinkError(report("X was not linked", cause, "X authorization could not start."));
       setLinking(false);
     }
   }
@@ -93,7 +111,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   async function submit(next: ReferralAction) {
     if (!account || action || !canParticipate) return;
     setAction(next);
-    setError("");
+    setError(undefined);
     try {
       const issuedAt = Math.floor(Date.now() / 1000);
       const signedCode = next === "accept-code" ? inviteCode : "";
@@ -106,9 +124,11 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "The request could not be saved.");
       await queryClient.invalidateQueries({ queryKey: ["points", "program", account.toLowerCase()] });
+      toast(next === "create-code"
+        ? { title: "Invite link ready", body: "Copy it from the invite card to share it.", tone: "success" }
+        : { title: "Invite accepted", body: "Your bonus arrives with your first eligible run.", tone: "success" });
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message.split("\n")[0] : "The request could not be saved.";
-      setError(reason);
+      setError(report(next === "create-code" ? "Invite link not created" : "Invite not accepted", cause, "The request could not be saved."));
     } finally {
       setAction(undefined);
     }
@@ -117,17 +137,6 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
   function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (INVITE_CODE_RE.test(inviteCode)) void submit("accept-code");
-  }
-
-  async function copyInvite() {
-    if (!shareUrl) return;
-    setError("");
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-    } catch {
-      setError("You can select and copy the link above.");
-    }
   }
 
   const linkXButton = (
@@ -154,7 +163,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
               </div>
             )}
             {needsX && !xAvailable && <p className="meta w-full">X linking is temporarily unavailable.</p>}
-            {xMessage && <p className="w-full text-[14px] text-text-muted" role="alert">{xMessage}</p>}
+            {xMessage && <p className="w-full text-[14px] text-text-muted" role={!linkError ? "alert" : linkError.quiet ? "status" : undefined}>{xMessage}</p>}
           </div>
         </section>
       )}
@@ -173,6 +182,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
           account={account}
           program={canParticipate ? state.data : undefined}
           loading={!!account && state.isPending}
+          failed={account && state.isError && !state.data ? state : undefined}
           locked={locked}
           onConnect={onConnect}
           linkX={locked === "link-x" ? linkXButton : undefined}
@@ -188,14 +198,14 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
             <p className="text-[14px] text-text-muted">Earn {MOI_PROGRAM.inviterBonus} MOI per eligible invite. Your friend earns {MOI_PROGRAM.inviteeBonus} MOI on their first eligible run.</p>
             {!requiresX && <p className="meta mt-2">After the first {MOI_PROGRAM.walletOnlyReferralLimit} rewards, both wallets must link X to earn the inviter bonus.</p>}
             {!account ? (
-              <div className="points-card-foot grid gap-3">
+              <div className="mt-4 grid justify-items-start gap-3">
                 {invite && <p className="text-[14px] text-amber-text">You have an invite code. Connect your wallet to accept it.</p>}
                 <div><button className="btn btn-light btn-sm" type="button" onClick={onConnect}>Connect wallet</button></div>
               </div>
             ) : state.isError ? (
               <div className="mt-5 flex items-center gap-3" role="alert">
                 <p className="text-[14px] text-text-muted">Invites could not be loaded.</p>
-                <button className="btn btn-quiet btn-sm" type="button" onClick={() => state.refetch()}>Retry</button>
+                <RetryButton query={state} />
               </div>
             ) : !canParticipate && state.data ? (
               <p className="callout mt-4"><Icon name="info" /><span>Link X to create or accept an invite.</span></p>
@@ -203,12 +213,12 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
               <>
                 {shareUrl ? (
                   <div className="mt-4 grid gap-2">
-                    <div className="flex gap-2">
+                    <div className="points-inline flex gap-2">
                       <input className="input num min-w-0 flex-1 text-sm" readOnly value={shareUrl} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
-                      <button className="btn btn-light btn-sm shrink-0" type="button" onClick={copyInvite}><Icon name={copied ? "check" : "copy"} />{copied ? "Copied" : "Copy link"}</button>
+                      <CopyButton value={shareUrl} className="btn btn-light btn-sm shrink-0" toastTitle="Invite link copied" />
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a className="btn btn-quiet btn-sm" href={shareOnX} target="_blank" rel="noopener noreferrer">Share on X <Icon name="open" /></a>
+                      <a className="btn btn-quiet btn-sm" href={shareOnX} target="_blank" rel="noopener noreferrer">Share on X</a>
                       {rankShare}
                     </div>
                   </div>
@@ -225,7 +235,7 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
                   {[["Pending", referral.pending], ["Qualified", referral.qualified], ["MOI earned", referral.earned]].map(([label, value]) => (
                     <div key={label}>
                       <dt className="meta">{label}</dt>
-                      <dd className="num mt-1 text-lg">{value}</dd>
+                      <dd className="num mt-1 text-lg"><CountUp value={Number(value)} from={0} /></dd>
                     </div>
                   ))}
                 </dl>
@@ -234,25 +244,33 @@ export function MoiProgram({ account, origin, invite, onConnect, requiresX, xAva
                     <h3 id="referral-milestones" className="text-[14px] text-text-muted">Next goal: {nextGoal} rewarded {nextGoal === 1 ? "invite" : "invites"}</h3>
                     <span className="num text-[13px] text-text-muted">{referral.rewarded}/{nextGoal} · {nextGoal * MOI_PROGRAM.inviterBonus} MOI</span>
                   </div>
-                  <progress aria-label="Progress to next referral goal" className="moi-meter" value={referral.rewarded} max={nextGoal} />
+                  <progress ref={fillMeter} aria-label="Progress to next referral goal" className="moi-meter" value={referral.rewarded} max={nextGoal} />
                   {referral.status === "available" ? (
                     <form onSubmit={accept} className="mt-3">
                       <label className="mb-2 block text-[14px]" htmlFor="moi-invite-code">Have an invite code?</label>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="points-inline flex gap-2">
                         <input className="input num min-w-0 flex-1 text-sm" id="moi-invite-code" value={code} onChange={(event) => setCode(event.target.value)} placeholder="16-character code" maxLength={16} autoComplete="off" spellCheck={false} />
-                        <button className="btn btn-quiet btn-sm" disabled={!!action || !INVITE_CODE_RE.test(inviteCode)} aria-busy={action === "accept-code"}>{action === "accept-code" ? "Confirm in wallet…" : "Accept invite"}</button>
+                        <button className="btn btn-quiet btn-sm shrink-0" disabled={!!action || !INVITE_CODE_RE.test(inviteCode)} aria-busy={action === "accept-code"}>{action === "accept-code" && <span className="spinner" aria-hidden="true" />}{action === "accept-code" ? "Confirm in wallet…" : "Accept invite"}</button>
                       </div>
                     </form>
                   ) : (
-                    <p className="meta mt-1" role="status">
+                    <p className="meta mt-1">
                       {referral.status === "pending" ? "Invite accepted. Earn the bonus by completing a credited, value-moving GIWA card from another creator." :
                         referral.status === "qualified" ? "Your invite qualified. The bonus is in your points history." : "Invite codes must be accepted before your first credited value-moving GIWA run."}
                     </p>
                   )}
                 </div>
               </>
-            ) : <div className="mt-4 grid gap-2" role="status" aria-label="Loading your invite status"><div className="skeleton h-9 w-full" /><div className="skeleton h-14 w-full" /></div>}
-            {error && <p className="mt-3 text-[14px] text-text-muted" role="alert">{error}</p>}
+            ) : (
+              <div className="mt-4 grid gap-2" role="status" aria-label="Loading your invite status">
+                <div className="points-inline flex gap-2"><div className="skeleton h-9 flex-1" /><div className="skeleton h-9 w-[104px]" /></div>
+                <div className="flex gap-2"><div className="skeleton h-9 w-[118px]" /><div className="skeleton h-9 w-[144px]" /></div>
+                <div className="points-trio mt-2">{[0, 1, 2].map((i) => <div key={i}><div className="flex h-[19.5px] items-center"><div className="skeleton h-3 w-14" /></div><div className="mt-1 flex h-7 items-center"><div className="skeleton h-4 w-6" /></div></div>)}</div>
+                <div className="grid h-[38px] content-between pt-1.5"><div className="skeleton h-3.5 w-3/5" /><div className="skeleton h-[5px] w-full" /></div>
+                <div className="points-inline mt-3 grid gap-2"><div className="flex h-[21px] items-center"><div className="skeleton h-3.5 w-32" /></div><div className="flex gap-2"><div className="skeleton h-9 flex-1" /><div className="skeleton h-9 w-[115px]" /></div></div>
+              </div>
+            )}
+            {error && <p className={`mt-3 text-[14px] ${error.quiet ? "text-text-muted" : "text-danger"}`} role={error.quiet ? "status" : undefined}>{error.text}</p>}
           </section>
         </div>
       </div>

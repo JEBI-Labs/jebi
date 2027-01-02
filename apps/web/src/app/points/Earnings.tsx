@@ -11,6 +11,7 @@ import { Icon } from "../_components/ui/Icon";
 import { CountUpAmount, RowsSkeleton } from "../_components/ui/bits";
 import { useToast } from "../_components/ui/Toast";
 import { useWalletUI } from "../_components/wallet";
+import { RetryButton } from "./RetryButton";
 import { isUserRejection, shortMessage } from "../_lib/errors";
 import { explorerTxUrlFor, shortAddress } from "../_lib/site";
 import { formatAmount, getJson, type CreatorStats } from "../_lib/stats-client";
@@ -69,7 +70,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
     return (
       <div className="callout callout-danger items-center" role="alert">
         <Icon name="alert" /><span className="flex-1">Earnings could not be loaded.</span>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => stats.refetch()}>Retry</button>
+        <RetryButton query={stats} />
       </div>
     );
   }
@@ -101,7 +102,7 @@ export function Earnings({ account, canWithdraw, onConnect }: { account?: string
       {readFailed && (
         <div className="callout callout-warn mt-3 items-center" role="status">
           <Icon name="warn" /><span className="flex-1">Some balances could not be read from GIWA Sepolia.</span>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => reads.refetch()}>Retry</button>
+          <RetryButton query={reads} />
         </div>
       )}
       <div className="points-card-foot">
@@ -148,8 +149,15 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
   const { openNetworkHelp } = useWalletUI();
   const busy = s.phase === "switching" || s.phase === "confirm" || s.phase === "pending";
 
+  // The toast announces it (the person may have scrolled on); the same words stay under the amount.
+  function fail(title: string, message: string, hash?: `0x${string}`) {
+    setS({ phase: "error", message, hash });
+    toast({ title, body: message, tone: "error" });
+  }
+
   async function withdraw() {
     if (busy) return;
+    let sent: `0x${string}` | undefined;
     try {
       if (chainId !== CHAIN_ID) {
         setS({ phase: "switching" });
@@ -166,10 +174,11 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
         ? encodeFunctionData({ abi: JEBI_ROUTER_ABI, functionName: "withdraw" })
         : encodeFunctionData({ abi: JEBI_ROUTER_ABI, functionName: "withdrawToken", args: [c.asset as `0x${string}`] });
       const hash = await sendTransactionAsync({ to: router, data, value: 0n, chainId: CHAIN_ID });
+      sent = hash;
       setS({ phase: "pending", hash });
       const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: CHAIN_ID });
       if (receipt.status !== "success") {
-        setS({ phase: "error", message: "The withdrawal reverted on chain. Nothing was moved.", hash });
+        fail(`${c.symbol} not withdrawn`, "The withdrawal reverted on chain. Nothing was moved.", hash);
         return;
       }
       setS({ phase: "done", hash });
@@ -177,7 +186,10 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
       onDone();
     } catch (err) {
       if (isUserRejection(err)) { setS({ phase: "idle" }); return; }
-      setS({ phase: "error", message: /NothingToWithdraw/.test(String((err as Error)?.message)) ? "There is nothing to withdraw any more." : shortMessage(err) });
+      const gone = /NothingToWithdraw/.test(String((err as Error)?.message));
+      // Once sent, a throw can mean a revert or an answer that never came: say only what is known, and keep the link.
+      if (sent && !gone) { fail("Withdrawal not confirmed", "It was sent, but it is not confirmed as done. Check the transaction before trying again.", sent); return; }
+      fail(`${c.symbol} not withdrawn`, gone ? "There is nothing to withdraw any more." : shortMessage(err), sent);
     }
   }
 
@@ -201,7 +213,7 @@ function ClaimRow({ c, router, canWithdraw, onDone }: { c: Claimable; router: `0
           </button>
         )}
       </div>
-      {s.phase === "error" && <p className="mt-2 text-[13px] text-danger" role="alert">{s.message}</p>}
+      {s.phase === "error" && <p className="mt-2 text-[13px] text-danger">{s.message}</p>}
     </li>
   );
 }

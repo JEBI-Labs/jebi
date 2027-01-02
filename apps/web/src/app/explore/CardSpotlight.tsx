@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import type { SpotlightCard } from "@/lib/moi-spotlight";
-import { Icon } from "../_components/ui/Icon";
 import { MoiBadgeTag } from "../points/MoiBadges";
 import { COMMUNITY_PICK_USERS } from "../points/reward-types";
 
@@ -17,12 +16,23 @@ export function CardSpotlight({ className }: { className?: string }) {
     },
     staleTime: 60_000,
   });
+  // Keeps its place while loading, so the cards below do not jump when it arrives.
+  if (spotlight.isPending) {
+    return (
+      <div className={className} role="status" aria-label="Loading the card spotlight">
+        <div className="flex h-6 items-center"><div className="skeleton h-4 w-48" /></div>
+        <div className="spotlight-cards mt-2">
+          {[0, 1, 2].map((i) => <div key={i} className="skeleton spotlight-skel" style={{ "--i": i } as React.CSSProperties} />)}
+        </div>
+      </div>
+    );
+  }
   if (!spotlight.data?.length) return null;
 
   return (
     <section className={className} aria-labelledby="card-spotlight">
       <h2 id="card-spotlight" className="h-item">This week’s card spotlight</h2>
-      <ul className="spotlight-cards mt-2">
+      <ul className="spotlight-cards stagger mt-2">
         {spotlight.data.map((card) => (
           <li key={card.shortId} className="min-w-0">
             <Link href={`/b/${card.shortId}`}>
@@ -33,7 +43,6 @@ export function CardSpotlight({ className }: { className?: string }) {
                 </p>
                 {card.cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="mt-2" />}
               </div>
-              <Icon name="arrow-right" size={14} />
             </Link>
           </li>
         ))}

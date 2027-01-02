@@ -32,6 +32,7 @@ export interface FanPager {
   index: number;
   count: number;
   hasMore: boolean;
+  loading: boolean;
   prev: () => void;
   next: () => void;
 }
@@ -45,10 +46,10 @@ export function Pager({ pager, hint = true }: { pager: FanPager; hint?: boolean 
         </span>
       )}
       <span aria-live="polite">
-        <span className="sr-only">Card </span>{pager.count ? pager.index + 1 : 0} / {pager.count}{pager.hasMore ? "+" : ""}
+        <span className="sr-only">Card </span>{pager.loading ? "– / –" : `${pager.count ? pager.index + 1 : 0} / ${pager.count}${pager.hasMore ? "+" : ""}`}
       </span>
-      <button type="button" onClick={pager.prev} disabled={pager.index <= 0} aria-label="Previous card"><Icon name="arrow-left" /></button>
-      <button type="button" onClick={pager.next} disabled={pager.index >= pager.count - 1} aria-label="Next card"><Icon name="arrow-right" /></button>
+      <button type="button" className="btn btn-icon" onClick={pager.prev} disabled={pager.loading || pager.index <= 0} aria-label="Previous card"><Icon name="arrow-left" /></button>
+      <button type="button" className="btn btn-icon" onClick={pager.next} disabled={pager.loading || pager.index >= pager.count - 1} aria-label="Next card"><Icon name="arrow-right" /></button>
     </div>
   );
 }
@@ -59,7 +60,7 @@ export function Pager({ pager, hint = true }: { pager: FanPager; hint?: boolean 
  * change it. A swipe never presses a button.
  */
 export function CardFan({
-  items, loading = false, error, onRetry, hasMore = false, loadMore, onSelect, before, swallow = false, initialIndex, emptyAction = true,
+  items, loading = false, error, onRetry, hasMore = false, loadMore, onSelect, before, swallow = false, initialIndex, emptyAction = true, empty,
 }: {
   items: CardItem[];
   loading?: boolean;
@@ -74,6 +75,8 @@ export function CardFan({
   swallow?: boolean;
   initialIndex?: number;
   emptyAction?: boolean;
+  /** Shown instead of the default "No cards yet" panel, e.g. when a search matched nothing. */
+  empty?: React.ReactNode;
 }) {
   const count = loading ? 5 : items.length;
   const [sel, setSel] = useState(initialIndex ?? 2);
@@ -203,7 +206,7 @@ export function CardFan({
     return () => ro.disconnect();
   }, [index, loading, items.length]);
 
-  const pager: FanPager = { index, count, hasMore, prev: () => pick(index - 1), next: () => pick(index + 1) };
+  const pager: FanPager = { index, count: error ? 0 : count, hasMore, loading, prev: () => pick(index - 1), next: () => pick(index + 1) };
   const from = Math.max(0, index - REACH);
   const to = Math.min(count - 1, index + REACH);
   const slots = [];
@@ -222,11 +225,11 @@ export function CardFan({
         </div>
       ) : !loading && items.length === 0 ? (
         <div className="fan grid place-items-center px-5" style={{ height: 320 }}>
-          <div className="panel panel-pad flex max-w-sm flex-col items-start gap-3">
+          {empty ?? <div className="panel panel-pad flex max-w-sm flex-col items-start gap-3">
             <p className="h-item">No cards yet</p>
             <p className="text-[15px] text-text-muted">Compose the first one from verified blocks. It takes about a minute.</p>
             {emptyAction && <Link href="/compose" className="btn btn-light btn-sm">Compose a card</Link>}
-          </div>
+          </div>}
         </div>
       ) : (
         <div
@@ -273,7 +276,7 @@ export function CardFan({
                   }
                 }}
               >
-                {loading ? <CardSkeleton /> : <FanCard item={item} chosen={chosen} delivered={chosen && swallow ? delivered : undefined} />}
+                {loading ? <CardSkeleton index={i - from} /> : <FanCard item={item} index={i - from} chosen={chosen} delivered={chosen && swallow ? delivered : undefined} />}
               </div>
             );
           })}
@@ -283,9 +286,9 @@ export function CardFan({
   );
 }
 
-function FanCard({ item, chosen, delivered }: { item: CardItem; chosen: boolean; delivered?: boolean }) {
+function FanCard({ item, index, chosen, delivered }: { item: CardItem; index: number; chosen: boolean; delivered?: boolean }) {
   const meta = useCardMeta(item.shortId);
-  if (meta.isLoading) return <CardSkeleton label={`Loading ${item.title}`} />;
+  if (meta.isLoading) return <CardSkeleton label={`Loading ${item.title}`} index={index} />;
   if (meta.isError || !meta.data) {
     return (
       <div className="card-skel" role="alert">

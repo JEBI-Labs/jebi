@@ -18,6 +18,7 @@ import { useNow } from "../_components/stats/LiveStatus";
 import { StatTiles, TotalsSkeleton } from "../_components/stats/StatBits";
 import { TrendChart } from "../_components/stats/Trend";
 import { Earnings } from "../points/Earnings";
+import { RetryButton } from "../points/RetryButton";
 import { HeroStage } from "../_components/landing/HeroStage";
 import { DeleteCardButton } from "./DeleteCardButton";
 import { PartnerBadge } from "../_components/PartnerBadge";
@@ -146,7 +147,7 @@ function Overview({ stats, aside }: { stats: StatsQuery; aside: React.ReactNode 
       <div className="callout callout-danger mt-10 items-center" role="alert">
         <Icon name="alert" />
         <span className="flex-1">Your card figures could not be loaded. {(stats.error as Error).message}</span>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => stats.refetch()}>Retry</button>
+        <RetryButton query={stats} />
       </div>
     );
   }
@@ -188,6 +189,9 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
   const origin = useOrigin();
   const d = stats.data;
   const [page, setPage] = useState(0);
+  // After the first page change, rows swap quickly and figures stand still instead of arriving again.
+  const [paged, setPaged] = useState(false);
+  const from = paged ? undefined : 0;
   const all = d?.cards ?? [];
   const pages = Math.max(1, Math.ceil(all.length / CARDS_PER_PAGE));
   // A deletion or a refresh can shorten the list: stay on the last page that exists.
@@ -195,6 +199,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
   const shown = all.slice(at * CARDS_PER_PAGE, (at + 1) * CARDS_PER_PAGE);
   const go = (to: number) => {
     if (to < 0 || to >= pages) return;
+    setPaged(true);
     setPage(to);
     document.getElementById("your-cards")?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
@@ -213,7 +218,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
             {/* Phones: one stacked row per card. */}
             <ul className="row-list dash-rows mt-4">
               {shown.map((c, i) => (
-                <li key={c.shortId} className="dash-row dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
+                <li key={c.shortId} className={`dash-row ${paged ? "dash-swap" : "dash-in"}`} style={{ "--i": Math.min(i, 8) } as React.CSSProperties}>
                   <div className="flex items-start justify-between gap-3">
                     <Link href={`/b/${c.shortId}`} className="perf-link dash-title flex min-w-0 items-center gap-3 py-1.5"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link>
                     <div className="flex flex-none gap-2">
@@ -222,10 +227,10 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                     </div>
                   </div>
                   <dl className="dash-figs mt-4">
-                    <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={0} /></dd></div>
-                    <div><dt className="label">7 days</dt><dd className="num text-text-muted"><CountUp value={c.last7d} from={0} /></dd></div>
-                    <div><dt className="label">Runners</dt><dd className="num text-text-muted"><CountUp value={c.runners} from={0} /></dd></div>
-                    <div><dt className="label">MOI</dt><dd className="num text-amber-text"><CountUp value={c.moi} from={0} /></dd></div>
+                    <div><dt className="label">Runs</dt><dd className="num"><CountUp value={c.runs} from={from} /></dd></div>
+                    <div><dt className="label">7 days</dt><dd className="num text-text-muted"><CountUp value={c.last7d} from={from} /></dd></div>
+                    <div><dt className="label">Runners</dt><dd className="num text-text-muted"><CountUp value={c.runners} from={from} /></dd></div>
+                    <div><dt className="label">MOI</dt><dd className="num text-amber-text"><CountUp value={c.moi} from={from} /></dd></div>
                   </dl>
                   <p className="meta mt-2">
                     {c.earned.length > 0 && <span><span className="num">{earnedText(c.earned)}</span> earned</span>}
@@ -253,11 +258,11 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                 </thead>
                 <tbody>
                   {shown.map((c, i) => (
-                    <tr key={c.shortId} className="dash-in" style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
+                    <tr key={c.shortId} className={paged ? "dash-swap" : "dash-in"} style={{ "--i": Math.min(i, 8) } as React.CSSProperties} data-testid="dash-row">
                       <td className="perf-name"><Link href={`/b/${c.shortId}`} className="perf-link flex items-center gap-3"><Thumb src={pictures.get(c.shortId)} />{c.title}</Link></td>
-                      <td className="num perf-fig"><CountUp value={c.runs} from={0} /></td>
-                      <td className="num perf-fig text-text-muted"><CountUp value={c.last7d} from={0} /></td>
-                      <td className="num perf-fig text-text-muted"><CountUp value={c.runners} from={0} /></td>
+                      <td className="num perf-fig"><CountUp value={c.runs} from={from} /></td>
+                      <td className="num perf-fig text-text-muted"><CountUp value={c.last7d} from={from} /></td>
+                      <td className="num perf-fig text-text-muted"><CountUp value={c.runners} from={from} /></td>
                       <td className="perf-amt">
                         {c.earned.length ? (
                           <span className="flex flex-col gap-0.5">
@@ -265,7 +270,7 @@ function CardsSection({ stats, pictures, owner, onDeleted }: {
                           </span>
                         ) : <span className="text-text-subtle">—</span>}
                       </td>
-                      <td className="num perf-fig text-amber-text"><CountUp value={c.moi} from={0} /></td>
+                      <td className="num perf-fig text-amber-text"><CountUp value={c.moi} from={from} /></td>
                       <td className="perf-when"><LastRun c={c} now={now} /></td>
                       <td className="dash-share">
                         <span className="inline-flex items-center gap-1">
@@ -326,7 +331,7 @@ function RecentRuns({ account, pictures }: { account: string; pictures: Map<stri
         : runs.isError ? (
           <div className="callout callout-danger items-center" role="alert">
             <Icon name="alert" /><span className="flex-1">Recent runs could not be loaded.</span>
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => runs.refetch()}>Retry</button>
+            <RetryButton query={runs} />
           </div>
         ) : items.length === 0 ? (
           <p className="text-[14px] text-text-muted">No runs by other wallets in the last 30 days.</p>

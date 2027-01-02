@@ -70,7 +70,7 @@ export default function MediaKitPage() {
           <h2 id="media-brand" className="h-section">Brand assets</h2>
           <p className="label">SVG wordmarks and app mark</p>
         </div>
-        <div className={styles.logos}>
+        <div className={`${styles.logos} reveal`} data-stagger="">
           {LOGOS.map((logo) => (
             <figure className={styles.asset} key={logo.filename}>
               <div className={`${styles.logoPreview} ${logo.background}`}>
@@ -101,7 +101,7 @@ export default function MediaKitPage() {
           <h2 id="media-screenshots" className="h-section">Product screenshots</h2>
           <p className="label">GIWA Sepolia · 2560 × 1600</p>
         </div>
-        <div className={styles.screenshots}>
+        <div className={`${styles.screenshots} reveal`} data-stagger="">
           {SCREENSHOTS.map((shot) => (
             <figure className={styles.asset} key={shot.filename}>
               <Image
@@ -125,8 +125,8 @@ export default function MediaKitPage() {
 
       <section className={`${styles.section} ${styles.contact}`} aria-labelledby="media-contact">
         <h2 id="media-contact" className="h-section">Press and partnerships</h2>
-        <a className="btn btn-quiet" href="https://x.com/jebi_giwa">
-          Contact JEBI on X <Icon name="open" />
+        <a className="btn btn-quiet" href="https://x.com/jebi_giwa" target="_blank" rel="noopener noreferrer">
+          Contact JEBI on X
         </a>
       </section>
     </article>

@@ -43,7 +43,7 @@ export function PasskeyOffer({ offer, meta, shortId, onDone }: { offer: PasskeyO
 
   return (
     <div className="cp-passkey" data-testid="passkey-offer">
-      <button type="button" className="btn btn-quiet btn-block" onClick={start} aria-busy={loading} aria-haspopup="dialog" data-testid="passkey-open">
+      <button type="button" className="btn btn-quiet btn-block" onClick={start} disabled={loading} aria-busy={loading} aria-haspopup="dialog" data-testid="passkey-open">
         {loading && <span className="spinner" aria-hidden="true" />}
         Continue with a passkey
       </button>

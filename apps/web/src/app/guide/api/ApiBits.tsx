@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CopyButton } from "../../_components/CopyButton";
+import { Icon } from "../../_components/ui/Icon";
 
 /** A code block with a copy button. */
 export function Code({ code, label, copy = true }: { code: string; label?: string; copy?: boolean }) {
@@ -26,7 +27,7 @@ export function TryIt({ path }: { path: string }) {
   const [state, setState] = useState<{ status: "idle" | "busy" | "done" | "error"; url?: string; code?: number; body?: string; ms?: number }>({ status: "idle" });
 
   async function run() {
-    setState({ status: "busy" });
+    setState((s) => ({ ...s, status: "busy" })); // the last answer stays until the next one
     const t0 = performance.now();
     try {
       let url = path;
@@ -52,22 +53,22 @@ export function TryIt({ path }: { path: string }) {
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn btn-light btn-sm" onClick={run} disabled={state.status === "busy"} aria-busy={state.status === "busy" || undefined}>
           {state.status === "busy" ? <span className="spinner" aria-hidden="true" /> : null}
-          Try it
+          {state.status === "busy" ? "Calling…" : state.status === "error" ? "Try again" : "Try it"}
         </button>
-        <span className="num truncate text-[13px] text-text-subtle">GET {state.url ?? path}</span>
+        <span className="num min-w-0 truncate text-[13px] text-text-subtle">GET {state.url ?? path}</span>
       </div>
       <div aria-live="polite">
-        {state.status === "done" && (
-          <div className="mt-3">
+        {state.code !== undefined && state.status !== "error" && (
+          <div className="mt-3 transition-opacity" style={{ opacity: state.status === "busy" ? 0.5 : 1 }}>
             <p className="meta mb-2">
-              <span><b className={state.code! < 400 ? "ok" : "warn"}>{state.code}</b></span>
+              <span><b className={state.code < 400 ? "ok" : "warn"}>{state.code}</b></span>
               <span className="num">{state.ms} ms</span>
               <span>Live response from this site</span>
             </p>
             <Code code={state.body!} copy={false} />
           </div>
         )}
-        {state.status === "error" && <p className="mt-3 text-[14px] text-danger">{state.body}</p>}
+        {state.status === "error" && <p className="callout callout-danger mt-3"><Icon name="alert" /><span>{state.body}</span></p>}
       </div>
     </div>
   );
@@ -80,9 +81,10 @@ export function ApiNav({ items }: { items: Array<{ id: string; title: string; ch
     const ids = items.flatMap((g) => [g.id, ...g.children.map((c) => c.id)]);
     const els = ids.map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
     const io = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setActive(top.target.id);
+      () => {
+        // The last heading that has passed the upper third: an endpoint wins over the group around it.
+        const at = els.filter((el) => el.getBoundingClientRect().top <= window.innerHeight * 0.3).at(-1);
+        setActive(at?.id ?? null);
       },
       { rootMargin: "-90px 0px -70% 0px" },
     );

@@ -60,6 +60,10 @@ export function BlockPicker({
   const [endFor, setEndFor] = useState<string | null>(null);
   const atEnd = endFor === filterKey;
   const scroller = useRef<HTMLDivElement>(null);
+  // Rows arrive one by one when the shelf first shows. Once someone searches or filters, the list
+  // just changes: rows that animate on every keystroke get in the way of reading them.
+  const [arriving, setArriving] = useState(true);
+  const narrow = (apply: () => void) => { setArriving(false); apply(); };
   const [rowHeight, setRowHeight] = useState<number | null>(null);
 
   const categories = useMemo(() => [...new Set(blocks.map((b) => b.category))], [blocks]);
@@ -96,13 +100,13 @@ export function BlockPicker({
         <label className="search-wrap block min-w-[220px] flex-1">
           <span className="sr-only">Search blocks</span>
           <Icon name="search" />
-          <input className="input input-search" type="search" placeholder="Search blocks: bridge, mint, swap, Ammora…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input className="input input-search" type="search" placeholder="Search blocks: bridge, mint, swap, Ammora…" value={search} onChange={(e) => narrow(() => setSearch(e.target.value))} />
         </label>
-        <Select className="w-[180px]" label="Type" value={category} onChange={setCategory} options={categoryOptions} />
+        <Select className="w-[180px]" label="Type" value={category} onChange={(v) => narrow(() => setCategory(v))} options={categoryOptions} />
       </div>
 
       <div className="filter-chips mt-3" role="group" aria-label="Filter by project" data-testid="project-chips">
-        <button type="button" className="filter-chip" aria-pressed={project === ""} onClick={() => setProject("")}>
+        <button type="button" className="filter-chip" aria-pressed={project === ""} onClick={() => narrow(() => setProject(""))}>
           All <span className="num">{beforeProject.length}</span>
         </button>
         {projects.map((p) => (
@@ -112,7 +116,7 @@ export function BlockPicker({
             className="filter-chip"
             aria-pressed={project === p.id}
             disabled={p.count === 0 && project !== p.id}
-            onClick={() => setProject(project === p.id ? "" : p.id)}
+            onClick={() => narrow(() => setProject(project === p.id ? "" : p.id))}
           >
             {p.label} <span className="num">{p.count}</span>
           </button>
@@ -142,9 +146,10 @@ export function BlockPicker({
             style={scrolls && rowHeight ? { maxHeight: Math.round(rowHeight * 6.5) } : undefined}
             onScroll={scrolls ? onScroll : undefined}
           >
-            <ul className="row-list" data-testid="block-list" id="block-list">
-              {shown.map((b) => (
-                <li key={b.id}>
+            <ul className={`row-list reveal${arriving ? " stagger" : ""}`} data-stagger="" data-testid="block-list" id="block-list">
+              {shown.map((b, i) => (
+                // The rows "Show all" adds start their own count.
+                <li key={b.id} style={{ "--i": Math.min(i < FIRST_ROWS ? i : i - FIRST_ROWS, 11) } as React.CSSProperties}>
                   <BlockRow block={b} feeLabel={feeLabel} disabled={full} onAdd={() => onAdd(b.id)} count={countOf(b.id)} />
                 </li>
               ))}
@@ -170,6 +175,16 @@ export function BlockPicker({
 
 /** A part on the shelf: one block of the registry, its facts on one line, the description cut to one. */
 function BlockRow({ block: b, feeLabel, disabled, onAdd, count }: { block: ComposerBlock; feeLabel: string | null; disabled: boolean; onAdd: () => void; count: number }) {
+  // A tick for a moment: on a phone the card being built is off screen when Add is pressed.
+  const [added, setAdded] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const add = () => {
+    onAdd();
+    setAdded(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAdded(false), 1000);
+  };
   return (
     <div className="block-row group flex items-center gap-4">
       <div className="min-w-0 flex-1">
@@ -189,11 +204,12 @@ function BlockRow({ block: b, feeLabel, disabled, onAdd, count }: { block: Compo
       <button
         type="button"
         className="btn btn-quiet btn-sm block-row-add shrink-0"
-        onClick={onAdd}
+        data-copied={added || undefined}
+        onClick={add}
         disabled={disabled}
         aria-label={`Add ${b.name}${count > 0 ? ` again (${count} in the card)` : ""}`}
       >
-        <Icon name="plus" /> {count > 0 ? <>Add again <span className="num text-text-subtle">{count}</span></> : "Add"}
+        <Icon name={added ? "check" : "plus"} /> {count > 0 ? <>Add again <span className="num text-text-subtle">{count}</span></> : "Add"}
       </button>
     </div>
   );

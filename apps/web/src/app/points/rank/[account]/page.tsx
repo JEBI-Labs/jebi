@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { shortAddress } from "@/app/_lib/site";
-import { Icon } from "@/app/_components/ui/Icon";
 import { readMoiStanding } from "@/lib/moi-ranking";
 import { formatMoiRank, rankPath, RANK_CARD_SIZE } from "../../rank-card";
 
@@ -44,7 +43,7 @@ export default async function RankPage({ params }: Props) {
         className="rank-card-image mt-6"
         alt={`${shortAddress(standing.account)}: ${formatMoiRank(standing.rank)} with ${standing.points.toLocaleString("en-US")} MOI.`}
       />
-      <Link className="btn btn-light mt-6" href="/points#leaderboard">View leaderboard <Icon name="arrow-right" /></Link>
+      <Link className="btn btn-light mt-6" href="/points#leaderboard">View leaderboard</Link>
     </section>
   );
 }

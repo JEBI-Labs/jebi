@@ -9,6 +9,7 @@ import { giwaSepolia } from "@jebi/core";
 import { WalletUIProvider } from "./_components/wallet";
 import { ToastProvider } from "./_components/ui/Toast";
 import { Reveal } from "./_components/ui/Reveal";
+import { PressFx } from "./_components/ui/PressFx";
 
 // Ethereum Sepolia is listed so a card stage on the L1 side (e.g. a bridge deposit) can switch to it.
 const config = createConfig({
@@ -30,6 +31,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
           <Reveal />
+          <PressFx />
           <WalletUIProvider>{children}</WalletUIProvider>
         </ToastProvider>
       </QueryClientProvider>
