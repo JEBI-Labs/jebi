@@ -58,7 +58,7 @@ export function SiteHeader() {
         <ul className="row-list menu-list stagger mt-4">
           {[...NAV.slice(0, 3), { href: "/registry/performance", label: "Block performance", match: [] as string[] }, NAV[3], DASHBOARD, ...NAV.slice(4)].map((item) => (
             <li key={item.href}>
-              <Link href={item.href} onClick={() => setOpen(false)} className="flex h-14 items-center justify-between text-[17px] text-text" aria-current={current(item) ? "page" : undefined}>
+              <Link href={item.href} onClick={() => setOpen(false)} className="flex h-14 items-center text-[17px] text-text" aria-current={current(item) ? "page" : undefined}>
                 {item.label}
               </Link>
             </li>

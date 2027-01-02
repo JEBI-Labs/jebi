@@ -257,7 +257,8 @@ html.scroll-locked { overflow: hidden; }
   .block-row { min-height: 64px; padding-block: 7px; }
   .block-row-title { font: 600 15px/19px var(--jebi-font-sans); color: var(--text); }
   .block-row-desc { margin-top: 1px; font-size: 13px; line-height: 17px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .block-row:focus-within .block-row-desc { white-space: normal; }
+  /* Keyboard focus only: on a touch the row grew under the finger and the press missed the button. */
+  .block-row:has(:focus-visible) .block-row-desc { white-space: normal; }
   .block-row-meta { margin-top: 1px; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .block-row-add { min-width: 132px; justify-content: center; }
   .block-scroll { --block-row: 68px; }
