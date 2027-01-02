@@ -15,6 +15,7 @@ import { Icon } from "./ui/Icon";
 import { CountUp } from "./ui/bits";
 import { AddNetworkButton } from "./AddNetworkButton";
 import { CopyButton } from "./CopyButton";
+import { useToast } from "./ui/Toast";
 
 type ConnectResult = "connected" | "no-wallet" | "rejected" | "failed" | "dismissed";
 
@@ -31,7 +32,6 @@ interface WalletUI {
   openNoWallet: () => void;
   /** Opens the dialog that explains how to add GIWA Sepolia and get test ETH. */
   openNetworkHelp: () => void;
-  connectError: string | null;
   /**
    * Whether this browser has a wallet. "open-in-app" (a phone with none, e.g. X's in-app browser):
    * connecting opens the "Open in a wallet app" sheet instead of the picker.
@@ -98,6 +98,7 @@ export function useWalletProvider(): () => Promise<Eip1193 | null> {
 
 export function WalletUIProvider({ children }: { children: React.ReactNode }) {
   const { connectAsync } = useConnect();
+  const toast = useToast();
   const { status: accountStatus } = useAccount();
   const wallets = useDetectedWallets();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -132,7 +133,10 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
       setPickerOpen(false);
       return "connected";
     } catch (err) {
-      if (isUserRejection(err)) return "rejected";
+      if (isUserRejection(err)) {
+        toast({ title: "Wallet not connected", body: "The request was declined in your wallet." });
+        return "rejected";
+      }
       const message = err instanceof Error ? err.message.split("\n")[0] : "Could not connect the wallet.";
       // Wallets refuse a second request while one is open.
       setConnectError(/already pending/i.test(message) ? `${connector.name} already has a request open. Open the wallet to finish it.` : message);
@@ -140,7 +144,7 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setBusyId(null);
     }
-  }, [connectAsync]);
+  }, [connectAsync, toast]);
 
   const connectWallet = useCallback(async (): Promise<ConnectResult> => {
     setConnectError(null);
@@ -187,7 +191,7 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
   }, [mobile, wallets.length]);
 
   return (
-    <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), connectError, availability }}>
+    <Ctx.Provider value={{ connectWallet, openPicker, openNoWallet: openPicker, openNetworkHelp: () => setNetworkOpen(true), availability }}>
       {children}
       <WalletPicker
         open={pickerOpen}
@@ -200,6 +204,7 @@ export function WalletUIProvider({ children }: { children: React.ReactNode }) {
         }}
         onClose={() => {
           setPickerOpen(false);
+          setConnectError(null);
           settle(wallets.length ? "dismissed" : "no-wallet");
         }}
       />
@@ -261,7 +266,7 @@ function WalletPicker({
           ? "Choose the wallet you want to use on GIWA Sepolia."
           : "Install a wallet to connect to GIWA Sepolia, then return to this page."}
       </p>
-      <ul className="row-list mt-4" data-testid="wallet-list">
+      <ul className="row-list stagger mt-4" data-testid="wallet-list">
         {wallets.map((w) => (
           <li key={w.uid}>
             <button
@@ -280,7 +285,7 @@ function WalletPicker({
                   {remembered === w.id && busyId !== w.uid && <span>Last used</span>}
                 </span>
               </span>
-              {busyId === w.uid ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrow-right" className="text-text-subtle" />}
+              {busyId === w.uid && <span className="spinner" aria-hidden="true" />}
             </button>
           </li>
         ))}
@@ -292,7 +297,7 @@ function WalletPicker({
                 <span className="block text-[16px] font-medium text-text">{s.name}</span>
                 <span className="meta block"><span>Not installed</span></span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[14px] text-text-muted">Install <Icon name="open" size={14} /></span>
+              <span className="inline-flex items-center gap-1.5 text-[14px] text-text-muted">Install</span>
             </a>
           </li>
         ))}
@@ -322,9 +327,13 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
   // The page the OKX links failed on, so the notice goes away when the sheet opens for another one.
   const [okxFailedFor, setOkxFailedFor] = useState<string | null>(null);
   const okxFailed = !!url && okxFailedFor === url;
+  // Asking the phone for the app takes a second or two per link: say so, and ask once.
+  const [okxOpening, setOkxOpening] = useState(false);
 
   function openOkx(event: React.MouseEvent) {
     event.preventDefault();
+    if (okxOpening) return;
+    setOkxOpening(true);
     setOkxFailedFor(null);
     let left = false;
     // The page is hidden once the app is up; it only loses focus while the phone asks which app to use.
@@ -335,8 +344,9 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
       go: (link) => { window.location.href = link; },
       left: () => left || document.hidden,
       wait: (fn, ms) => window.setTimeout(fn, ms),
-    }, () => setOkxFailedFor(url));
+    }, () => { setOkxOpening(false); setOkxFailedFor(url); });
     window.setTimeout(() => {
+      setOkxOpening(false);
       document.removeEventListener("visibilitychange", markLeft);
       window.removeEventListener("blur", markLeft);
     }, APP_OPEN_WAIT_MS * okxLinks.length + 500);
@@ -346,7 +356,7 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
       <p className="mt-3 text-[15px] leading-6 text-text-muted" data-testid="open-in-wallet-lede">
         This browser has no wallet. Pick your wallet app: it opens this card in its own browser and asks to connect.
       </p>
-      <ul className="row-list mt-4" data-testid="open-in-wallet-list">
+      <ul className="row-list stagger mt-4" data-testid="open-in-wallet-list">
         <li>
           <a className="wallet-row" href={target ? metamaskDappLink(target) : undefined} data-open-in="metamask">
             <WalletIcon src={SUPPORTED[0].icon} name="MetaMask" />
@@ -354,17 +364,16 @@ function OpenInWalletSheet({ url, onClose }: { url: string | null; onClose: () =
               <span className="block text-[16px] font-medium text-text">Open in MetaMask</span>
               <span className="meta block"><span>Opens the app, or its download page</span></span>
             </span>
-            <Icon name="open" className="text-text-subtle" />
           </a>
         </li>
         <li>
-          <a className="wallet-row" href={okxLinks[0]} onClick={openOkx} data-open-in="okx">
+          <a className="wallet-row" href={okxLinks[0]} onClick={openOkx} aria-busy={okxOpening} data-open-in="okx">
             <WalletIcon src={SUPPORTED[1].icon} name="OKX Wallet" />
             <span className="min-w-0 flex-1">
               <span className="block text-[16px] font-medium text-text">Open in OKX Wallet</span>
-              <span className="meta block"><span>Opens the OKX Wallet or OKX app</span></span>
+              <span className="meta block"><span>{okxOpening ? "Opening the app…" : "Opens the OKX Wallet or OKX app"}</span></span>
             </span>
-            <Icon name="open" className="text-text-subtle" />
+            {okxOpening && <span className="spinner" aria-hidden="true" />}
           </a>
         </li>
       </ul>
@@ -430,26 +439,44 @@ function NetworkHelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
+/** A little over the menu's leave animation (globals.css, .menu[data-closing]). */
+const MENU_LEAVE_MS = 160;
+
 /** Nav wallet control: Connect, or address + MOI points + network with a menu. */
 export function WalletButton() {
   const { address, isConnected, chainId, connector } = useAccount();
   const { disconnect } = useDisconnect();
-  const { connectWallet, connectError, openNetworkHelp, openPicker, availability } = useWalletUI();
+  const { connectWallet, openNetworkHelp, openPicker, availability } = useWalletUI();
   const points = usePoints(address);
-  const [menuOpen, setMenuOpen] = useState(false);
+  // "closing" keeps the menu on screen while it leaves.
+  const [menu, setMenu] = useState<"closed" | "open" | "closing">("closed");
+  const menuOpen = menu === "open";
   const [connecting, setConnecting] = useState(false);
   const mounted = useMounted();
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
+  const closeMenu = useCallback(() => setMenu((m) => (m === "open" ? "closing" : m)), []);
+  /** Closes the menu and opens a dialog, which gives the focus back to the button when it closes. */
+  const leaveFor = (openDialog: () => void) => {
+    closeMenu();
+    buttonRef.current?.focus();
+    openDialog();
+  };
+  useEffect(() => {
+    if (menu !== "closing") return;
+    const t = window.setTimeout(() => setMenu("closed"), MENU_LEAVE_MS);
+    return () => window.clearTimeout(t);
+  }, [menu]);
+
   useEffect(() => {
     if (!menuOpen) return;
     const onDoc = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+      if (!menuRef.current?.contains(e.target as Node)) closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setMenuOpen(false);
+        closeMenu();
         buttonRef.current?.focus();
       }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -465,7 +492,7 @@ export function WalletButton() {
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
-  }, [menuOpen]);
+  }, [closeMenu, menuOpen]);
 
   if (!mounted) return <span className="btn btn-quiet btn-sm btn-touch invisible" aria-hidden="true">Connect wallet</span>;
 
@@ -477,19 +504,18 @@ export function WalletButton() {
           className="btn btn-quiet btn-sm btn-touch"
           aria-busy={connecting}
           onClick={async () => {
+            if (connecting) return; // one request at a time
             setConnecting(true);
-            await connectWallet();
-            setConnecting(false);
+            try {
+              await connectWallet();
+            } finally {
+              setConnecting(false);
+            }
           }}
         >
           {connecting && <span className="spinner" aria-hidden="true" />}
           {availability === "open-in-app" ? "Open in wallet" : connecting ? "Connecting…" : "Connect wallet"}
         </button>
-        {connectError && (
-          <p role="alert" className="callout callout-danger absolute right-0 top-full z-30 mt-2 w-72">
-            <Icon name="alert" /> <span>{connectError}</span>
-          </p>
-        )}
       </div>
     );
   }
@@ -503,35 +529,36 @@ export function WalletButton() {
         className="btn btn-quiet btn-sm btn-touch"
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((v) => !v)}
+        onClick={() => setMenu((m) => (m === "open" ? "closing" : "open"))}
       >
         <span aria-hidden="true" className="seed-dot" style={wrongNet ? { background: "none", boxShadow: "inset 0 0 0 1.5px var(--jebi-warning)" } : { background: "var(--jebi-success)" }} />
         <span className="num text-[13px]">{shortAddress(address)}</span>
         <span className="hidden text-[13px] text-text-muted sm:inline">
-          {points.data ? <><CountUp value={points.data.total} className="num" /> MOI</> : "… MOI"}
+          {points.data ? <><CountUp value={points.data.total} className="num" /> MOI</> : points.isError ? "– MOI" : "… MOI"}
         </span>
       </button>
-      {menuOpen && (
-        <div role="menu" className="menu" data-align="end" style={{ minWidth: 264 }}>
+      {menu !== "closed" && (
+        // All of it shows when the window has room (.menu alone stops at 300px and cut the last row).
+        <div role="menu" className="menu" data-align="end" data-closing={menu === "closing" || undefined} inert={menu === "closing"} style={{ minWidth: 264, maxHeight: "min(440px, calc(100dvh - var(--header-h) - 8px))" }}>
           <div className="menu-note">
             <p className="num text-text">{shortAddress(address)}</p>
             <p className="mt-1">
               {connector?.name && connector.id !== "injected" ? `${connector.name} · ` : ""}
               {wrongNet ? `On ${chainName(chainId)}. Cards switch you to GIWA Sepolia when you run them.` : "Connected to GIWA Sepolia"}
             </p>
-            <p className="mt-1">{points.data ? <><span className="num text-amber-text">{points.data.total.toLocaleString("en-US")}</span> MOI points</> : "Loading points…"}</p>
+            <p className="mt-1">{points.data ? <><span className="num text-amber-text">{points.data.total.toLocaleString("en-US")}</span> MOI points</> : points.isError ? "Points could not be loaded" : "Loading points…"}</p>
           </div>
-          <Link role="menuitem" href="/points" className="menu-item" onClick={() => setMenuOpen(false)}>Your points</Link>
-          <Link role="menuitem" href="/compose" className="menu-item" onClick={() => setMenuOpen(false)}>Compose a card</Link>
-          <button role="menuitem" type="button" className="menu-item" onClick={() => { setMenuOpen(false); openNetworkHelp(); }}>Network settings</button>
-          <button role="menuitem" type="button" className="menu-item" onClick={() => { setMenuOpen(false); openPicker(); }}>Switch wallet</button>
+          <Link role="menuitem" href="/points" className="menu-item" onClick={closeMenu}>Your points</Link>
+          <Link role="menuitem" href="/compose" className="menu-item" onClick={closeMenu}>Compose a card</Link>
+          <button role="menuitem" type="button" className="menu-item" onClick={() => leaveFor(openNetworkHelp)}>Network settings</button>
+          <button role="menuitem" type="button" className="menu-item" onClick={() => leaveFor(openPicker)}>Switch wallet</button>
           <button
             role="menuitem"
             type="button"
             className="menu-item"
             onClick={() => {
               disconnect();
-              setMenuOpen(false);
+              setMenu("closed");
             }}
           >
             Disconnect

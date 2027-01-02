@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CopyButton } from "../../_components/CopyButton";
-import { Icon } from "../../_components/ui/Icon";
 import { baseUrl } from "@/lib/server-config";
 import { Section } from "../Section";
 
@@ -26,11 +25,11 @@ function Steps({ items }: { items: React.ReactNode[] }) {
 }
 
 function HelpLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <div><a className="btn btn-quiet btn-sm" href={href} target="_blank" rel="noopener noreferrer">{children} <Icon name="open" size={14} /></a></div>;
+  return <div><a className="btn btn-quiet btn-sm" href={href} target="_blank" rel="noopener noreferrer">{children}</a></div>;
 }
 
 const B = ({ children }: { children: React.ReactNode }) => <span className="font-medium text-text">{children}</span>;
-const Url = () => <span className="num break-all text-[14px] text-text">{MCP_URL}</span>;
+const Url = () => <span className="num text-[14px] [overflow-wrap:anywhere] text-text">{MCP_URL}</span>;
 
 export default function ChatAppsPage() {
   return (

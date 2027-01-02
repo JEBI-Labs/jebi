@@ -10,7 +10,7 @@ and includes the shared card fee and picture updates. The **1.3.0** build adds:
 - **Your cards** in the Me tab: the wallet's cards with runs and MOI, and **Delete** (a gasless
   `DeleteCard` signature, then `DELETE /api/blinks/{shortId}` through the worker);
 - Compose saying when a card earns no creation bonus (a duplicate of one already paid);
-- **Skip bridge →** / **Skip step →** (a small link at the end of the amount presets row) on any
+- **Skip bridge** / **Skip step** (a small link at the end of the amount presets row) on any
   step of a multi-block card that has a step after it: a runner who already has what the step
   makes (ETH on GIWA, WETH, …) goes straight to the next one. Nothing is sent and the skipped step
   earns no points. Not on the last step or a single-block card; the site's card does the same;

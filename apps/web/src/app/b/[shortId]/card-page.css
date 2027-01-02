@@ -61,7 +61,6 @@
 }
 .cp-card, .cp-under { width: 100%; max-width: var(--cp-card-w); }
 /* the facts line may run a little wider than the card, so it stays on one row */
-.cp-under .cp-facts { align-self: center; width: min(560px, calc(100vw - 2 * var(--gutter))); }
 .cp .cp-card .jebi-bak { box-shadow: inset 0 0 0 1px rgba(245, 242, 234, 0.1), 0 24px 64px rgba(0, 0, 0, 0.5); }
 .cp .cp-card .jebi-bak.jebi-bak--warn { box-shadow: inset 0 0 0 1px rgba(240, 174, 60, 0.55), 0 24px 64px rgba(0, 0, 0, 0.5); }
 
@@ -70,8 +69,7 @@
 .cp-facts {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 16px;
+  gap: 2px 14px;
   margin: 0;
   font-size: 13px;
   line-height: 20px;
@@ -94,8 +92,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 44px;
-  padding: 0 16px;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 16px;
   border-radius: 16px;
   font-size: 14px;
   color: var(--text-muted);
@@ -107,11 +106,15 @@
 .cp-details > summary::-webkit-details-marker { display: none; }
 .cp-details > summary:hover { color: var(--text); }
 .cp-details > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cp-chev { transition: transform var(--dur-fast) var(--ease); }
+.cp-details-title { display: block; font-size: 15px; font-weight: 500; line-height: 22px; color: var(--text); }
+.cp-chev { flex: none; transition: transform var(--dur-fast) var(--ease); }
 .cp-details[open] > summary { color: var(--text); }
-.cp-details[open] .cp-chev { transform: rotate(90deg); }
+.cp-details[open] .cp-chev { transform: rotate(180deg); }
 .cp-details-body { padding: 0 16px 16px; font-size: 14px; }
 .cp-details-body .row-list { box-shadow: inset 0 1px 0 var(--line); }
+
+.cp-details[open] > .cp-details-body { animation: jebi-rise 0.3s var(--ease); }
+.cp-details > summary:active { background: rgba(245, 242, 234, 0.05); }
 
 .cp-share > div > div { justify-content: center; }
 
@@ -127,7 +130,7 @@
 .cp-foot-link:hover { color: var(--text); }
 
 /* Skeleton and empty states in the card's own shape */
-.cp .cp-skel { min-height: 560px; }
+.cp .cp-skel { min-height: 530px; }
 .cp-empty {
   display: flex;
   flex-direction: column;
@@ -157,10 +160,11 @@
   .cp-stage { gap: 10px; padding: 0 8px 16px; }
   .cp-card, .cp-under { max-width: none; }
   .cp-under { padding-inline: 4px; }
-  .cp-under .cp-facts { width: auto; align-self: stretch; }
   /* the card's own meta line already names the creator's address */
   .cp-facts { gap: 4px 12px; }
   .cp-facts .cp-addr { display: none; }
+  /* and the run count is the first figure inside Details */
+  .cp-facts > span:last-child { display: none; }
   .cp-backdrop { display: none; }
   .cp::before { display: none; }
 
@@ -244,6 +248,7 @@
 .cp-gate-step { margin-left: 8px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cp-gate-text { margin: 0; color: var(--text-muted); }
 .cp-gate-line { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.cp-gate-line[role="alert"] > svg { color: var(--warning); border-radius: 50%; animation: lamp-warn 1.1s ease-in-out 3; }
 .cp-gate-line > svg, .cp-gate-line > .spinner { flex: none; margin-top: 2px; }
 /* a code needs a light ground in the dark theme too */
 .cp-gate-code { align-self: center; width: min(300px, 100%) !important; height: auto !important; border-radius: 8px; background: #fff; }

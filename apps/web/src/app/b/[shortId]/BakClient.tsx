@@ -17,7 +17,7 @@ import { chainName, explorerAddressUrl, shortAddress } from "../../_lib/site";
 
 /**
  * The card page: the card alone, as the hero (it runs here exactly as everywhere else), one line
- * of trust facts, the details behind a disclosure, and quiet ways to share it or find more.
+ * of trust facts on the row that opens the details, and quiet ways to share it or find more.
  */
 export function BakClient({
   meta, shortId, executions, createdAt, picture, cardUsers, passkey,
@@ -44,11 +44,13 @@ export function BakClient({
           <ProofGate meta={meta} />
           {passkey && <PasskeyOffer offer={passkey} meta={meta} shortId={shortId} />}
           {cardUsers >= COMMUNITY_PICK_USERS && <MoiBadgeTag badge="communityPick" className="self-center" />}
-          <TrustFacts meta={meta} executions={executions} />
           <details className="cp-details">
             <summary>
-              <span>Details</span>
-              <Icon name="arrow-right" size={14} className="cp-chev" />
+              <span className="min-w-0">
+                <span className="cp-details-title">Details</span>
+                <TrustFacts meta={meta} executions={executions} />
+              </span>
+              <Icon name="chevron-down" className="cp-chev" />
             </summary>
             <CardPageDetails meta={meta} executions={executions} createdAt={createdAt} shortId={shortId} cardUsers={cardUsers} />
           </details>
@@ -96,12 +98,12 @@ function blocksLine(meta: CallGetResponse): { tone: "ok" | "warn"; label: string
   return { tone: "ok", label: stages.length > 1 ? `All ${stages.length} blocks in the registry` : "Block in the registry" };
 }
 
-/** One compact line under the card: who made it, whether its blocks are vetted, how often it ran. */
+/** One compact line on the Details row: who made it, whether its blocks are vetted, how often it ran. */
 function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: number }) {
   const creator = creatorStatus(meta);
   const blocks = blocksLine(meta);
   return (
-    <p className="cp-facts" data-testid="trust-facts">
+    <span className="cp-facts" data-testid="trust-facts">
       {meta.creator.partner && <PartnerBadge />}
       <span className={creator.tone === "warn" ? "cp-warn" : undefined}>
         {creator.tone === "ok" ? <Seal size={14} /> : creator.tone === "warn" ? <Icon name="warn" size={14} /> : null}
@@ -115,7 +117,7 @@ function TrustFacts({ meta, executions }: { meta: CallGetResponse; executions: n
         </span>
       )}
       <span><span className="num">{executions.toLocaleString("en-US")}</span> {executions === 1 ? "run" : "runs"}</span>
-    </p>
+    </span>
   );
 }
 

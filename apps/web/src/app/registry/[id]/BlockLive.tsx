@@ -5,10 +5,11 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "../../_components/ui/Icon";
 import { Address } from "../../_components/ui/bits";
-import { LiveStatus, SourceNotes, useNow } from "../../_components/stats/LiveStatus";
+import { LiveStatus, RetryButton, SourceNotes, useNow } from "../../_components/stats/LiveStatus";
 import { TrendChart } from "../../_components/stats/Trend";
 import { AmountList, StatTiles, TotalsSkeleton } from "../../_components/stats/StatBits";
-import { RowsSkeleton } from "../../_components/ui/bits";
+import { CountUp, RowsSkeleton } from "../../_components/ui/bits";
+import { useArrival } from "../../_components/stats/useArrival";
 import { explorerTxUrlFor, shortAddress } from "../../_lib/site";
 import { POLL_MS, ago, fmtDateTime, fmtInt, formatAmount, getJson, type BlockStatsAnswer } from "../../_lib/stats-client";
 
@@ -24,6 +25,8 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
   });
   const now = useNow(15_000);
   const [allRuns, setAllRuns] = useState(false);
+  const [runsRef] = useArrival<HTMLUListElement>(!!q.data);
+  const [cardsRef] = useArrival<HTMLUListElement>(!!q.data);
   const b = q.data?.block;
   const recent = b ? (allRuns ? b.recent : b.recent.slice(0, 8)) : [];
 
@@ -32,7 +35,7 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
       <div className="callout callout-danger items-center self-start" role="alert">
         <Icon name="alert" />
         <span className="flex-1">The figures for this block could not be loaded. {(q.error as Error).message}</span>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => q.refetch()}>Retry</button>
+        <RetryButton busy={q.isFetching} onClick={() => q.refetch()} />
       </div>
     );
   }
@@ -46,10 +49,10 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
         <h2 id="figures" className="sr-only">Figures</h2>
         {!b ? <TotalsSkeleton /> : (
           <StatTiles items={[
-            { label: "Runs", value: fmtInt(b.runs.total), sub: b.lastRun ? `last ${ago(b.lastRun.at, now)}` : "none yet" },
-            { label: "Last 24 h", value: fmtInt(b.runs.last24h) },
-            { label: "Last 7 days", value: fmtInt(b.runs.last7d) },
-            { label: "Wallets", value: fmtInt(b.wallets), sub: "that ran it" },
+            { label: "Runs", value: <CountUp value={b.runs.total} from={0} />, sub: b.lastRun ? `last ${ago(b.lastRun.at, now)}` : "none yet" },
+            { label: "Last 24 h", value: <CountUp value={b.runs.last24h} from={0} /> },
+            { label: "Last 7 days", value: <CountUp value={b.runs.last7d} from={0} /> },
+            { label: "Wallets", value: <CountUp value={b.wallets} from={0} />, sub: "that ran it" },
           ]} />
         )}
       </section>
@@ -66,7 +69,7 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
         </div>
       ) : (
         <section aria-label="Trend" className="mt-10">
-          {!b ? <div className="skeleton h-40 w-full" /> : <TrendChart trend={b.trend} />}
+          {!b ? <div className="skeleton h-[201px] w-full" /> : <TrendChart trend={b.trend} />}
         </section>
       )}
 
@@ -91,7 +94,7 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
         <h2 id="recent" className="h-item">Recent runs</h2>
         {!b ? <div className="mt-3"><RowsSkeleton rows={4} label="Loading recent runs" /></div>
           : b.recent.length === 0 ? <p className="mt-2 text-[15px] text-text-muted">None yet.</p> : (
-            <ul className="row-list mt-3" data-testid="recent-runs">
+            <ul ref={runsRef} className="row-list mt-3" data-testid="recent-runs">
               {recent.map((r) => (
                 <li key={`${r.txHash}-${r.at}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-[14px]">
                   <span className="min-w-0">
@@ -99,15 +102,15 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
                       <time dateTime={r.at} title={fmtDateTime(r.at)} className="text-text">{ago(r.at, now)}</time>
                       <Address value={r.wallet} />
                     </span>
-                    <span className="meta mt-0.5 block">
+                    <span className="meta mt-1.5 block">
                       {r.shortId ? <span><Link className="link" href={`/b/${r.shortId}`}>Card {r.shortId}</Link></span> : <span>No JEBI card</span>}
                       <span>{r.source === "router" ? "JebiRouter" : "Verified run"}</span>
                     </span>
                   </span>
                   <span className="flex items-center gap-4">
                     {r.amount && BigInt(r.amount.spent) > 0n && <span className="num text-text-muted">{formatAmount(r.amount.spent, r.amount.decimals)} {r.amount.symbol}</span>}
-                    <a className="link num text-[13px]" href={explorerTxUrlFor(r.txHash, r.chainId)} target="_blank" rel="noopener noreferrer" aria-label={`Transaction ${r.txHash} in the explorer`}>
-                      {shortAddress(r.txHash)} <Icon name="open" size={12} className="inline" />
+                    <a className="addr" href={explorerTxUrlFor(r.txHash, r.chainId)} target="_blank" rel="noopener noreferrer" aria-label={`Transaction ${r.txHash} in the explorer`}>
+                      {shortAddress(r.txHash)}
                     </a>
                   </span>
                 </li>
@@ -125,7 +128,7 @@ export function BlockLive({ id, name, measured }: { id: string; name: string; me
         <h2 id="cards" className="h-item">Cards using this block</h2>
         {!b ? <div className="mt-3"><RowsSkeleton rows={3} label="Loading cards" /></div>
           : b.allCards.length === 0 ? <p className="mt-2 text-[15px] text-text-muted">No card uses it yet.</p> : (
-            <ul className="row-list mt-3" data-testid="block-cards">
+            <ul ref={cardsRef} className="row-list mt-3" data-testid="block-cards">
               {[...b.allCards].sort((x, y) => y.runs - x.runs).slice(0, 20).map((c) => (
                 <li key={c.shortId} className="flex items-center justify-between gap-4 py-3 text-[15px]">
                   <Link className="link min-w-0 truncate" href={`/b/${c.shortId}`}>{c.title}</Link>

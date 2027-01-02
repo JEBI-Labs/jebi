@@ -31,8 +31,8 @@ export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
-      <path d={PATHS[name]} fill={name === "seed" ? "currentColor" : "none"} stroke={name === "seed" ? "none" : "currentColor"} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className} data-icon={name}>
+      <path d={PATHS[name]} pathLength={name === "check" ? 1 : undefined} fill={name === "seed" ? "currentColor" : "none"} stroke={name === "seed" ? "none" : "currentColor"} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

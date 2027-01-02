@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MOI_PROGRAM } from "@jebi/core";
 import type { MoiProgramState } from "@/lib/moi-program";
-import { RowsSkeleton } from "../_components/ui/bits";
 import { Icon, type IconName } from "../_components/ui/Icon";
 import { useToast } from "../_components/ui/Toast";
 import { deliverSeed } from "../_components/flight";
+import { RetryButton } from "./RetryButton";
+import { arrive, fillMeter } from "./arrive";
 
 const periods = [
   { key: "daily", title: "Daily", reset: "Resets at 00:00 UTC" },
@@ -72,16 +73,20 @@ function useOnceCelebration(account: string | undefined, once: Mission[], ready:
   }, [account, ready, doneKey]);
 }
 
-export function Missions({ account, program, loading, locked, onConnect, linkX }: {
+export function Missions({ account, program, loading, failed, locked, onConnect, linkX }: {
   account?: string;
   program?: MoiProgramState;
   loading: boolean;
+  /** The query, when it failed: without it the rows below would read as if nothing was done. */
+  failed?: { isFetching: boolean; refetch: () => unknown };
   /** Missions only count once the wallet is connected and, where required, X is linked. */
   locked?: "connect" | "link-x";
   onConnect: () => void;
   linkX?: ReactNode;
 }) {
   const [period, setPeriod] = useState<(typeof periods)[number]["key"] | "all">("all");
+  // The first rows arrive in turn; changing the filter only swaps them.
+  const [filtered, setFiltered] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
   const card = useRef<HTMLElement>(null);
   const groups = missionGroups(program);
@@ -102,15 +107,19 @@ export function Missions({ account, program, loading, locked, onConnect, linkX }
       )}
       <div className="points-filters" role="group" aria-label="Mission frequency">
         {[{ key: "all", title: "All" } as const, ...periods].map(({ key, title }) => (
-          <button key={key} type="button" className="btn btn-ghost btn-sm" aria-pressed={period === key} onClick={() => setPeriod(key)}>{title}</button>
+          <button key={key} type="button" className="btn btn-ghost btn-sm" aria-pressed={period === key} onClick={() => { setFiltered(true); setPeriod(key); }}>{title}</button>
         ))}
         <label className="points-hide">
-          <input type="checkbox" checked={hideCompleted} onChange={(event) => setHideCompleted(event.target.checked)} disabled={!program} className="accent-amber-text" />
+          <input type="checkbox" checked={hideCompleted} onChange={(event) => setHideCompleted(event.target.checked)} disabled={!program} className="check" />
           Hide completed
         </label>
       </div>
-      {loading ? <div className="mt-3"><RowsSkeleton rows={5} label="Loading your missions" /></div> : (
-        <div key={period} className="points-enter grid">
+      {loading ? <MissionsSkeleton /> : failed ? (
+        <div className="callout callout-danger mt-4 items-center" role="alert">
+          <Icon name="alert" /><span className="flex-1">Your missions could not be loaded.</span><RetryButton query={failed} />
+        </div>
+      ) : (
+        <div key={period} className={filtered ? "points-enter grid" : "grid"}>
           {periods.filter(({ key }) => period === "all" || key === period).map(({ key, title, reset }) => {
             const rows = groups[key];
             const completed = rows.filter(isDone).length;
@@ -121,8 +130,8 @@ export function Missions({ account, program, loading, locked, onConnect, linkX }
                   <h3 id={`mission-${key}`} className="text-[14px]">{title}{program && <span className="num ml-2 text-[12px] text-text-muted">{completed}/{rows.length}</span>}</h3>
                   {reset && <span className="meta">{reset}</span>}
                 </div>
-                <ul>
-                  {visible.map((item) => <MissionRow key={item.id} item={item} locked={!!locked} />)}
+                <ul ref={filtered ? undefined : arrive}>
+                  {visible.map((item) => <MissionRow key={item.id} item={item} index={all.findIndex((m) => m.id === item.id)} locked={!!locked} />)}
                 </ul>
                 {!visible.length && <p className="flex items-center gap-2 pt-3 text-[14px] text-text-muted"><Icon name="check" /> All missions in this group are complete.</p>}
               </section>
@@ -134,22 +143,42 @@ export function Missions({ account, program, loading, locked, onConnect, linkX }
   );
 }
 
-function MissionRow({ item, locked }: { item: Mission; locked: boolean }) {
+/** Three headed groups with one, one and three missions, as loaded. */
+function MissionsSkeleton() {
+  return (
+    <div role="status" aria-label="Loading your missions">
+      {[1, 1, 3].map((rows, g) => (
+        <div key={g} className="points-mission-group">
+          <div className="mb-1 flex h-[21px] items-center justify-between"><div className="skeleton h-3.5 w-20" />{g < 2 && <div className="skeleton h-3 w-32" />}</div>
+          {Array.from({ length: rows }, (_, i) => (
+            <div key={i} className="points-mission" style={{ "--i": g + i } as React.CSSProperties}>
+              <div className="skeleton h-8 w-8" style={{ borderRadius: "50%" }} />
+              <div className="grid h-[46px] content-center gap-2.5"><div className="skeleton h-3.5 w-2/5" /><div className="skeleton h-3 w-3/5" /></div>
+              <div className="points-mission-end"><div className="skeleton h-4 w-20" /></div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MissionRow({ item, index, locked }: { item: Mission; index: number; locked: boolean }) {
   const { id, title, detail, icon, target, progress, href, action } = item;
   const complete = !locked && progress !== undefined && progress >= target;
   const counted = !locked && progress !== undefined;
   return (
-    <li className="points-mission" data-mission={id} data-locked={locked || undefined}>
+    <li className="points-mission" style={{ "--i": index } as React.CSSProperties} data-mission={id} data-locked={locked || undefined}>
       <span className={`mission-mark ${complete ? "text-success" : "text-amber-text"}`}><Icon name={complete ? "check" : icon} /></span>
       <div className="min-w-0">
         <h4 className="text-[15px] font-medium">{title}</h4>
         <p className="meta mt-1">{detail}</p>
-        {target > 1 && <progress aria-label={title} className="moi-meter mt-2 max-w-56" value={counted ? Math.min(progress!, target) : 0} max={target} />}
+        {target > 1 && <progress ref={fillMeter} aria-label={title} className="moi-meter mt-2 max-w-56" value={counted ? Math.min(progress!, target) : 0} max={target} />}
       </div>
       <div className="points-mission-end">
         {target > 1 && counted && <span className="num text-[13px] text-text-muted">{`${Math.min(progress!, target)}/${target}`}</span>}
         {locked ? null : complete ? <span className="flex items-center gap-1 text-[13px] text-success"><Icon name="check" size={14} />Completed</span>
-          : <Link className="btn btn-quiet btn-sm" href={href}>{action}<Icon name="arrow-right" size={13} /></Link>}
+          : <Link className="btn btn-quiet btn-sm" href={href}>{action}</Link>}
       </div>
     </li>
   );

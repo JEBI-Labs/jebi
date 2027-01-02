@@ -48,7 +48,7 @@ export default async function RegistryPage() {
 
       <section aria-labelledby="listing" className="mt-10">
         <h2 id="listing" className="h-item">How contracts get listed</h2>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+        <ol className="stagger mt-4 grid gap-3 sm:grid-cols-3">
           <li className="panel p-5">
             <span className="flex items-center gap-2 text-[13px] text-text-muted"><span className="seed-dot" aria-hidden="true" />Now</span>
             <span className="mt-3 block text-[15px]">A curated partner list, reviewed by the JEBI team.</span>
@@ -59,30 +59,30 @@ export default async function RegistryPage() {
               <span className="mt-3 block text-[15px]">Contract owners propose their own functions on chain. <a className="link" href="#list-yours">List your contract</a></span>
             </li>
           ) : (
-            <li className="not-yet p-5">
+            <li className="not-yet p-[19px]">
               <span className="text-[13px] text-text-subtle">Not yet</span>
               <span className="mt-3 block text-[15px] text-text-muted">Contract owners register their own functions.</span>
             </li>
           )}
-          <li className="not-yet p-5">
+          <li className="not-yet p-[19px]">
             <span className="text-[13px] text-text-subtle">Not yet</span>
             <span className="mt-3 block text-[15px] text-text-muted">Automated screening of submitted contracts before review.</span>
           </li>
         </ol>
       </section>
 
-      <nav aria-label="Projects" className="meta mt-10 leading-7">
+      <nav aria-label="Projects" className="mt-10 flex flex-wrap gap-x-5 text-[13px] leading-7 text-text-subtle">
         {[...groups.entries()].map(([id, list]) => (
-          <span key={id}><a className="hover:text-text" href={`#p-${id}`}>{list[0].project.name}</a></span>
+          <a key={id} className="whitespace-nowrap hover:text-text" href={`#p-${id}`}>{list[0].project.name}</a>
         ))}
       </nav>
 
       <div className="mt-6 flex flex-col gap-14">
-        {[...groups.entries()].map(([id, list]) => {
+        {[...groups.entries()].map(([id, list], g) => {
           const project = list[0].project;
           return (
-            <section key={id} aria-labelledby={`p-${id}`} className="reveal">
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4" style={{ boxShadow: "inset 0 -1px 0 var(--line-strong)" }}>
+            <section key={id} aria-labelledby={`p-${id}`}>
+              <div className="reveal flex flex-wrap items-baseline gap-x-4 gap-y-1 pb-4" style={{ boxShadow: "inset 0 -1px 0 var(--line-strong)" }}>
                 <h2 id={`p-${id}`} className="h-section" style={{ fontSize: 24 }}>{project.name}</h2>
                 <p className="meta">
                   {project.verified ? <span className="ok">Verified project</span> : <span className="warn">Unverified project</span>}
@@ -92,7 +92,8 @@ export default async function RegistryPage() {
                   )}
                 </p>
               </div>
-              <ul className="row-list">
+              {/* The first project is on screen at once; the others arrive as they are scrolled to. */}
+              <ul className={`row-list reveal${g === 0 ? " stagger" : ""}`} data-stagger="">
                 {list.map((b) => {
                   const t = targetOf(b);
                   return (

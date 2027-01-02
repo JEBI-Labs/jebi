@@ -211,7 +211,7 @@ function GateFor({ gate, account, step, loading, refetch }: { gate: Gate; accoun
       {(phase === "idle" || phase === "asking" || !account) && <GateIntro gate={gate} step={step} />}
       {!account && <button type="button" className="btn btn-quiet btn-block" onClick={() => void connectWallet()}>{availability === "open-in-app" ? t.openInApp : t.connect}</button>}
       {account && (phase === "idle" || phase === "asking") && (
-        <button type="button" className="btn btn-light btn-block" onClick={ask} disabled={phase === "asking" || loading} data-testid="proof-ask">
+        <button type="button" className="btn btn-light btn-block" onClick={ask} disabled={phase === "asking" || loading} aria-busy={phase === "asking"} data-testid="proof-ask">
           {phase === "asking" && <span className="spinner" aria-hidden="true" />} {t.ask(gate)}
         </button>
       )}
@@ -220,7 +220,7 @@ function GateFor({ gate, account, step, loading, refetch }: { gate: Gate; accoun
       {account && (phase === "ready" || phase === "saving") && (
         <>
           <p className="cp-gate-line" role="status"><Icon name="check" className="text-success" /> <span><strong>{t.checked}</strong> {t.saveTo(shortAddress(account))}</span></p>
-          <button type="button" className="btn btn-light btn-block" onClick={save} disabled={phase === "saving"} data-testid="proof-save">
+          <button type="button" className="btn btn-light btn-block" onClick={save} disabled={phase === "saving"} aria-busy={phase === "saving"} data-testid="proof-save">
             {phase === "saving" && <span className="spinner" aria-hidden="true" />} {phase === "saving" ? t.saving : t.save}
           </button>
         </>

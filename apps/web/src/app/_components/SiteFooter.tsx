@@ -19,29 +19,29 @@ export function SiteFooter() {
         </div>
         <nav aria-label="Product">
           <h2 className="label">Product</h2>
-          <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
-            <li><Link className="hover:text-text" href="/explore">Cards</Link></li>
-            <li><Link className="hover:text-text" href="/compose">Compose</Link></li>
-            <li><Link className="hover:text-text" href="/points">Points</Link></li>
-            <li><Link className="hover:text-text" href="/dashboard">Dashboard</Link></li>
-            <li><Link className="hover:text-text" href="/registry">Block registry</Link></li>
-            <li><Link className="hover:text-text" href="/registry/performance">Block performance</Link></li>
+          <ul className="foot-list text-[14px] text-text-muted">
+            <li><Link className="foot-link" href="/explore">Cards</Link></li>
+            <li><Link className="foot-link" href="/compose">Compose</Link></li>
+            <li><Link className="foot-link" href="/points">Points</Link></li>
+            <li><Link className="foot-link" href="/dashboard">Dashboard</Link></li>
+            <li><Link className="foot-link" href="/registry">Block registry</Link></li>
+            <li><Link className="foot-link" href="/registry/performance">Block performance</Link></li>
           </ul>
         </nav>
         <nav aria-label="Resources">
           <h2 className="label">Resources</h2>
-          <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
-            <li><Link className="hover:text-text" href="/guide">Docs</Link></li>
-            <li><Link className="hover:text-text" href="/guide/chat-apps">Chat apps</Link></li>
-            <li><Link className="hover:text-text" href="/guide/api">API reference</Link></li>
-            <li><Link className="hover:text-text" href="/media-kit">Media kit</Link></li>
-            <li><a className="hover:text-text" href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer">X extension</a></li>
-            {GITHUB_URL && <li><a className="hover:text-text" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>}
+          <ul className="foot-list text-[14px] text-text-muted">
+            <li><Link className="foot-link" href="/guide">Docs</Link></li>
+            <li><Link className="foot-link" href="/guide/chat-apps">Chat apps</Link></li>
+            <li><Link className="foot-link" href="/guide/api">API reference</Link></li>
+            <li><Link className="foot-link" href="/media-kit">Media kit</Link></li>
+            <li><a className="foot-link" href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer">X extension</a></li>
+            {GITHUB_URL && <li><a className="foot-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a></li>}
           </ul>
         </nav>
         <div className="col-span-2 md:col-span-1">
           <h2 className="label">Contracts</h2>
-          <ul className="mt-3 space-y-2 text-[14px] text-text-muted">
+          <ul className="foot-list text-[14px] text-text-muted">
             {CONTRACTS.map((c) => (
               <li key={c.address} className="flex items-center justify-between gap-3">
                 <span>{c.name}</span>

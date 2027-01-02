@@ -22,7 +22,7 @@ export function Address({ value, align = "start", href }: { value: string; align
     return (
       <Tooltip label={value} align={align} mono>
         <a className="addr" href={href} target="_blank" rel="noopener noreferrer" aria-label={`${value}, open in the explorer`}>
-          {short} <Icon name="open" size={12} />
+          {short}
         </a>
       </Tooltip>
     );
@@ -51,13 +51,24 @@ export function Address({ value, align = "start", href }: { value: string; align
 /**
  * Counts from the previous value to the new one when a figure changes. `from` sets where the very
  * first count starts (e.g. 0 to count a figure up as it arrives); by default it shows the value as is.
+ * The first count waits until the figure is on screen, so one further down the page is seen counting.
  */
 export function CountUp({ value, className, from: start0 }: { value: number; className?: string; from?: number }) {
   const [shown, setShown] = useState(start0 ?? value);
   const from = useRef(start0 ?? value);
+  const ref = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(start0 === undefined);
+  useEffect(() => {
+    if (seen) return;
+    const el = ref.current;
+    if (!el || !("IntersectionObserver" in window)) { queueMicrotask(() => setSeen(true)); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); setSeen(true); } });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
   useEffect(() => {
     const start = from.current;
-    if (start === value) return;
+    if (!seen || start === value) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     const t0 = performance.now();
@@ -72,8 +83,8 @@ export function CountUp({ value, className, from: start0 }: { value: number; cla
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span className={className}>{shown.toLocaleString("en-US")}</span>;
+  }, [seen, value]);
+  return <span ref={ref} className={className}>{shown.toLocaleString("en-US")}</span>;
 }
 
 /**
@@ -106,9 +117,9 @@ export function CountUpAmount({ text, className }: { text: string; className?: s
 }
 
 /** Skeleton in the exact shape of the call card, so nothing jumps when the card arrives. */
-export function CardSkeleton({ fill, label = "Loading card" }: { fill?: boolean; label?: string }) {
+export function CardSkeleton({ fill, label = "Loading card", index = 0 }: { fill?: boolean; label?: string; index?: number }) {
   return (
-    <div className={`card-skel${fill ? " fill" : ""}`} role="status" aria-label={label}>
+    <div className={`card-skel${fill ? " fill" : ""}`} style={{ "--i": index } as React.CSSProperties} role="status" aria-label={label}>
       <div className="flex items-center justify-between">
         <div className="skeleton pill" />
         <div className="skeleton h-9 w-9" style={{ borderRadius: "50%" }} />
@@ -127,7 +138,7 @@ export function RowsSkeleton({ rows = 4, label = "Loading", rowClass = "py-3" }:
   return (
     <div role="status" aria-label={label} className="row-list">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={`flex items-center justify-between gap-4 ${rowClass}`}>
+        <div key={i} className={`flex items-center justify-between gap-4 ${rowClass}`} style={{ "--i": i } as React.CSSProperties}>
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <div className="skeleton h-4" style={{ width: `${48 + ((i * 17) % 30)}%` }} />
             <div className="skeleton h-3 w-1/3" />

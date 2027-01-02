@@ -210,8 +210,8 @@ export function PicturePicker({
               data-preset={p}
               disabled={busy}
               onClick={() => onChange(p === typePreset ? { kind: "default" } : { kind: "preset", name: p })}
-              className="relative aspect-[4/3] overflow-hidden rounded-[10px] transition-opacity disabled:opacity-60"
-              style={{ boxShadow: on ? "0 0 0 2px var(--jebi-text)" : "inset 0 0 0 1px var(--line)", opacity: on ? 1 : 0.72 }}
+              className={`relative aspect-[4/3] overflow-hidden rounded-[10px] transition-[opacity,transform] duration-150 active:scale-[0.97] disabled:!opacity-60 ${on ? "" : "opacity-[0.72] hover:opacity-100"}`}
+              style={{ boxShadow: on ? "0 0 0 2px var(--jebi-text)" : "inset 0 0 0 1px var(--line)" }}
             >
               <img src={`${CARD_PICTURES}/${p}.jpg`} alt="" className="h-full w-full object-cover" draggable={false} />
             </button>

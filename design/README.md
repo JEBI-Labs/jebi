@@ -126,6 +126,10 @@ easing `--jebi-ease`. Use it once per surface at most: deck cover, first load of
 and, shortened to the drop alone, the moment a call executes. Respect `prefers-reduced-motion`
 by showing the end state.
 
+Waiting uses the same swallow: the tag rides in place while light runs through it and the amber seed
+glows (`.spinner` in `apps/web/src/app/motion.css`). It is the one loading mark on the site; do not
+bring back a ring. Buttons and links carry no decorative arrow; only paging controls have one.
+
 ## Components
 
 - **Call card** (`ui.css` `.jc`) — picture on top with the tag glyph and kind at top left and an

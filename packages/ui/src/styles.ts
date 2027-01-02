@@ -521,10 +521,11 @@ export const CSS = `
   font: 500 13px/18px var(--jc-mono);
   font-variant-numeric: tabular-nums;
   color: var(--jc-text);
-  text-decoration: none;
+  text-decoration: underline rgba(245, 242, 234, .3);
+  text-underline-offset: 3px;
   border-radius: 4px;
 }
-.jebi-bak__hash:hover { text-decoration: underline; text-underline-offset: 3px; }
+.jebi-bak__hash:hover { text-decoration-color: currentColor; }
 .jebi-bak__success {
   display: flex;
   align-items: center;

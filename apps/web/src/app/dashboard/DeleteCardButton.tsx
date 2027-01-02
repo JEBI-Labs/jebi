@@ -22,7 +22,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | "sign" | "delete">(false);
   const [error, setError] = useState<string | null>(null);
   const { signTypedDataAsync } = useSignTypedData();
   const toast = useToast();
@@ -30,7 +30,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
   const close = () => { if (!busy) { setOpen(false); setError(null); } };
 
   const confirm = async () => {
-    setBusy(true);
+    setBusy("sign");
     setError(null);
     try {
       const issuedAt = Math.floor(Date.now() / 1000);
@@ -41,6 +41,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
         setError(`${CARD_DELETE_NOTICE} The card was not deleted because the wallet did not sign.`);
         return;
       }
+      setBusy("delete");
       const res = await fetch(`/api/blinks/${shortId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -53,7 +54,9 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
       }
       setOpen(false);
       onDeleted(shortId);
-      toast({ title: "Card deleted", tone: "success" });
+      toast({ title: "Card deleted", body: title, tone: "success" });
+    } catch {
+      setError("The server did not answer, so the card may or may not be deleted. Reload the page to check.");
     } finally {
       setBusy(false);
     }
@@ -63,7 +66,7 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
     <>
       <button
         type="button"
-        className={compact ? "btn btn-ghost btn-icon btn-sm" : "btn btn-quiet btn-sm btn-touch flex-none"}
+        className={compact ? "btn btn-ghost btn-icon btn-sm dash-delete" : "btn btn-quiet btn-sm btn-touch flex-none"}
         aria-label={`Delete ${title}`}
         title="Delete card"
         onClick={() => setOpen(true)}
@@ -82,10 +85,10 @@ export function DeleteCardButton({ shortId, title, creator, onDeleted, compact }
         </ul>
         {error && <p className="callout callout-danger mt-4" role="alert"><Icon name="alert" /><span>{error}</span></p>}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
-          <button type="button" className="btn btn-quiet btn-sm btn-touch" onClick={close} disabled={busy}>Keep card</button>
-          <button type="button" className="btn btn-light btn-sm btn-touch" onClick={confirm} aria-busy={busy} disabled={busy} data-testid="confirm-delete">
+          <button type="button" className="btn btn-quiet btn-sm btn-touch" onClick={close} disabled={!!busy}>Keep card</button>
+          <button type="button" className="btn btn-light btn-sm btn-touch" onClick={confirm} aria-busy={!!busy} disabled={!!busy} data-testid="confirm-delete">
             {busy && <span className="spinner" aria-hidden="true" />}
-            {busy ? "Sign in your wallet…" : "Delete card"}
+            {busy === "sign" ? "Sign in your wallet…" : busy ? "Deleting…" : "Delete card"}
           </button>
         </div>
       </Dialog>, document.body)}

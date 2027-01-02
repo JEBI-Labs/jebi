@@ -25,7 +25,7 @@
   padding: 32px;
   border: 1px solid var(--border);
   border-radius: var(--jebi-radius-card);
-  background: radial-gradient(ellipse at 50% 86%, color-mix(in srgb, var(--jebi-logo-seed) 18%, transparent), transparent 70%), var(--jebi-logo-ink);
+  background: var(--jebi-logo-ink);
 }
 
 .brandPlate img {
@@ -109,6 +109,13 @@
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+/* Phones: three even columns, each value under its name. */
+@media (max-width: 479px) {
+  .palette { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  .palette li { display: grid; grid-template-columns: auto 1fr; gap: 2px 7px; }
+  .palette li > :last-child { grid-column: 2; }
 }
 
 .swatch {

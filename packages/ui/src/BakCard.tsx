@@ -447,7 +447,7 @@ export function BakCard({
   const feeSlotKey = feeText && showInputs && !batching
     ? slots.find((sl) => sl.chips && amountPresets(sl.field).length > 0)?.key
     : undefined;
-  // "Skip bridge →" / "Skip step →" rides the same presets row; without one it sits on its own
+  // "Skip bridge" / "Skip step" rides the same presets row; without one it sits on its own
   // small line. Never on the last step: there is nothing to skip to.
   const skipOn = !!onSkip && state.phase === 'idle' && !inert && !preview && !!stages[current + 1];
   const skipWhat = stages[current]?.category === 'bridge' ? 'bridge' : 'step';
@@ -457,7 +457,7 @@ export function BakCard({
   const skipTag = skipOn ? (
     <button type="button" className="jebi-bak__skip" data-testid="skip-step-button" onClick={onSkip}
       title={skipWhat === 'bridge' ? 'Already have ETH on the next chain? Go straight to the next step.' : 'Already done this step yourself? Go straight to the next one.'}>
-      Skip {skipWhat} <span aria-hidden="true">→</span>
+      Skip {skipWhat}
     </button>
   ) : null;
   const feeTag = feeText ? <span className="jebi-bak__fee" data-testid="bak-commission">{feeText}</span> : null;
@@ -864,7 +864,7 @@ export function BakCard({
                 <span>{state.preconfirmed ? 'Preconfirmed · waiting for the block to seal' : 'Waiting for the network'}</span>
                 {state.txHash && (
                   <a href={href(state.txHash)} target="_blank" rel="noreferrer noopener" className="jebi-bak__hash">
-                    {shortHex(state.txHash)} <Icon name="open" size={12} />
+                    {shortHex(state.txHash)}
                   </a>
                 )}
               </p>
@@ -885,7 +885,7 @@ export function BakCard({
                   rel="noreferrer noopener"
                   aria-label={`View on explorer: transaction ${state.txHash}`}
                 >
-                  {state.txHash ? shortHex(state.txHash) : 'Explorer'} <Icon name="open" size={12} />
+                  {state.txHash ? shortHex(state.txHash) : 'Explorer'}
                 </a>
                 {points !== undefined && <span className="jebi-bak__points">+{points} MOI</span>}
               </div>

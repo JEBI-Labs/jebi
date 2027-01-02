@@ -16,7 +16,7 @@ import { Icon } from "./ui/Icon";
  * A swipe only ever changes the card; running one is an explicit tap on its action.
  */
 export function SwipeDeck({
-  items, loading = false, error, onRetry, hasMore = false, loadMore, searching = false, embedded = false,
+  items, loading = false, error, onRetry, hasMore = false, loadMore, searching = false, onClear, embedded = false,
 }: {
   items: CardItem[];
   loading?: boolean;
@@ -25,6 +25,8 @@ export function SwipeDeck({
   hasMore?: boolean;
   loadMore?: () => void;
   searching?: boolean;
+  /** Clears the search and filters; offered when nothing matches. */
+  onClear?: () => void;
   /** Inside a page section (the landing hero on phones) rather than filling the screen. */
   embedded?: boolean;
 }) {
@@ -206,9 +208,9 @@ export function SwipeDeck({
       >
         {loading ? (
           <>
-            <div className="deck-card" data-pos="3"><CardSkeleton fill /></div>
-            <div className="deck-card" data-pos="2"><CardSkeleton fill /></div>
-            <div className="deck-card" data-pos="1"><CardSkeleton fill /></div>
+            <div className="deck-card" data-pos="3"><CardSkeleton fill index={3} /></div>
+            <div className="deck-card" data-pos="2"><CardSkeleton fill index={2} /></div>
+            <div className="deck-card" data-pos="1"><CardSkeleton fill index={1} /></div>
             <div className="deck-card" data-pos="0"><CardSkeleton fill /></div>
           </>
         ) : error ? (
@@ -224,7 +226,10 @@ export function SwipeDeck({
             <div className="panel panel-pad flex flex-col items-start gap-3">
               <p className="h-item">{searching ? "No cards match" : "No cards yet"}</p>
               <p className="text-[15px] text-text-muted">{searching ? "Try another tab or a broader search, or make the card you were looking for." : "Compose the first one from verified blocks."}</p>
-              <Link href="/compose" className="btn btn-light btn-sm">Compose a card</Link>
+              <div className="flex gap-2">
+                <Link href="/compose" className="btn btn-light btn-sm">Compose a card</Link>
+                {searching && onClear && <button type="button" className="btn btn-quiet btn-sm" onClick={onClear}>Clear filters</button>}
+              </div>
             </div>
           </div>
         ) : (
@@ -243,9 +248,14 @@ export function SwipeDeck({
           ))
         )}
       </div>
-      <div className="deck-count" aria-hidden="true" data-testid="deck-count">
-        {items.length ? `${index + 1} / ${items.length}${hasMore ? "+" : ""}` : "0 / 0"}
-        <i style={{ "--p": `${items.length ? Math.max(8, ((index + 1) / items.length) * 100) : 0}%` } as React.CSSProperties} />
+      {/* The swipe's two directions as buttons too: for one tap, a switch or a screen reader. */}
+      <div className="deck-foot" data-idle={loading || !items.length || undefined}>
+        <button type="button" className="btn btn-ghost btn-icon" onClick={prev} disabled={loading || index === 0} aria-label="Previous card"><Icon name="arrow-left" /></button>
+        <div className="deck-count" aria-hidden="true" data-testid="deck-count">
+          {items.length ? `${index + 1} / ${items.length}${hasMore ? "+" : ""}` : "0 / 0"}
+          <i style={{ "--p": `${items.length ? Math.max(8, ((index + 1) / items.length) * 100) : 0}%` } as React.CSSProperties} />
+        </div>
+        <button type="button" className="btn btn-ghost btn-icon" onClick={next} disabled={loading || index >= items.length - 1} aria-label="Next card"><Icon name="arrow-right" /></button>
       </div>
       <p className="sr-only" aria-live="polite">{current ? `Card ${index + 1} of ${items.length}: ${current.title}` : ""}</p>
     </div>

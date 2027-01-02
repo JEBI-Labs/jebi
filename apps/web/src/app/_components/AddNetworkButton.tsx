@@ -19,15 +19,23 @@ export function AddNetworkButton({ size = "md" }: { size?: "sm" | "md" }) {
   const [error, setError] = useState<string | null>(null);
 
   async function add() {
+    if (status === "busy") return;
+    setStatus("busy");
+    setError(null);
     // The request goes to the chosen wallet's own provider. Not connected yet: choose a wallet first.
     let eth = await getProvider();
     if (!eth) {
-      if ((await connectWallet()) !== "connected") return;
+      if ((await connectWallet()) !== "connected") {
+        setStatus("idle");
+        return;
+      }
       eth = ((await getAccount(config).connector?.getProvider?.()) as Eip1193 | undefined) ?? null;
-      if (!eth) return;
+      if (!eth) {
+        setStatus("error");
+        setError("The wallet did not answer. Open it and try again.");
+        return;
+      }
     }
-    setStatus("busy");
-    setError(null);
     try {
       await eth.request({ method: "wallet_addEthereumChain", params: [GIWA_ADD_CHAIN] });
       setStatus("done");
@@ -35,6 +43,7 @@ export function AddNetworkButton({ size = "md" }: { size?: "sm" | "md" }) {
     } catch (err) {
       if (isUserRejection(err)) {
         setStatus("idle");
+        toast({ title: "Network not added", body: "The request was declined in your wallet." });
         return;
       }
       setStatus("error");
@@ -56,7 +65,7 @@ export function AddNetworkButton({ size = "md" }: { size?: "sm" | "md" }) {
         {status === "done" && <Icon name="check" />}
         {status === "busy" ? "Check your wallet…" : status === "done" ? "GIWA Sepolia added" : "Add GIWA Sepolia to wallet"}
       </button>
-      {error && <span role="alert" className="text-[13px] text-danger">{error}</span>}
+      {error && <span role="alert" className="flex items-start gap-1.5 text-[13px] leading-[18px] text-danger"><Icon name="alert" size={14} className="mt-0.5 flex-none" />{error}</span>}
     </span>
   );
 }
